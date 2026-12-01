@@ -7,6 +7,7 @@
  */
 import BaseLayout from '../../layouts/BaseLayout.astro';
 import ActivityCard from '../../components/actividades/ActivityCard.astro';
+import ContactEmail from '../../components/common/ContactEmail.astro';
 import { supabase } from '../../lib/supabase';
 import type { ActivityRow } from '../../types/database';
 import { ACTIVITY_CATEGORIES } from '../../types/database';
@@ -423,13 +424,15 @@ const coverSrc = activity?.cover_url || '/assets/logo/870.jpeg';
                   </button>
 
                   {/* Contacto / Dudas */}
-                  <a
-                    href={`mailto:contacto@870tivo.com?subject=Consulta%20sobre%20${encodeURIComponent(activity.title)}`}
-                    class="w-full inline-flex items-center justify-center gap-2 px-4 py-2 text-xs font-medium text-brand-muted dark:text-brand-darkMuted hover:text-brand-ink dark:hover:text-brand-darkInk transition-colors"
+                  <ContactEmail
+                    subject={`Consulta sobre ${activity.title}`}
+                    title="¿Dudas sobre el evento?"
+                    description={`Escríbenos sobre «${activity.title}». Copia el correo o ábrelo en Gmail.`}
+                    class="w-full inline-flex items-center justify-center gap-2 px-4 py-2 text-xs font-medium text-brand-muted dark:text-brand-darkMuted hover:text-brand-ink dark:hover:text-brand-darkInk transition-colors cursor-pointer"
                   >
                     <Mail class="w-3.5 h-3.5" />
                     <span>¿Dudas sobre el evento? Escríbenos</span>
-                  </a>
+                  </ContactEmail>
                 </div>
               </div>
             </aside>
