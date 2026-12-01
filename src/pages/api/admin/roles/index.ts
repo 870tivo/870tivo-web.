@@ -6,6 +6,8 @@ import type { RoleFormInput } from '../../../../types/roles';
 
 export const prerender = false;
 
+const SUPER_ADMIN_NAME = 'Super Administrador';
+
 /**
  * GET: Obtener listado de roles con número de usuarios asociados
  */
@@ -26,7 +28,10 @@ export const GET: APIRoute = async ({ locals }) => {
 
   try {
     const roles = await getAllRoles();
-    return new Response(JSON.stringify({ success: true, roles }), {
+    // Solo un Super Administrador puede ver el rol Super Administrador
+    const requesterIsSuperAdmin = Boolean(locals.isSuperAdmin || locals.role?.name === SUPER_ADMIN_NAME);
+    const visibleRoles = requesterIsSuperAdmin ? roles : roles.filter((r) => r.name !== SUPER_ADMIN_NAME);
+    return new Response(JSON.stringify({ success: true, roles: visibleRoles }), {
       status: 200,
       headers: { 'Content-Type': 'application/json' },
     });
@@ -75,6 +80,12 @@ export const POST: APIRoute = async ({ request, locals }) => {
     }
 
     // Insertar en la base de datos
+    if (name.trim() === SUPER_ADMIN_NAME) {
+      return new Response(
+        JSON.stringify({ success: false, message: 'El nombre "Super Administrador" está reservado por el sistema.' }),
+        { status: 403, headers: { 'Content-Type': 'application/json' } }
+      );
+    }
     const { data, error } = await supabaseAdmin
       .from('roles')
       .insert({
@@ -169,6 +180,19 @@ export const PUT: APIRoute = async ({ request, locals }) => {
     if (existingRole.name === 'Super Administrador' && name.trim() !== 'Super Administrador') {
       return new Response(
         JSON.stringify({ success: false, message: 'No está permitido cambiar el nombre del rol "Super Administrador".' }),
+        { status: 403, headers: { 'Content-Type': 'application/json' } }
+      );
+    }
+
+    // Solo un Super Administrador puede modificar el rol Super Administrador
+    // ni convertir otro rol en Super Administrador (anti-escalada de privilegios)
+    const requesterIsSuperAdmin = Boolean(locals.isSuperAdmin || locals.role?.name === SUPER_ADMIN_NAME);
+    if (
+      !requesterIsSuperAdmin &&
+      (existingRole.name === SUPER_ADMIN_NAME || name.trim() === SUPER_ADMIN_NAME)
+    ) {
+      return new Response(
+        JSON.stringify({ success: false, message: 'Acceso denegado: Solo un Super Administrador puede modificar el rol Super Administrador.' }),
         { status: 403, headers: { 'Content-Type': 'application/json' } }
       );
     }

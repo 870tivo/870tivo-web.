@@ -102,6 +102,13 @@ export const DEFAULT_EMPTY_PERMISSIONS: RolePermissions = {
     delete: false,
     toggle_visibility: false,
   },
+  actividades: {
+    read: false,
+    create: false,
+    update: false,
+    delete: false,
+    toggle_visibility: false,
+  },
   usuarios: {
     read: false,
     create: false,
@@ -129,6 +136,12 @@ export const SYSTEM_MODULES_CONFIG: Array<{
     id: 'galeria',
     label: 'Galería de Arte',
     description: 'Catálogo de obras, fichas técnicas, artistas y exposiciones presenciales.',
+    hasVisibilityToggle: true,
+  },
+  {
+    id: 'actividades',
+    label: 'Actividades & Programación',
+    description: 'Ciclos de cine, club de lectura, talleres y encuentros de la agenda cultural.',
     hasVisibilityToggle: true,
   },
   {

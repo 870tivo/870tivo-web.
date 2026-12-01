@@ -49,6 +49,9 @@ const messageParam = Astro.url.searchParams.get('message')
   ?? 'Acceso restringido: Se requieren privilegios de Administrador.';
 
 const ADMIN_BASE = '/2416f50b-da02-4a5b-86a8-61ae470ed3bd';
+
+// Filtro temporal de KPIs: ?range=7 | 30 (por defecto 30)
+const kpiRange: 7 | 30 = Astro.url.searchParams.get('range') === '7' ? 7 : 30;
 ---
 
 <AdminLayout
@@ -101,17 +104,31 @@ const ADMIN_BASE = '/2416f50b-da02-4a5b-86a8-61ae470ed3bd';
     <div class="flex items-center justify-between mb-4">
       <div>
         <h2 class="admin-eyebrow text-slate-400">
-          Impacto del Mes
+          Impacto · Últimos {kpiRange} días
         </h2>
       </div>
-      <!-- Timestamp de última actualización -->
-      <span class="font-sans text-[11px] text-zinc-500 font-medium">
-        Actualizado: {new Date().toLocaleString('es-CO', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' })}
-      </span>
+      <div class="flex items-center gap-3">
+        <!-- Filtro 7 / 30 días -->
+        <div class="inline-flex rounded-xl bg-[#181818] border border-zinc-800 p-0.5" role="group" aria-label="Rango de tiempo de los KPIs">
+          {([7, 30] as const).map((r) => (
+            <a
+              href={`?range=${r}`}
+              aria-current={kpiRange === r ? 'true' : undefined}
+              class={`admin-tab px-3 py-1 rounded-lg transition-colors ${kpiRange === r ? 'bg-[#E4572E]/15 text-[#E4572E]' : 'text-zinc-400 hover:text-white'}`}
+            >
+              {r} días
+            </a>
+          ))}
+        </div>
+        <!-- Timestamp de última actualización -->
+        <span class="font-sans text-[11px] text-zinc-500 font-medium">
+          Actualizado: {new Date().toLocaleString('es-CO', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' })}
+        </span>
+      </div>
     </div>
 
     <!-- El componente DashKpis hace sus propias queries SSR -->
-    <DashKpis />
+    <DashKpis range={kpiRange} />
   </section>
 
   <!-- ═══════════════════════════════════════════════════════

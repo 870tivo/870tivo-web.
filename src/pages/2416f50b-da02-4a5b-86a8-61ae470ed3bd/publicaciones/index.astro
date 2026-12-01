@@ -27,6 +27,8 @@ const PAGE_SIZE = 5;
 const pageParam = Math.max(1, parseInt(Astro.url.searchParams.get('page') || '1', 10));
 const searchQuery = (Astro.url.searchParams.get('search') || Astro.url.searchParams.get('q') || '').trim();
 const statusFilter = (Astro.url.searchParams.get('status') || 'all').trim(); // 'all', 'published', 'draft'
+const rangeParamRaw = (Astro.url.searchParams.get('range') || 'all').trim();
+const rangeFilter: 'all' | '7' | '30' = rangeParamRaw === '7' || rangeParamRaw === '30' ? rangeParamRaw : 'all';
 
 // 3. Conteos globales para métricas rápidas
 const { count: totalPostsRaw } = await supabaseAdmin
@@ -75,11 +77,29 @@ if (statusFilter === 'published' || statusFilter === 'publicado') {
 const from = (pageParam - 1) * PAGE_SIZE;
 const to = from + PAGE_SIZE - 1;
 
+// Filtro temporal por fecha de creación (7 / 30 días)
+if (rangeFilter !== 'all') {
+  const since = new Date(Date.now() - Number(rangeFilter) * 24 * 60 * 60 * 1000).toISOString();
+  query = query.gte('created_at', since);
+}
+
 const { data: postsData, count: filteredCount, error: postsError } = await query
   .order('created_at', { ascending: false })
   .range(from, to);
 
 const posts: SupabasePost[] = (postsData as SupabasePost[]) || [];
+
+// Conteo de comentarios por publicación (solo para los posts de la página actual)
+const commentCounts: Record<string, number> = {};
+if (posts.length > 0) {
+  const { data: commentRows } = await supabaseAdmin
+    .from('comments')
+    .select('post_id')
+    .in('post_id', posts.map((p) => p.id));
+  for (const row of commentRows ?? []) {
+    commentCounts[row.post_id] = (commentCounts[row.post_id] ?? 0) + 1;
+  }
+}
 const totalFiltered = filteredCount || 0;
 const totalPages = Math.max(1, Math.ceil(totalFiltered / PAGE_SIZE));
 const currentPage = Math.min(pageParam, totalPages);
@@ -91,7 +111,17 @@ function getPageUrl(p: number) {
   params.set('limit', String(PAGE_SIZE));
   if (searchQuery) params.set('search', searchQuery);
   if (statusFilter !== 'all') params.set('status', statusFilter);
+  if (rangeFilter !== 'all') params.set('range', rangeFilter);
   return `?${params.toString()}`;
+}
+
+function getRangeUrl(r: 'all' | '7' | '30') {
+  const params = new URLSearchParams();
+  if (searchQuery) params.set('search', searchQuery);
+  if (statusFilter !== 'all') params.set('status', statusFilter);
+  if (r !== 'all') params.set('range', r);
+  const qs = params.toString();
+  return qs ? `?${qs}` : '?';
 }
 ---
 
@@ -213,7 +243,19 @@ function getPageUrl(p: number) {
       </button>
     </div>
 
-    <!-- Server-Side Search Form -->
+    <!-- Server-Side Search Form + filtro de fecha -->
+    <div class="flex flex-col sm:flex-row sm:items-center gap-3 w-full md:w-auto">
+      <div class="inline-flex rounded-xl bg-white dark:bg-[#141414] border border-[#E5DFD5] dark:border-[#282828] p-0.5 shrink-0" role="group" aria-label="Filtrar por fecha de creación">
+        {([['all', 'Todo'], ['7', '7 días'], ['30', '30 días']] as const).map(([val, text]) => (
+          <a
+            href={getRangeUrl(val)}
+            aria-current={rangeFilter === val ? 'true' : undefined}
+            class={`admin-tab px-3 py-1 rounded-lg whitespace-nowrap transition-colors ${rangeFilter === val ? 'bg-[#E4572E]/15 text-[#E4572E]' : 'text-[#78716A] dark:text-neutral-400 hover:text-[#1F1B16] dark:hover:text-white'}`}
+          >
+            {text}
+          </a>
+        ))}
+      </div>
     <form id="postSearchForm" class="w-full md:w-80">
       <SearchInput 
         id="postSearchInput"
@@ -224,6 +266,7 @@ function getPageUrl(p: number) {
         submitText="Buscar"
       />
     </form>
+    </div>
   </Card>
 
   <!-- Banner de Error si falló la consulta a Supabase -->
@@ -243,6 +286,7 @@ function getPageUrl(p: number) {
             <th class="py-4 px-6">Categoría</th>
             <th class="py-4 px-6">Autor</th>
             <th class="py-4 px-6">Fecha</th>
+            <th class="py-4 px-6">Métricas</th>
             <th class="py-4 px-6">
               <div class="flex items-center gap-1.5">
                 <span>Estado & Visibilidad</span>
@@ -320,6 +364,24 @@ function getPageUrl(p: number) {
                 <td class="py-4 px-6 whitespace-nowrap">
                   <div class="admin-meta text-[#1F1B16] dark:text-slate-200 tabular-nums">{formatPostDate(post.created_at)}</div>
                   <div class="admin-micro text-[#78716A] dark:text-slate-400">{post.read_time || '5 MIN DE LECTURA'}</div>
+                </td>
+
+                <!-- Métricas: visitas, likes y comentarios -->
+                <td class="py-4 px-6 whitespace-nowrap">
+                  <div class="flex items-center gap-4 admin-meta text-[#1F1B16] dark:text-slate-200 tabular-nums">
+                    <span class="inline-flex items-center gap-1.5" title="Visitas">
+                      <svg class="w-3.5 h-3.5 text-[#78716A] dark:text-slate-400" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" /><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z" /></svg>
+                      <span class="sr-only">Visitas:</span>{post.views ?? 0}
+                    </span>
+                    <span class="inline-flex items-center gap-1.5" title="Me gusta">
+                      <svg class="w-3.5 h-3.5 text-[#E4572E]" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4.318 6.318a4.5 4.5 0 000 6.364L12 20.364l7.682-7.682a4.5 4.5 0 00-6.364-6.364L12 7.636l-1.318-1.318a4.5 4.5 0 00-6.364 0z" /></svg>
+                      <span class="sr-only">Me gusta:</span>{post.likes ?? 0}
+                    </span>
+                    <span class="inline-flex items-center gap-1.5" title="Comentarios">
+                      <svg class="w-3.5 h-3.5 text-[#966B0D] dark:text-[#F2B134]" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 10h.01M12 10h.01M16 10h.01M9 16H5a2 2 0 01-2-2V6a2 2 0 012-2h14a2 2 0 012 2v8a2 2 0 01-2 2h-5l-5 5v-5z" /></svg>
+                      <span class="sr-only">Comentarios:</span>{commentCounts[post.id] ?? 0}
+                    </span>
+                  </div>
                 </td>
 
                 <!-- Status with Switch & Info -->

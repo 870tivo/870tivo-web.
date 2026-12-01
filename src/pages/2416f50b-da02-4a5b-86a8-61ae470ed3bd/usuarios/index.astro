@@ -22,7 +22,10 @@ if (!isUserAdminOrHasAccess(role, permissions)) {
 
 // 2. Fetch available roles
 const currentUserIsSuperAdmin = Boolean(Astro.locals.isSuperAdmin || role?.name === 'Super Administrador');
-const roles = await getAllRoles();
+// Solo un Super Administrador ve/selecciona el rol Super Administrador (el servidor lo vuelve a validar)
+const roles = (await getAllRoles()).filter(
+  (r) => currentUserIsSuperAdmin || r.name !== 'Super Administrador'
+);
 
 // 2. Fetch all users from Supabase Auth via admin client
 let usersList: AdminUserListItem[] = [];
@@ -104,6 +107,11 @@ try {
 } catch (err: any) {
   console.error('Error cargando usuarios en SSR:', err);
   fetchError = err?.message || 'Error al conectar con el servidor de autenticación.';
+}
+
+// Ocultar de la vista a los Super Administradores cuando quien consulta no lo es
+if (!currentUserIsSuperAdmin) {
+  usersList = usersList.filter((u) => u.roleName !== 'Super Administrador');
 }
 
 const totalUsers = usersList.length;
