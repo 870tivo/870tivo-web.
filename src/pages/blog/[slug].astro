@@ -480,8 +480,12 @@ const seoDescription =
 </BaseLayout>
 
 <script>
-  // ── Script de cliente: Compartir y Registro de Vista ─────────────────────
+  import { initPostCarousels } from '../../lib/postCarousel';
+
+  // ── Script de cliente: Carruseles, Compartir y Registro de Vista ─────────
   if (typeof window !== 'undefined') {
+    initPostCarousels(document);
+
     const copyBtn = document.getElementById('copyPostLinkBtn');
     const copyText = document.getElementById('copyPostLinkText');
 

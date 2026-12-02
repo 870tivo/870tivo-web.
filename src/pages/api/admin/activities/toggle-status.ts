@@ -4,6 +4,7 @@
  */
 import type { APIRoute } from 'astro';
 import { supabaseAdmin } from '../../../../lib/supabase';
+import { hasPermission } from '../../../../lib/auth';
 import { recordAuditLog } from '../../../../lib/auditLog';
 
 export const prerender = false;
@@ -15,6 +16,21 @@ export const PATCH: APIRoute = async (context) => {
       return new Response(
         JSON.stringify({ success: false, message: 'Sesión no válida o no autorizada.' }),
         { status: 401, headers: { 'Content-Type': 'application/json' } }
+      );
+    }
+
+    const canToggle =
+      Boolean((context.locals as any).isSuperAdmin) ||
+      (await hasPermission(user.id, 'actividades', 'toggle_visibility'));
+
+    if (!canToggle) {
+      return new Response(
+        JSON.stringify({
+          success: false,
+          error: 'Forbidden',
+          message: 'No tienes permisos para cambiar la visibilidad de actividades.',
+        }),
+        { status: 403, headers: { 'Content-Type': 'application/json' } }
       );
     }
 

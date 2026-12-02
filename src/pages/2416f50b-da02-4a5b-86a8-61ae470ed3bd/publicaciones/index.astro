@@ -13,6 +13,7 @@ import Button from '../../../components/common/Button.astro';
 import Pagination from '../../../components/common/Pagination.astro';
 import SearchInput from '../../../components/common/SearchInput.astro';
 import { supabaseAdmin } from '../../../lib/supabase';
+import { extractDistinctCategories } from '../../../lib/categories';
 import type { SupabasePost } from '../../../types/posts';
 import { getAuthorInitials, formatPostDate } from '../../../types/posts';
 
@@ -27,8 +28,16 @@ const PAGE_SIZE = 5;
 const pageParam = Math.max(1, parseInt(Astro.url.searchParams.get('page') || '1', 10));
 const searchQuery = (Astro.url.searchParams.get('search') || Astro.url.searchParams.get('q') || '').trim();
 const statusFilter = (Astro.url.searchParams.get('status') || 'all').trim(); // 'all', 'published', 'draft'
+const categoryFilter = (Astro.url.searchParams.get('category') || 'all').trim();
 const rangeParamRaw = (Astro.url.searchParams.get('range') || 'all').trim();
 const rangeFilter: 'all' | '7' | '30' = rangeParamRaw === '7' || rangeParamRaw === '30' ? rangeParamRaw : 'all';
+
+// 2.1 Categorías distintas existentes en public.posts
+const { data: categoryRows } = await supabaseAdmin
+  .from('posts')
+  .select('category');
+
+const dynamicCategories = extractDistinctCategories(categoryRows);
 
 // 3. Conteos globales para métricas rápidas
 const { count: totalPostsRaw } = await supabaseAdmin
@@ -73,6 +82,10 @@ if (statusFilter === 'published' || statusFilter === 'publicado') {
   query = query.eq('status', 'archivado');
 }
 
+if (categoryFilter && categoryFilter.toLowerCase() !== 'all') {
+  query = query.ilike('category', categoryFilter);
+}
+
 // Calcular rango de 5 registros
 const from = (pageParam - 1) * PAGE_SIZE;
 const to = from + PAGE_SIZE - 1;
@@ -111,6 +124,7 @@ function getPageUrl(p: number) {
   params.set('limit', String(PAGE_SIZE));
   if (searchQuery) params.set('search', searchQuery);
   if (statusFilter !== 'all') params.set('status', statusFilter);
+  if (categoryFilter && categoryFilter.toLowerCase() !== 'all') params.set('category', categoryFilter);
   if (rangeFilter !== 'all') params.set('range', rangeFilter);
   return `?${params.toString()}`;
 }
@@ -119,6 +133,7 @@ function getRangeUrl(r: 'all' | '7' | '30') {
   const params = new URLSearchParams();
   if (searchQuery) params.set('search', searchQuery);
   if (statusFilter !== 'all') params.set('status', statusFilter);
+  if (categoryFilter && categoryFilter.toLowerCase() !== 'all') params.set('category', categoryFilter);
   if (r !== 'all') params.set('range', r);
   const qs = params.toString();
   return qs ? `?${qs}` : '?';
@@ -243,8 +258,25 @@ function getRangeUrl(r: 'all' | '7' | '30') {
       </button>
     </div>
 
-    <!-- Server-Side Search Form + filtro de fecha -->
-    <div class="flex flex-col sm:flex-row sm:items-center gap-3 w-full md:w-auto">
+    <!-- Server-Side Search Form + filtro de categoría + filtro de fecha -->
+    <div class="flex flex-col sm:flex-row sm:items-center gap-3 w-full md:w-auto flex-wrap">
+      <div class="relative min-w-[170px]">
+        <select
+          id="postCategoryFilterSelect"
+          aria-label="Filtrar publicaciones por categoría"
+          class="w-full px-3 py-2 bg-white dark:bg-[#141414] border border-[#E5DFD5] dark:border-[#282828] rounded-xl admin-input text-[#1F1B16] dark:text-neutral-200 focus:outline-none focus:border-[#E4572E] focus:ring-1 focus:ring-[#E4572E] cursor-pointer appearance-none pr-8 transition-colors"
+        >
+          <option value="all" selected={categoryFilter.toLowerCase() === 'all'}>Todas las categorías</option>
+          {dynamicCategories.map((cat) => (
+            <option value={cat} selected={categoryFilter.toLowerCase() === cat.toLowerCase()}>
+              {cat}
+            </option>
+          ))}
+        </select>
+        <svg class="w-3.5 h-3.5 text-[#78716A] dark:text-neutral-400 absolute right-3 top-3 pointer-events-none" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7" />
+        </svg>
+      </div>
       <div class="inline-flex rounded-xl bg-white dark:bg-[#141414] border border-[#E5DFD5] dark:border-[#282828] p-0.5 shrink-0" role="group" aria-label="Filtrar por fecha de creación">
         {([['all', 'Todo'], ['7', '7 días'], ['30', '30 días']] as const).map(([val, text]) => (
           <a
@@ -648,7 +680,7 @@ function getRangeUrl(r: 'all' | '7' | '30') {
   </div>
 
   <!-- MODAL / DRAWER INTERACTIVO DE REDACCIÓN EDITORIAL -->
-  <PublicationEditorModal />
+  <PublicationEditorModal categories={dynamicCategories} />
 
   <!-- MODAL INDEPENDIENTE PARA CREAR AUTORES -->
   <CreateAuthorModal />
@@ -662,6 +694,7 @@ function getRangeUrl(r: 'all' | '7' | '30') {
   // Elements
   const searchForm = document.getElementById('postSearchForm') as HTMLFormElement | null;
   const searchInput = document.getElementById('postSearchInput') as HTMLInputElement | null;
+  const postCategoryFilterSelect = document.getElementById('postCategoryFilterSelect') as HTMLSelectElement | null;
   const filterTabs = document.querySelectorAll('.tab-btn') as NodeListOf<HTMLButtonElement>;
 
   // Confirmation Modal elements
@@ -725,6 +758,20 @@ function getRangeUrl(r: 'all' | '7' | '30') {
       url.searchParams.set('search', query);
     } else {
       url.searchParams.delete('search');
+    }
+    window.location.href = url.toString();
+  });
+
+  // ─── Filtro Server-Side de Categoría ───────────────────────────────────────
+  postCategoryFilterSelect?.addEventListener('change', () => {
+    const selectedCat = postCategoryFilterSelect.value;
+    const url = new URL(window.location.href);
+    url.searchParams.set('page', '1');
+    url.searchParams.set('limit', '5');
+    if (selectedCat && selectedCat !== 'all') {
+      url.searchParams.set('category', selectedCat);
+    } else {
+      url.searchParams.delete('category');
     }
     window.location.href = url.toString();
   });

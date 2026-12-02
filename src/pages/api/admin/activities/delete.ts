@@ -4,6 +4,7 @@
  */
 import type { APIRoute } from 'astro';
 import { supabaseAdmin } from '../../../../lib/supabase';
+import { hasPermission } from '../../../../lib/auth';
 import { deleteActivityCover } from '../../../../lib/supabase-storage';
 import { recordAuditLog } from '../../../../lib/auditLog';
 
@@ -16,6 +17,21 @@ export const DELETE: APIRoute = async (context) => {
       return new Response(
         JSON.stringify({ success: false, message: 'Sesión no válida o no autorizada.' }),
         { status: 401, headers: { 'Content-Type': 'application/json' } }
+      );
+    }
+
+    const canDelete =
+      Boolean((context.locals as any).isSuperAdmin) ||
+      (await hasPermission(user.id, 'actividades', 'delete'));
+
+    if (!canDelete) {
+      return new Response(
+        JSON.stringify({
+          success: false,
+          error: 'Forbidden',
+          message: 'No tienes permisos para eliminar actividades.',
+        }),
+        { status: 403, headers: { 'Content-Type': 'application/json' } }
       );
     }
 

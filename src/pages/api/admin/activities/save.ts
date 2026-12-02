@@ -5,6 +5,7 @@
  */
 import type { APIRoute } from 'astro';
 import { supabaseAdmin } from '../../../../lib/supabase';
+import { hasPermission } from '../../../../lib/auth';
 import { recordAuditLog } from '../../../../lib/auditLog';
 import type { ActivityCategory } from '../../../../types/database';
 
@@ -54,6 +55,24 @@ export const POST: APIRoute = async (context) => {
       is_published,
       metadata,
     } = body;
+
+    const isUpdate = Boolean(id && typeof id === 'string' && id.trim());
+    const allowed =
+      Boolean((context.locals as any).isSuperAdmin) ||
+      (await hasPermission(user.id, 'actividades', isUpdate ? 'update' : 'create'));
+
+    if (!allowed) {
+      return new Response(
+        JSON.stringify({
+          success: false,
+          error: 'Forbidden',
+          message: isUpdate
+            ? 'No tienes permisos para actualizar actividades.'
+            : 'No tienes permisos para crear actividades.',
+        }),
+        { status: 403, headers: { 'Content-Type': 'application/json' } }
+      );
+    }
 
     // 1. Validaciones requeridas
     if (!title || typeof title !== 'string' || !title.trim()) {

@@ -262,5 +262,251 @@
     box-shadow: 0 0 0 2px rgba(242, 177, 52, 0.4) !important;
     border-color: rgba(242, 177, 52, 0.6) !important;
   }
+
+  /* ── Carrusel editorial de publicaciones (Modo Claro / Oscuro) ── */
+  .post-carousel {
+    margin: 2rem 0;
+    border-radius: 0.75rem;
+    border: 1px solid var(--admin-border);
+    background-color: var(--admin-surface);
+    overflow: hidden;
+    box-shadow: 0 12px 30px -16px rgba(0, 0, 0, 0.25);
+    outline: none;
+  }
+
+  .post-carousel:focus-visible {
+    box-shadow: 0 0 0 2px var(--admin-accent);
+  }
+
+  .post-carousel-viewport {
+    position: relative;
+    width: 100%;
+    overflow: hidden;
+  }
+
+  .post-carousel-track {
+    display: flex;
+    overflow-x: auto;
+    scroll-snap-type: x mandatory;
+    scroll-behavior: smooth;
+    -webkit-overflow-scrolling: touch;
+    scrollbar-width: none;
+  }
+
+  .post-carousel-track::-webkit-scrollbar {
+    display: none;
+  }
+
+  .post-carousel-slide {
+    flex: 0 0 100%;
+    width: 100%;
+    margin: 0;
+    scroll-snap-align: center;
+    display: flex;
+    flex-direction: column;
+  }
+
+  .post-carousel-slide img {
+    width: 100%;
+    aspect-ratio: 16 / 10;
+    max-height: 520px;
+    object-fit: cover;
+    display: block;
+    margin: 0;
+    border: 0;
+    border-radius: 0;
+    background-color: var(--admin-surface-subtle);
+  }
+
+  .post-carousel-slide figcaption {
+    padding: 0.75rem 1.125rem;
+    font-family: var(--font-sans, Inter, sans-serif);
+    font-size: 0.8125rem;
+    line-height: 1.5;
+    color: var(--admin-muted);
+    background-color: var(--admin-surface-subtle);
+    border-top: 1px solid var(--admin-border);
+    text-align: center;
+  }
+
+  .post-carousel-btn {
+    position: absolute;
+    top: 50%;
+    transform: translateY(-50%);
+    z-index: 10;
+    width: 2.5rem;
+    height: 2.5rem;
+    border-radius: 9999px;
+    border: 1px solid rgba(255, 255, 255, 0.2);
+    background-color: rgba(17, 17, 17, 0.68);
+    color: #ffffff;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    backdrop-filter: blur(6px);
+    transition: background-color 150ms ease, opacity 150ms ease, transform 150ms ease;
+  }
+
+  .post-carousel-btn svg {
+    width: 1.15rem;
+    height: 1.15rem;
+  }
+
+  .post-carousel-btn:hover:not(:disabled) {
+    background-color: #E4572E;
+    border-color: #E4572E;
+  }
+
+  .post-carousel-btn:disabled {
+    opacity: 0.35;
+    cursor: not-allowed;
+  }
+
+  .post-carousel-btn--prev {
+    left: 0.75rem;
+  }
+
+  .post-carousel-btn--next {
+    right: 0.75rem;
+  }
+
+  .post-carousel-footer {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+    padding: 0.625rem 1rem;
+    border-top: 1px solid var(--admin-border);
+    background-color: var(--admin-surface);
+  }
+
+  .post-carousel-dots {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 0.4rem;
+  }
+
+  .post-carousel-dot {
+    width: 0.5rem;
+    height: 0.5rem;
+    border-radius: 9999px;
+    border: 0;
+    padding: 0;
+    background-color: var(--admin-border);
+    cursor: pointer;
+    transition: width 180ms ease, background-color 180ms ease;
+  }
+
+  .post-carousel-dot.is-active {
+    width: 1.35rem;
+    background-color: #E4572E;
+  }
+
+  .post-carousel-counter {
+    font-family: var(--font-sans, Inter, sans-serif);
+    font-size: 0.75rem;
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+    color: var(--admin-muted);
+  }
+
+  /* ── Bloque de Audio editorial en publicaciones (Modo Claro / Oscuro) ── */
+  .post-audio-block {
+    margin: 2rem 0;
+    padding: 1.125rem 1.25rem;
+    border-radius: 0.75rem;
+    border: 1px solid var(--admin-border);
+    background-color: var(--admin-surface-subtle);
+    display: flex;
+    flex-direction: column;
+    gap: 0.75rem;
+  }
+
+  .post-audio-meta {
+    display: flex;
+    flex-direction: column;
+    gap: 0.25rem;
+  }
+
+  .post-audio-badge {
+    display: inline-flex;
+    align-self: flex-start;
+    padding: 0.125rem 0.5rem;
+    border-radius: 9999px;
+    background-color: rgba(228, 87, 46, 0.14);
+    border: 1px solid rgba(228, 87, 46, 0.3);
+    color: #E4572E;
+    font-family: var(--font-sans, Inter, sans-serif);
+    font-size: 0.625rem;
+    font-weight: 700;
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+  }
+
+  .post-audio-title {
+    font-family: var(--font-serif, 'Playfair Display', Georgia, serif);
+    font-size: 1.0625rem;
+    font-weight: 700;
+    color: var(--admin-ink);
+    line-height: 1.35;
+  }
+
+  .post-audio-caption {
+    margin: 0;
+    font-family: var(--font-sans, Inter, sans-serif);
+    font-size: 0.8125rem;
+    color: var(--admin-muted);
+    line-height: 1.5;
+  }
+
+  .post-audio-player {
+    width: 100%;
+    height: 2.5rem;
+    border-radius: 0.5rem;
+  }
+
+  /* Ajustes explícitos dentro del detalle oscuro de /blog/[slug] aunque el tema global esté en claro */
+  .prose-invert .post-carousel,
+  .prose-invert .post-carousel-footer {
+    background-color: #181818;
+    border-color: #282828;
+  }
+
+  .prose-invert .post-carousel-slide img {
+    background-color: #111111;
+  }
+
+  .prose-invert .post-carousel-slide figcaption {
+    background-color: #141414;
+    border-top-color: #282828;
+    color: #a1a1aa;
+  }
+
+  .prose-invert .post-carousel-dot {
+    background-color: #3f3f46;
+  }
+
+  .prose-invert .post-carousel-dot.is-active {
+    background-color: #E4572E;
+  }
+
+  .prose-invert .post-carousel-counter {
+    color: #a1a1aa;
+  }
+
+  .prose-invert .post-audio-block {
+    background-color: #181818;
+    border-color: #282828;
+  }
+
+  .prose-invert .post-audio-title {
+    color: #faf6f0;
+  }
+
+  .prose-invert .post-audio-caption {
+    color: #a1a1aa;
+  }
 }
 

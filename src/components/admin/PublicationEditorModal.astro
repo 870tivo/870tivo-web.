@@ -6,6 +6,13 @@
  * El botón "+ Crear Autor" abre CreateAuthorModal (modal independiente, fuera del form).
  */
 import Button from '../common/Button.astro';
+
+interface Props {
+  categories?: string[];
+}
+
+const { categories = [] } = Astro.props;
+const quickCategoryChips = categories.slice(0, 6);
 ---
 
 <!-- MODAL OVERLAY -->
@@ -200,23 +207,32 @@ import Button from '../common/Button.astro';
               id="postCategoryInput" 
               name="badge" 
               list="categorySuggestions"
-              placeholder="Ej: ENSAYO DE PORTADA" 
+              placeholder="Elige o escribe una nueva categoría..." 
               class="w-full px-3.5 py-2.5 bg-white dark:bg-[#181818] border border-[#E5DFD5] dark:border-[#282828] focus:border-[#E4572E] dark:focus:border-[#E4572E] rounded-xl admin-input text-[#1F1B16] dark:text-white focus:outline-none focus:ring-1 focus:ring-[#E4572E] transition-all uppercase shadow-xs"
             />
             <datalist id="categorySuggestions">
-              <option value="ENSAYO DE PORTADA"></option>
-              <option value="FOTOGRAFÍA & ARQUITECTURA"></option>
-              <option value="PAISAJE SONORO"></option>
-              <option value="CRÍTICA DE CINE"></option>
-              <option value="RESEÑA EDITORIAL"></option>
-              <option value="INSTALACIÓN VISUAL"></option>
+              {categories.map((cat) => (
+                <option value={cat}></option>
+              ))}
             </datalist>
-            <div class="flex items-center gap-1.5 mt-1.5 overflow-x-auto pb-1 text-[10px]">
-              <span class="text-[#78716A] dark:text-neutral-400 shrink-0">Sugerencias:</span>
-              <button type="button" class="category-chip text-[#E4572E] hover:text-[#CF4821] bg-[#E4572E]/10 border border-[#E4572E]/25 px-1.5 py-0.5 rounded cursor-pointer whitespace-nowrap" data-cat="ENSAYO DE PORTADA">Ensayo</button>
-              <button type="button" class="category-chip text-[#2F4B3A] dark:text-[#A7C7B3] hover:opacity-80 bg-[#2F4B3A]/10 border border-[#2F4B3A]/25 px-1.5 py-0.5 rounded cursor-pointer whitespace-nowrap" data-cat="FOTOGRAFÍA & ARQUITECTURA">Fotografía</button>
-              <button type="button" class="category-chip text-[#966B0D] dark:text-[#F2B134] hover:opacity-80 bg-[#F2B134]/15 border border-[#F2B134]/30 px-1.5 py-0.5 rounded cursor-pointer whitespace-nowrap" data-cat="PAISAJE SONORO">Sonoro</button>
-            </div>
+            {quickCategoryChips.length > 0 ? (
+              <div class="flex items-center gap-1.5 mt-1.5 overflow-x-auto pb-1 text-[10px]">
+                <span class="text-[#78716A] dark:text-neutral-400 shrink-0">Existentes:</span>
+                {quickCategoryChips.map((cat) => (
+                  <button
+                    type="button"
+                    class="category-chip text-[#E4572E] hover:text-[#CF4821] bg-[#E4572E]/10 border border-[#E4572E]/25 px-1.5 py-0.5 rounded cursor-pointer whitespace-nowrap"
+                    data-cat={cat}
+                  >
+                    {cat}
+                  </button>
+                ))}
+              </div>
+            ) : (
+              <span class="admin-helper-text text-[#78716A] dark:text-neutral-400 mt-1 block">
+                Escribe libremente la categoría de esta publicación.
+              </span>
+            )}
           </div>
         </div>
 
@@ -424,6 +440,214 @@ import Button from '../common/Button.astro';
               </svg>
               <span>+ Video &lt;iframe&gt;</span>
             </button>
+
+            <!-- BOTÓN INSERTAR CARRUSEL DE IMÁGENES -->
+            <button
+              type="button"
+              id="openCarouselBuilderBtn"
+              class="toolbar-special-btn inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#F2B134]/15 hover:bg-[#F2B134]/25 text-[#966B0D] dark:text-[#F2B134] border border-[#F2B134]/35 font-semibold text-xs transition-all cursor-pointer shadow-xs"
+              title="Sube múltiples imágenes e inserta un carrusel deslizable en el artículo"
+            >
+              <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6h16M4 18h16M7 10h10a1 1 0 011 1v2a1 1 0 01-1 1H7a1 1 0 01-1-1v-2a1 1 0 011-1z" />
+              </svg>
+              <span>+ Carrusel</span>
+            </button>
+
+            <!-- BOTÓN INSERTAR FRAGMENTO DE AUDIO -->
+            <button
+              type="button"
+              id="openAudioBuilderBtn"
+              class="toolbar-special-btn inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#1F1B16]/5 hover:bg-[#1F1B16]/10 dark:bg-white/10 dark:hover:bg-white/15 text-[#1F1B16] dark:text-white border border-[#E5DFD5] dark:border-[#333333] font-semibold text-xs transition-all cursor-pointer shadow-xs"
+              title="Sube un archivo de audio (MP3, OGG, WAV, M4A) o pega una URL"
+            >
+              <svg class="w-3.5 h-3.5 text-[#E4572E]" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 19V6l12-3v13M9 19c0 1.105-1.343 2-3 2s-3-.895-3-2 1.343-2 3-2 3 .895 3 2zm12-3c0 1.105-1.343 2-3 2s-3-.895-3-2 1.343-2 3-2 3 .895 3 2zM9 10l12-3" />
+              </svg>
+              <span>+ Audio</span>
+            </button>
+          </div>
+
+          <!-- PANEL GESTOR DE CARRUSEL DE IMÁGENES -->
+          <div
+            id="carouselBuilderPanel"
+            class="hidden p-4 sm:p-5 rounded-2xl bg-white dark:bg-[#181818] border border-[#E5DFD5] dark:border-[#282828] space-y-4 shadow-sm"
+          >
+            <div class="flex items-center justify-between gap-3">
+              <div>
+                <h4 class="admin-section-title text-[#1F1B16] dark:text-white">
+                  Gestor de Carrusel Deslizable
+                </h4>
+                <p class="admin-helper-text text-[#78716A] dark:text-neutral-400">
+                  Sube varias imágenes a <code class="text-[#E4572E]">blog-media</code> o agrega URLs, reordénalas y edita su pie de foto antes de insertarlas.
+                </p>
+              </div>
+              <button
+                type="button"
+                id="closeCarouselBuilderBtn"
+                class="p-1.5 rounded-lg text-[#78716A] hover:text-[#1F1B16] dark:text-neutral-400 dark:hover:text-white hover:bg-[#FAF6F0] dark:hover:bg-[#222222] transition-colors cursor-pointer"
+                aria-label="Cerrar gestor de carrusel"
+              >
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12" />
+                </svg>
+              </button>
+            </div>
+
+            <div class="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5">
+              <input
+                type="file"
+                id="carouselFilesInput"
+                multiple
+                accept="image/jpeg,image/png,image/webp,image/gif,image/avif"
+                class="hidden"
+              />
+              <button
+                type="button"
+                id="carouselSelectFilesBtn"
+                class="inline-flex items-center justify-center gap-2 px-4 py-2 rounded-xl bg-[#E4572E] hover:bg-[#CF4821] text-white text-xs font-semibold transition-colors cursor-pointer shrink-0"
+              >
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12" />
+                </svg>
+                <span>Subir Imágenes</span>
+              </button>
+
+              <div class="flex flex-1 items-center gap-2">
+                <input
+                  type="text"
+                  id="carouselManualUrlInput"
+                  placeholder="O pega URL de imagen (https://...)"
+                  class="flex-1 px-3 py-2 bg-[#FAF6F0] dark:bg-[#141414] border border-[#E5DFD5] dark:border-[#282828] rounded-xl admin-input text-[#1F1B16] dark:text-white focus:outline-none focus:border-[#E4572E]"
+                />
+                <button
+                  type="button"
+                  id="carouselAddUrlBtn"
+                  class="px-3 py-2 rounded-xl bg-[#FAF6F0] hover:bg-[#F5EFE6] dark:bg-[#222222] dark:hover:bg-[#2a2a2a] border border-[#E5DFD5] dark:border-[#282828] text-xs font-semibold text-[#1F1B16] dark:text-white cursor-pointer shrink-0"
+                >
+                  Añadir URL
+                </button>
+              </div>
+            </div>
+
+            <div id="carouselUploadStatus" class="hidden items-center gap-2 text-xs font-medium text-[#E4572E]">
+              <span class="w-4 h-4 border-2 border-[#E4572E] border-t-transparent rounded-full animate-spin"></span>
+              <span id="carouselUploadStatusText">Subiendo imágenes...</span>
+            </div>
+
+            <div id="carouselSlidesList" class="space-y-2.5 max-h-60 overflow-y-auto custom-scrollbar"></div>
+
+            <div class="flex items-center justify-between gap-3 pt-3 border-t border-[#E5DFD5] dark:border-[#282828]">
+              <span id="carouselSlidesCount" class="admin-helper-text text-[#78716A] dark:text-neutral-400">
+                0 imágenes agregadas (se recomienda 2 o más).
+              </span>
+              <button
+                type="button"
+                id="insertCarouselBlockBtn"
+                disabled
+                class="px-4 py-2 rounded-xl bg-[#2F4B3A] hover:bg-[#253C2E] text-white text-xs font-semibold transition-colors cursor-pointer disabled:opacity-40 disabled:pointer-events-none"
+              >
+                Insertar carrusel en el artículo
+              </button>
+            </div>
+          </div>
+
+          <!-- PANEL INSERTAR FRAGMENTO DE AUDIO -->
+          <div
+            id="audioBuilderPanel"
+            class="hidden p-4 sm:p-5 rounded-2xl bg-white dark:bg-[#181818] border border-[#E5DFD5] dark:border-[#282828] space-y-4 shadow-sm"
+          >
+            <div class="flex items-center justify-between gap-3">
+              <div>
+                <h4 class="admin-section-title text-[#1F1B16] dark:text-white">
+                  Insertar Fragmento de Audio
+                </h4>
+                <p class="admin-helper-text text-[#78716A] dark:text-neutral-400">
+                  Sube un audio (MP3, OGG, WAV, M4A &mdash; máx 25 MB) al bucket <code class="text-[#E4572E]">blog-media</code> o pega una URL directa.
+                </p>
+              </div>
+              <button
+                type="button"
+                id="closeAudioBuilderBtn"
+                class="p-1.5 rounded-lg text-[#78716A] hover:text-[#1F1B16] dark:text-neutral-400 dark:hover:text-white hover:bg-[#FAF6F0] dark:hover:bg-[#222222] transition-colors cursor-pointer"
+                aria-label="Cerrar panel de audio"
+              >
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12" />
+                </svg>
+              </button>
+            </div>
+
+            <div class="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5">
+              <input
+                type="file"
+                id="audioFileInput"
+                accept="audio/mpeg,audio/mp3,audio/ogg,audio/wav,audio/x-wav,audio/mp4,audio/x-m4a,audio/aac,.mp3,.ogg,.wav,.m4a"
+                class="hidden"
+              />
+              <button
+                type="button"
+                id="audioSelectFileBtn"
+                class="inline-flex items-center justify-center gap-2 px-4 py-2 rounded-xl bg-[#E4572E] hover:bg-[#CF4821] text-white text-xs font-semibold transition-colors cursor-pointer shrink-0"
+              >
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12" />
+                </svg>
+                <span>Subir Audio</span>
+              </button>
+
+              <input
+                type="text"
+                id="audioUrlInput"
+                placeholder="O pega la URL pública del audio (.mp3, .ogg, .wav, .m4a)"
+                class="flex-1 px-3 py-2 bg-[#FAF6F0] dark:bg-[#141414] border border-[#E5DFD5] dark:border-[#282828] rounded-xl admin-input text-[#1F1B16] dark:text-white focus:outline-none focus:border-[#E4572E]"
+              />
+            </div>
+
+            <div id="audioUploadStatus" class="hidden items-center gap-2 text-xs font-medium text-[#E4572E]">
+              <span class="w-4 h-4 border-2 border-[#E4572E] border-t-transparent rounded-full animate-spin"></span>
+              <span>Subiendo archivo de audio a Supabase (blog-media)...</span>
+            </div>
+
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div>
+                <label for="audioTitleInput" class="block admin-label text-[#1F1B16] dark:text-neutral-200 mb-1">
+                  Título del fragmento <span class="text-[#78716A] dark:text-neutral-400 font-normal">(Opcional)</span>
+                </label>
+                <input
+                  type="text"
+                  id="audioTitleInput"
+                  placeholder="Ej. Paisaje sonoro — Calle 26"
+                  class="w-full px-3 py-2 bg-[#FAF6F0] dark:bg-[#141414] border border-[#E5DFD5] dark:border-[#282828] rounded-xl admin-input text-[#1F1B16] dark:text-white focus:outline-none focus:border-[#E4572E]"
+                />
+              </div>
+              <div>
+                <label for="audioCaptionInput" class="block admin-label text-[#1F1B16] dark:text-neutral-200 mb-1">
+                  Pie / descripción <span class="text-[#78716A] dark:text-neutral-400 font-normal">(Opcional)</span>
+                </label>
+                <input
+                  type="text"
+                  id="audioCaptionInput"
+                  placeholder="Ej. Grabación de campo, 2026"
+                  class="w-full px-3 py-2 bg-[#FAF6F0] dark:bg-[#141414] border border-[#E5DFD5] dark:border-[#282828] rounded-xl admin-input text-[#1F1B16] dark:text-white focus:outline-none focus:border-[#E4572E]"
+                />
+              </div>
+            </div>
+
+            <div id="audioPreviewWrap" class="hidden p-3 rounded-xl bg-[#FAF6F0] dark:bg-[#141414] border border-[#E5DFD5] dark:border-[#282828]">
+              <audio id="audioPreviewPlayer" controls preload="metadata" class="w-full h-10"></audio>
+            </div>
+
+            <div class="flex items-center justify-end gap-3 pt-3 border-t border-[#E5DFD5] dark:border-[#282828]">
+              <button
+                type="button"
+                id="insertAudioBlockBtn"
+                disabled
+                class="px-4 py-2 rounded-xl bg-[#2F4B3A] hover:bg-[#253C2E] text-white text-xs font-semibold transition-colors cursor-pointer disabled:opacity-40 disabled:pointer-events-none"
+              >
+                Insertar audio en el artículo
+              </button>
+            </div>
           </div>
 
           <!-- Editor Textarea Area -->
@@ -525,6 +749,8 @@ Puedes insertar código <iframe> para videos de YouTube, listas y subtítulos."
 </div>
 
 <script>
+  import { initPostCarousels } from '../../lib/postCarousel';
+
   // ─── Referencias DOM ──────────────────────────────────────────────────────────
   const modal = document.getElementById('publicationEditorModal') as HTMLElement;
   const modalCard = document.getElementById('publicationEditorModalCard') as HTMLElement;
@@ -568,11 +794,37 @@ Puedes insertar código <iframe> para videos de YouTube, listas y subtítulos."
   const manualHeroUrlContainer = document.getElementById('manualHeroUrlContainer') as HTMLElement;
   const manualHeroUrlInput = document.getElementById('manualHeroUrlInput') as HTMLInputElement;
 
-  // Secondary Image & Video
+  // Secondary Image, Video, Carousel & Audio
   const insertSecondaryImageBtn = document.getElementById('insertSecondaryImageBtn') as HTMLButtonElement;
   const secondaryImageFileInput = document.getElementById('secondaryImageFileInput') as HTMLInputElement;
   const secondaryImageUploadingOverlay = document.getElementById('secondaryImageUploadingOverlay') as HTMLElement;
   const insertVideoIframeBtn = document.getElementById('insertVideoIframeBtn') as HTMLButtonElement;
+
+  const openCarouselBuilderBtn = document.getElementById('openCarouselBuilderBtn') as HTMLButtonElement;
+  const carouselBuilderPanel = document.getElementById('carouselBuilderPanel') as HTMLElement;
+  const closeCarouselBuilderBtn = document.getElementById('closeCarouselBuilderBtn') as HTMLButtonElement;
+  const carouselFilesInput = document.getElementById('carouselFilesInput') as HTMLInputElement;
+  const carouselSelectFilesBtn = document.getElementById('carouselSelectFilesBtn') as HTMLButtonElement;
+  const carouselManualUrlInput = document.getElementById('carouselManualUrlInput') as HTMLInputElement;
+  const carouselAddUrlBtn = document.getElementById('carouselAddUrlBtn') as HTMLButtonElement;
+  const carouselUploadStatus = document.getElementById('carouselUploadStatus') as HTMLElement;
+  const carouselUploadStatusText = document.getElementById('carouselUploadStatusText') as HTMLElement;
+  const carouselSlidesList = document.getElementById('carouselSlidesList') as HTMLElement;
+  const carouselSlidesCount = document.getElementById('carouselSlidesCount') as HTMLElement;
+  const insertCarouselBlockBtn = document.getElementById('insertCarouselBlockBtn') as HTMLButtonElement;
+
+  const openAudioBuilderBtn = document.getElementById('openAudioBuilderBtn') as HTMLButtonElement;
+  const audioBuilderPanel = document.getElementById('audioBuilderPanel') as HTMLElement;
+  const closeAudioBuilderBtn = document.getElementById('closeAudioBuilderBtn') as HTMLButtonElement;
+  const audioFileInput = document.getElementById('audioFileInput') as HTMLInputElement;
+  const audioSelectFileBtn = document.getElementById('audioSelectFileBtn') as HTMLButtonElement;
+  const audioUrlInput = document.getElementById('audioUrlInput') as HTMLInputElement;
+  const audioUploadStatus = document.getElementById('audioUploadStatus') as HTMLElement;
+  const audioTitleInput = document.getElementById('audioTitleInput') as HTMLInputElement;
+  const audioCaptionInput = document.getElementById('audioCaptionInput') as HTMLInputElement;
+  const audioPreviewWrap = document.getElementById('audioPreviewWrap') as HTMLElement;
+  const audioPreviewPlayer = document.getElementById('audioPreviewPlayer') as HTMLAudioElement;
+  const insertAudioBlockBtn = document.getElementById('insertAudioBlockBtn') as HTMLButtonElement;
 
   // Tabs & Preview
   const tabEditorBtn = document.getElementById('tabEditorBtn') as HTMLButtonElement;
@@ -745,6 +997,10 @@ Puedes insertar código <iframe> para videos de YouTube, listas y subtítulos."
   }) {
     showAlert(''); // Limpiar alertas previas
     switchTab('editor');
+    resetCarouselBuilder();
+    resetAudioBuilder();
+    carouselBuilderPanel?.classList.add('hidden');
+    audioBuilderPanel?.classList.add('hidden');
 
     if (postData && postData.title) {
       // MODO EDICIÓN
@@ -784,7 +1040,7 @@ Puedes insertar código <iframe> para videos de YouTube, listas y subtítulos."
       form.reset();
       slugInput.value = '';
       if (slugPreviewDisplay) slugPreviewDisplay.textContent = '/blog/nuevo-articulo';
-      categoryInput.value = 'ENSAYO DE PORTADA';
+      categoryInput.value = '';
 
       fetchAuthors();
       resetHeroImage();
@@ -1002,6 +1258,41 @@ Puedes insertar código <iframe> para videos de YouTube, listas y subtítulos."
     textarea.setSelectionRange(start + cursorOffset, start + replacement.length - cursorOffset);
   }
 
+  // ─── Helpers compartidos de HTML, inserción y subida ──────────────────────────
+  function escapeHtml(value: string): string {
+    return value
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;')
+      .replace(/'/g, '&#39;');
+  }
+
+  function insertAtCursor(snippet: string) {
+    const start = contentInput.selectionStart ?? contentInput.value.length;
+    const end = contentInput.selectionEnd ?? contentInput.value.length;
+    const current = contentInput.value;
+    contentInput.value = current.substring(0, start) + snippet + current.substring(end);
+    contentInput.focus();
+  }
+
+  async function uploadToBlogMedia(file: File): Promise<{ url: string; mimeType?: string }> {
+    const formData = new FormData();
+    formData.append('file', file);
+
+    const res = await fetch('/api/admin/posts/upload', {
+      method: 'POST',
+      body: formData,
+    });
+
+    const data = await res.json();
+    if (!res.ok || !data.success || !data.url) {
+      throw new Error(data.message || 'Error al subir el archivo a Supabase Storage.');
+    }
+
+    return { url: data.url, mimeType: data.mimeType };
+  }
+
   // Insertar Imagen Secundaria con subida a Supabase 'blog-media'
   insertSecondaryImageBtn?.addEventListener('click', () => {
     secondaryImageFileInput.click();
@@ -1015,34 +1306,13 @@ Puedes insertar código <iframe> para videos de YouTube, listas y subtítulos."
     secondaryImageUploadingOverlay?.classList.remove('hidden');
 
     try {
-      const formData = new FormData();
-      formData.append('file', file);
+      const { url } = await uploadToBlogMedia(file);
 
-      const res = await fetch('/api/admin/posts/upload', {
-        method: 'POST',
-        body: formData,
-      });
-
-      const data = await res.json();
-
-      if (!res.ok || !data.success) {
-        throw new Error(data.message || 'Error al subir la imagen secundaria.');
-      }
-
-      // Insertar etiqueta en el textarea
       const altText = file.name.replace(/\.[^/.]+$/, '').replace(/[-_]/g, ' ');
-      const markdownTag = `\n\n![${altText}](${data.url})\n*Fotografía: Archivo 870tivo (Colección Inmaterial)*\n\n`;
+      const markdownTag = `\n\n![${altText}](${url})\n*Fotografía: Archivo 870tivo (Colección Inmaterial)*\n\n`;
 
-      const start = contentInput.selectionStart || contentInput.value.length;
-      const end = contentInput.selectionEnd || contentInput.value.length;
-      const current = contentInput.value;
-
-      contentInput.value = current.substring(0, start) + markdownTag + current.substring(end);
-      contentInput.focus();
-
-      // Feedback
+      insertAtCursor(markdownTag);
       showToast('Imagen secundaria integrada con éxito');
-
     } catch (err: any) {
       console.error('Error insertando imagen secundaria:', err);
       showAlert(err.message || 'No se pudo subir la imagen secundaria al bucket blog-media.');
@@ -1059,12 +1329,277 @@ Puedes insertar código <iframe> para videos de YouTube, listas y subtítulos."
 
     const iframeHtml = `\n\n<!-- Video Embed Responsive -->\n<div class="aspect-video my-8 rounded-2xl overflow-hidden shadow-md border border-[#E5DFD5] dark:border-[#282828] bg-black">\n  <iframe class="w-full h-full" src="${videoUrl}" title="Video 870tivo" frameborder="0" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture" allowfullscreen></iframe>\n</div>\n\n`;
 
-    const start = contentInput.selectionStart || contentInput.value.length;
-    const end = contentInput.selectionEnd || contentInput.value.length;
-    const current = contentInput.value;
+    insertAtCursor(iframeHtml);
+  });
 
-    contentInput.value = current.substring(0, start) + iframeHtml + current.substring(end);
-    contentInput.focus();
+  // ─── Gestor de Carrusel de Imágenes ───────────────────────────────────────────
+  interface CarouselSlideItem {
+    url: string;
+    caption: string;
+  }
+
+  let carouselSlides: CarouselSlideItem[] = [];
+
+  function resetCarouselBuilder() {
+    carouselSlides = [];
+    if (carouselManualUrlInput) carouselManualUrlInput.value = '';
+    if (carouselFilesInput) carouselFilesInput.value = '';
+    renderCarouselSlides();
+  }
+
+  function renderCarouselSlides() {
+    if (!carouselSlidesList || !carouselSlidesCount || !insertCarouselBlockBtn) return;
+
+    carouselSlidesList.innerHTML = '';
+
+    carouselSlides.forEach((slide, idx) => {
+      const row = document.createElement('div');
+      row.className = 'flex items-center gap-3 p-2.5 rounded-xl bg-[#FAF6F0] dark:bg-[#141414] border border-[#E5DFD5] dark:border-[#282828]';
+
+      const thumb = document.createElement('img');
+      thumb.src = slide.url;
+      thumb.alt = `Diapositiva ${idx + 1}`;
+      thumb.className = 'w-16 h-12 rounded-lg object-cover shrink-0 border border-[#E5DFD5] dark:border-[#282828]';
+
+      const captionInput = document.createElement('input');
+      captionInput.type = 'text';
+      captionInput.value = slide.caption;
+      captionInput.placeholder = `Pie de foto opcional (Imagen ${idx + 1})`;
+      captionInput.className = 'flex-1 px-3 py-1.5 bg-white dark:bg-[#181818] border border-[#E5DFD5] dark:border-[#282828] rounded-lg admin-input text-[#1F1B16] dark:text-white focus:outline-none focus:border-[#E4572E]';
+      captionInput.addEventListener('input', () => {
+        carouselSlides[idx].caption = captionInput.value;
+      });
+
+      const actions = document.createElement('div');
+      actions.className = 'flex items-center gap-1 shrink-0';
+
+      const upBtn = document.createElement('button');
+      upBtn.type = 'button';
+      upBtn.textContent = '↑';
+      upBtn.title = 'Subir posición';
+      upBtn.disabled = idx === 0;
+      upBtn.className = 'px-2 py-1 rounded-lg text-xs border border-[#E5DFD5] dark:border-[#282828] bg-white dark:bg-[#181818] text-[#1F1B16] dark:text-white disabled:opacity-30 cursor-pointer';
+      upBtn.addEventListener('click', () => {
+        if (idx === 0) return;
+        [carouselSlides[idx - 1], carouselSlides[idx]] = [carouselSlides[idx], carouselSlides[idx - 1]];
+        renderCarouselSlides();
+      });
+
+      const downBtn = document.createElement('button');
+      downBtn.type = 'button';
+      downBtn.textContent = '↓';
+      downBtn.title = 'Bajar posición';
+      downBtn.disabled = idx === carouselSlides.length - 1;
+      downBtn.className = 'px-2 py-1 rounded-lg text-xs border border-[#E5DFD5] dark:border-[#282828] bg-white dark:bg-[#181818] text-[#1F1B16] dark:text-white disabled:opacity-30 cursor-pointer';
+      downBtn.addEventListener('click', () => {
+        if (idx >= carouselSlides.length - 1) return;
+        [carouselSlides[idx + 1], carouselSlides[idx]] = [carouselSlides[idx], carouselSlides[idx + 1]];
+        renderCarouselSlides();
+      });
+
+      const removeBtn = document.createElement('button');
+      removeBtn.type = 'button';
+      removeBtn.textContent = '✕';
+      removeBtn.title = 'Quitar imagen';
+      removeBtn.className = 'px-2 py-1 rounded-lg text-xs border border-red-500/30 bg-red-500/10 text-red-600 dark:text-red-400 hover:bg-red-500/20 cursor-pointer';
+      removeBtn.addEventListener('click', () => {
+        carouselSlides.splice(idx, 1);
+        renderCarouselSlides();
+      });
+
+      actions.appendChild(upBtn);
+      actions.appendChild(downBtn);
+      actions.appendChild(removeBtn);
+
+      row.appendChild(thumb);
+      row.appendChild(captionInput);
+      row.appendChild(actions);
+      carouselSlidesList.appendChild(row);
+    });
+
+    const count = carouselSlides.length;
+    carouselSlidesCount.textContent =
+      count === 0
+        ? '0 imágenes agregadas (se recomienda 2 o más).'
+        : `${count} ${count === 1 ? 'imagen agregada' : 'imágenes agregadas'}${count === 1 ? ' (puedes agregar más)' : ''}.`;
+    insertCarouselBlockBtn.disabled = count === 0;
+  }
+
+  openCarouselBuilderBtn?.addEventListener('click', () => {
+    audioBuilderPanel?.classList.add('hidden');
+    carouselBuilderPanel?.classList.toggle('hidden');
+  });
+
+  closeCarouselBuilderBtn?.addEventListener('click', () => {
+    carouselBuilderPanel?.classList.add('hidden');
+  });
+
+  carouselSelectFilesBtn?.addEventListener('click', () => {
+    carouselFilesInput?.click();
+  });
+
+  carouselFilesInput?.addEventListener('change', async () => {
+    const files = Array.from(carouselFilesInput.files || []);
+    if (files.length === 0) return;
+
+    showAlert('');
+    carouselUploadStatus?.classList.remove('hidden');
+    carouselUploadStatus?.classList.add('flex');
+    carouselSelectFilesBtn.disabled = true;
+
+    try {
+      for (let i = 0; i < files.length; i++) {
+        const file = files[i];
+        if (carouselUploadStatusText) {
+          carouselUploadStatusText.textContent = `Subiendo imagen ${i + 1} de ${files.length}: ${file.name}...`;
+        }
+        const { url } = await uploadToBlogMedia(file);
+        const defaultCaption = file.name.replace(/\.[^/.]+$/, '').replace(/[-_]/g, ' ');
+        carouselSlides.push({ url, caption: defaultCaption });
+        renderCarouselSlides();
+      }
+      showToast(`${files.length} ${files.length === 1 ? 'imagen agregada' : 'imágenes agregadas'} al carrusel`);
+    } catch (err: any) {
+      console.error('Error subiendo imágenes de carrusel:', err);
+      showAlert(err.message || 'No se pudieron subir todas las imágenes del carrusel.');
+    } finally {
+      carouselUploadStatus?.classList.add('hidden');
+      carouselUploadStatus?.classList.remove('flex');
+      carouselSelectFilesBtn.disabled = false;
+      carouselFilesInput.value = '';
+    }
+  });
+
+  carouselAddUrlBtn?.addEventListener('click', () => {
+    const url = carouselManualUrlInput?.value.trim() || '';
+    if (!url) return;
+    carouselSlides.push({ url, caption: '' });
+    carouselManualUrlInput.value = '';
+    renderCarouselSlides();
+  });
+
+  insertCarouselBlockBtn?.addEventListener('click', () => {
+    if (carouselSlides.length === 0) return;
+
+    const slidesHtml = carouselSlides
+      .map((slide, idx) => {
+        const safeUrl = escapeHtml(slide.url.trim());
+        const cleanCaption = slide.caption.trim();
+        const safeAlt = escapeHtml(cleanCaption || `Imagen ${idx + 1} del carrusel`);
+        const figCaptionHtml = cleanCaption ? `<figcaption>${escapeHtml(cleanCaption)}</figcaption>` : '';
+        return `<figure class="post-carousel-slide"><img src="${safeUrl}" alt="${safeAlt}" loading="lazy" />${figCaptionHtml}</figure>`;
+      })
+      .join('\n');
+
+    const carouselHtml = `\n\n<!-- Carrusel 870tivo -->\n<div class="post-carousel not-prose" data-carousel="true">\n<div class="post-carousel-track">\n${slidesHtml}\n</div>\n</div>\n\n`;
+
+    insertAtCursor(carouselHtml);
+    resetCarouselBuilder();
+    carouselBuilderPanel?.classList.add('hidden');
+    showToast('Carrusel insertado en el artículo');
+  });
+
+  // ─── Gestor de Fragmentos de Audio ────────────────────────────────────────────
+  let currentAudioMime = '';
+
+  function inferAudioMimeType(url: string): string {
+    const clean = url.split('?')[0].toLowerCase();
+    if (clean.endsWith('.ogg')) return 'audio/ogg';
+    if (clean.endsWith('.wav')) return 'audio/wav';
+    if (clean.endsWith('.m4a') || clean.endsWith('.mp4')) return 'audio/mp4';
+    if (clean.endsWith('.aac')) return 'audio/aac';
+    return 'audio/mpeg';
+  }
+
+  function updateAudioPreviewState() {
+    const url = audioUrlInput?.value.trim() || '';
+    if (insertAudioBlockBtn) {
+      insertAudioBlockBtn.disabled = !url;
+    }
+    if (url && audioPreviewPlayer && audioPreviewWrap) {
+      audioPreviewPlayer.src = url;
+      audioPreviewWrap.classList.remove('hidden');
+    } else if (audioPreviewPlayer && audioPreviewWrap) {
+      audioPreviewPlayer.removeAttribute('src');
+      audioPreviewWrap.classList.add('hidden');
+    }
+  }
+
+  function resetAudioBuilder() {
+    currentAudioMime = '';
+    if (audioFileInput) audioFileInput.value = '';
+    if (audioUrlInput) audioUrlInput.value = '';
+    if (audioTitleInput) audioTitleInput.value = '';
+    if (audioCaptionInput) audioCaptionInput.value = '';
+    updateAudioPreviewState();
+  }
+
+  openAudioBuilderBtn?.addEventListener('click', () => {
+    carouselBuilderPanel?.classList.add('hidden');
+    audioBuilderPanel?.classList.toggle('hidden');
+  });
+
+  closeAudioBuilderBtn?.addEventListener('click', () => {
+    audioBuilderPanel?.classList.add('hidden');
+  });
+
+  audioSelectFileBtn?.addEventListener('click', () => {
+    audioFileInput?.click();
+  });
+
+  audioUrlInput?.addEventListener('input', () => {
+    currentAudioMime = '';
+    updateAudioPreviewState();
+  });
+
+  audioFileInput?.addEventListener('change', async () => {
+    const file = audioFileInput.files?.[0];
+    if (!file) return;
+
+    showAlert('');
+    audioUploadStatus?.classList.remove('hidden');
+    audioUploadStatus?.classList.add('flex');
+    audioSelectFileBtn.disabled = true;
+
+    try {
+      const { url, mimeType } = await uploadToBlogMedia(file);
+      currentAudioMime = mimeType || inferAudioMimeType(url);
+      if (audioUrlInput) audioUrlInput.value = url;
+      if (audioTitleInput && !audioTitleInput.value.trim()) {
+        audioTitleInput.value = file.name.replace(/\.[^/.]+$/, '').replace(/[-_]/g, ' ');
+      }
+      updateAudioPreviewState();
+      showToast('Audio subido exitosamente a blog-media');
+    } catch (err: any) {
+      console.error('Error subiendo audio:', err);
+      showAlert(err.message || 'No se pudo subir el archivo de audio al bucket blog-media.');
+    } finally {
+      audioUploadStatus?.classList.add('hidden');
+      audioUploadStatus?.classList.remove('flex');
+      audioSelectFileBtn.disabled = false;
+      audioFileInput.value = '';
+    }
+  });
+
+  insertAudioBlockBtn?.addEventListener('click', () => {
+    const url = audioUrlInput?.value.trim() || '';
+    if (!url) return;
+
+    const safeUrl = escapeHtml(url);
+    const mime = escapeHtml(currentAudioMime || inferAudioMimeType(url));
+    const title = audioTitleInput?.value.trim() || '';
+    const caption = audioCaptionInput?.value.trim() || '';
+
+    const metaParts: string[] = ['<span class="post-audio-badge">Audio</span>'];
+    if (title) metaParts.push(`<strong class="post-audio-title">${escapeHtml(title)}</strong>`);
+    if (caption) metaParts.push(`<p class="post-audio-caption">${escapeHtml(caption)}</p>`);
+
+    const audioHtml = `\n\n<!-- Audio 870tivo -->\n<figure class="post-audio-block not-prose" data-audio-block="true">\n<div class="post-audio-meta">${metaParts.join('')}</div>\n<audio controls preload="metadata" class="post-audio-player"><source src="${safeUrl}" type="${mime}" />Tu navegador no soporta la reproducción de audio HTML5.</audio>\n</figure>\n\n`;
+
+    insertAtCursor(audioHtml);
+    resetAudioBuilder();
+    audioBuilderPanel?.classList.add('hidden');
+    showToast('Fragmento de audio insertado en el artículo');
   });
 
   // ─── Tabs de Editor vs Vista Previa en Vivo ───────────────────────────────────
@@ -1105,7 +1640,14 @@ Puedes insertar código <iframe> para videos de YouTube, listas y subtítulos."
       .map(p => {
         p = p.trim();
         if (!p) return '';
-        if (p.startsWith('<h') || p.startsWith('<blockquote') || p.startsWith('<div') || p.startsWith('<!--')) {
+        if (
+          p.startsWith('<h') ||
+          p.startsWith('<blockquote') ||
+          p.startsWith('<div') ||
+          p.startsWith('<figure') ||
+          p.startsWith('<audio') ||
+          p.startsWith('<!--')
+        ) {
           return p;
         }
         return `<p class="mb-4 text-xs sm:text-sm text-[#1F1B16] dark:text-neutral-200 leading-relaxed font-sans">${p}</p>`;
@@ -1113,6 +1655,7 @@ Puedes insertar código <iframe> para videos de YouTube, listas y subtítulos."
       .join('\n');
 
     livePreviewContent.innerHTML = html;
+    initPostCarousels(livePreviewContent);
   }
 
   // ─── Guardar Borrador / Archivar / Publicar Ahora ─────────────────────────────

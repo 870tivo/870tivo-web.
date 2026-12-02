@@ -117,6 +117,7 @@ export interface Database {
           title: string;
           description: string | null;
           image_url: string;
+          images: string[] | null;
           category: string;
           status: 'publicado' | 'borrador';
           created_at: string;
@@ -126,6 +127,7 @@ export interface Database {
           title: string;
           description?: string | null;
           image_url: string;
+          images?: string[];
           category?: string;
           status?: 'publicado' | 'borrador';
           created_at?: string;
@@ -135,6 +137,7 @@ export interface Database {
           title?: string;
           description?: string | null;
           image_url?: string;
+          images?: string[];
           category?: string;
           status?: 'publicado' | 'borrador';
           created_at?: string;

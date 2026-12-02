@@ -5,6 +5,7 @@
 import type { APIRoute } from 'astro';
 import { uploadActivityCover, validateActivityCover } from '../../../../lib/supabase-storage';
 import { supabaseAdmin } from '../../../../lib/supabase';
+import { hasPermission } from '../../../../lib/auth';
 
 export const prerender = false;
 
@@ -15,6 +16,22 @@ export const POST: APIRoute = async (context) => {
       return new Response(
         JSON.stringify({ success: false, message: 'Sesión no válida o no autorizada.' }),
         { status: 401, headers: { 'Content-Type': 'application/json' } }
+      );
+    }
+
+    const canUpload =
+      Boolean((context.locals as any).isSuperAdmin) ||
+      (await hasPermission(user.id, 'actividades', 'create')) ||
+      (await hasPermission(user.id, 'actividades', 'update'));
+
+    if (!canUpload) {
+      return new Response(
+        JSON.stringify({
+          success: false,
+          error: 'Forbidden',
+          message: 'No tienes permisos para subir afiches de actividades.',
+        }),
+        { status: 403, headers: { 'Content-Type': 'application/json' } }
       );
     }
 

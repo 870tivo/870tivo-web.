@@ -8,6 +8,7 @@ export const prerender = false;
 
 import BaseLayout from '../../layouts/BaseLayout.astro';
 import { supabaseAdmin } from '../../lib/supabase';
+import { extractDistinctCategories } from '../../lib/categories';
 
 // ── Consulta SSR de publicaciones ───────────────────────────────────────────
 const { data: postsData, error: postsError } = await supabaseAdmin
@@ -25,8 +26,13 @@ if (postsError) {
 
 const posts = postsData ?? [];
 
-// Extraer categorías únicas para los filtros
-const categories = ['Todos', ...new Set(posts.map((p) => p.category).filter(Boolean))];
+// Extraer categorías únicas desde public.posts en Supabase (normalizadas y ordenadas)
+const { data: allCategoryRows } = await supabaseAdmin
+  .from('posts')
+  .select('category')
+  .eq('status', 'publicado');
+
+const categories = ['Todos', ...extractDistinctCategories(allCategoryRows ?? posts)];
 
 // Formateador de fechas
 function formatDate(dateStr: string | null) {
@@ -182,8 +188,9 @@ function formatDate(dateStr: string | null) {
       btn.classList.add('bg-[#E4572E]', 'text-white');
 
       cards.forEach((card) => {
-        const cat = card.dataset.category;
-        if (selected === 'Todos' || cat === selected) {
+        const cat = (card.dataset.category || '').trim().toLowerCase();
+        const target = (selected || '').trim().toLowerCase();
+        if (target === 'todos' || cat === target) {
           card.style.display = '';
         } else {
           card.style.display = 'none';
