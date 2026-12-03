@@ -1073,6 +1073,7 @@ Puedes insertar código <iframe> para videos de YouTube, listas y subtítulos."
     }
 
     const created = ensureAndSelectCategory(val);
+    categorySelect?.dispatchEvent(new Event('change', { bubbles: true }));
     window.dispatchEvent(
       new CustomEvent('blog-category-created', {
         detail: { name: created },
@@ -1225,6 +1226,10 @@ Puedes insertar código <iframe> para videos de YouTube, listas y subtítulos."
 
   window.addEventListener('keydown', (e) => {
     if (e.key === 'Escape') {
+      const authorModalEl = document.getElementById('createAuthorModal');
+      if (authorModalEl && !authorModalEl.classList.contains('pointer-events-none')) {
+        return;
+      }
       if (inlineCreateCategoryBox && !inlineCreateCategoryBox.classList.contains('hidden')) {
         e.stopPropagation();
         closeInlineCategoryBox();

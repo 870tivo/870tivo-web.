@@ -10,6 +10,7 @@ import Card from '../../../components/common/Card.astro';
 import Button from '../../../components/common/Button.astro';
 import SearchInput from '../../../components/common/SearchInput.astro';
 import { supabaseAdmin } from '../../../lib/supabase';
+import { getSpecialtiesList } from '../../../lib/specialties';
 
 // 1. Verificar sesión de usuario SSR
 const user = Astro.locals.user;
@@ -84,21 +85,7 @@ try {
 const totalAuthors = authorsList.length;
 
 // 5. Consultar catálogo oficial de especialidades desde `public.specialties`
-let specialtiesList: string[] = [];
-try {
-  const { data: specData, error: specError } = await supabaseAdmin
-    .from('specialties')
-    .select('name')
-    .order('name', { ascending: true });
-
-  if (specError) {
-    console.warn('Tabla public.specialties no disponible o vacía:', specError.message);
-  } else if (specData) {
-    specialtiesList = specData.map((s) => s.name.trim()).filter(Boolean);
-  }
-} catch (e) {
-  console.warn('Error al cargar especialidades:', e);
-}
+const specialtiesList = await getSpecialtiesList();
 
 function getInitials(name: string): string {
   const parts = name.trim().split(/\s+/);
