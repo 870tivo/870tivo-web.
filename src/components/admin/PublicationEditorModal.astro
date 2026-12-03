@@ -12,7 +12,7 @@ interface Props {
 }
 
 const { categories = [] } = Astro.props;
-const quickCategoryChips = categories.slice(0, 6);
+const editorCategories = categories.length > 0 ? categories : ['EDITORIAL'];
 ---
 
 <!-- MODAL OVERLAY -->
@@ -35,11 +35,8 @@ const quickCategoryChips = categories.slice(0, 6);
           <span class="admin-eyebrow text-[#78716A] dark:text-neutral-400">
             Revista 870tivo &bull; Redacción
           </span>
-          <span class="text-[10px] px-2 py-0.5 rounded-full bg-[#2F4B3A]/10 dark:bg-[#2F4B3A]/20 border border-[#2F4B3A]/30 text-[#2F4B3A] dark:text-[#A7C7B3] font-mono">
-            bucket: blog-media
-          </span>
           <span id="editorModalModeBadge" class="admin-badge px-2.5 py-0.5 rounded-full bg-[#E4572E]/10 dark:bg-[#E4572E]/20 text-[#E4572E] border border-[#E4572E]/30">
-            Nueva Publicación
+            Nuevo Artículo
           </span>
         </div>
         <h3 id="editorModalTitle" class="admin-modal-title text-[#1F1B16] dark:text-white truncate">
@@ -197,42 +194,81 @@ const quickCategoryChips = categories.slice(0, 6);
             <span class="admin-helper-text text-[#78716A] dark:text-neutral-400 mt-1 block">Se sincroniza automáticamente con el autor seleccionado.</span>
           </div>
 
-          <!-- Categoría / Etiqueta -->
-          <div class="sm:col-span-2 lg:col-span-1">
-            <label for="postCategoryInput" class="block admin-label text-[#1F1B16] dark:text-neutral-200 mb-1.5">
-              Categoría / Sección
-            </label>
-            <input 
-              type="text" 
-              id="postCategoryInput" 
-              name="badge" 
-              list="categorySuggestions"
-              placeholder="Elige o escribe una nueva categoría..." 
-              class="w-full px-3.5 py-2.5 bg-white dark:bg-[#181818] border border-[#E5DFD5] dark:border-[#282828] focus:border-[#E4572E] dark:focus:border-[#E4572E] rounded-xl admin-input text-[#1F1B16] dark:text-white focus:outline-none focus:ring-1 focus:ring-[#E4572E] transition-all uppercase shadow-xs"
-            />
-            <datalist id="categorySuggestions">
-              {categories.map((cat) => (
-                <option value={cat}></option>
-              ))}
-            </datalist>
-            {quickCategoryChips.length > 0 ? (
-              <div class="flex items-center gap-1.5 mt-1.5 overflow-x-auto pb-1 text-[10px]">
-                <span class="text-[#78716A] dark:text-neutral-400 shrink-0">Existentes:</span>
-                {quickCategoryChips.map((cat) => (
-                  <button
-                    type="button"
-                    class="category-chip text-[#E4572E] hover:text-[#CF4821] bg-[#E4572E]/10 border border-[#E4572E]/25 px-1.5 py-0.5 rounded cursor-pointer whitespace-nowrap"
-                    data-cat={cat}
-                  >
-                    {cat}
-                  </button>
+          <!-- Categoría / Sección -->
+          <div class="relative sm:col-span-2 lg:col-span-1">
+            <div class="flex items-center justify-between mb-1.5">
+              <label for="postCategorySelect" class="block admin-label text-[#1F1B16] dark:text-neutral-200">
+                Categoría / Sección
+              </label>
+              <button
+                type="button"
+                id="toggleCreateCategoryBtn"
+                class="admin-tab text-[#E4572E] hover:text-[#CF4821] hover:underline transition-colors cursor-pointer inline-flex items-center gap-1"
+              >
+                <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M12 4v16m8-8H4" />
+                </svg>
+                <span>Crear categoría</span>
+              </button>
+            </div>
+
+            <div class="relative">
+              <select
+                id="postCategorySelect"
+                name="badge"
+                class="w-full pl-9 pr-9 py-2.5 bg-white dark:bg-[#181818] border border-[#E5DFD5] dark:border-[#282828] focus:border-[#E4572E] dark:focus:border-[#E4572E] rounded-xl admin-input text-[#1F1B16] dark:text-white focus:outline-none focus:ring-1 focus:ring-[#E4572E] transition-all cursor-pointer appearance-none shadow-xs"
+              >
+                <option value="">Seleccionar categoría</option>
+                {editorCategories.map((cat) => (
+                  <option value={cat}>{cat}</option>
                 ))}
+              </select>
+              <svg class="w-4 h-4 text-[#78716A] dark:text-neutral-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M7 7h.01M7 3h5c.512 0 1.024.195 1.414.586l7 7a2 2 0 010 2.828l-7 7a2 2 0 01-2.828 0l-7-7A1.994 1.994 0 013 12V7a4 4 0 014-4z" />
+              </svg>
+              <svg class="w-4 h-4 text-[#78716A] dark:text-neutral-400 absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7" />
+              </svg>
+            </div>
+
+            <span class="admin-helper-text text-[#78716A] dark:text-neutral-400 mt-1 block">
+              Selecciona o crea una categoría editorial.
+            </span>
+
+            <!-- Popover Flotante para crear nueva categoría (no desplaza el formulario) -->
+            <div
+              id="inlineCreateCategoryBox"
+              class="hidden absolute left-0 right-0 top-full mt-1.5 z-50 p-3 rounded-xl bg-white dark:bg-[#18181b] border border-[#E5DFD5] dark:border-zinc-700/80 shadow-2xl space-y-2.5"
+            >
+              <div class="flex items-center justify-between gap-2">
+                <span class="admin-table-head text-[#78716A] dark:text-neutral-400">
+                  Nueva categoría
+                </span>
+                <span id="inlineCategoryNotice" class="admin-error-text text-red-500 hidden"></span>
               </div>
-            ) : (
-              <span class="admin-helper-text text-[#78716A] dark:text-neutral-400 mt-1 block">
-                Escribe libremente la categoría de esta publicación.
-              </span>
-            )}
+              <input
+                type="text"
+                id="inlineCategoryNameInput"
+                placeholder="Ej: Crónica, Ensayo, Fotografía..."
+                class="w-full px-3 py-1.5 bg-[#FAF6F0] dark:bg-[#121214] border border-[#E5DFD5] dark:border-zinc-700 focus:border-[#E4572E] rounded-lg admin-input text-[#1F1B16] dark:text-white focus:outline-none focus:ring-1 focus:ring-[#E4572E]"
+              />
+              <div class="flex items-center justify-end gap-2 pt-0.5">
+                <button
+                  type="button"
+                  id="cancelInlineCategoryBtn"
+                  class="admin-helper-text px-2.5 py-1 text-[#78716A] hover:text-[#1F1B16] dark:text-neutral-400 dark:hover:text-white rounded-md transition-colors cursor-pointer"
+                >
+                  Cancelar
+                </button>
+                <button
+                  type="button"
+                  id="saveInlineCategoryBtn"
+                  class="inline-flex items-center gap-1 px-3 py-1 bg-[#E4572E] hover:bg-[#CF4821] text-white admin-tab rounded-md shadow-sm transition-colors cursor-pointer"
+                >
+                  <span>Crear</span>
+                </button>
+              </div>
+            </div>
           </div>
         </div>
 
@@ -250,11 +286,11 @@ const quickCategoryChips = categories.slice(0, 6);
           ></textarea>
         </div>
 
-        <!-- 4. GESTIÓN DE IMAGEN DE PORTADA PRINCIPAL (DRAG & DROP A SUPABASE STORAGE 'blog-media') -->
+        <!-- 4. GESTIÓN DE IMAGEN DE PORTADA PRINCIPAL -->
         <div>
           <div class="flex items-center justify-between mb-1.5">
             <label class="block admin-label text-[#1F1B16] dark:text-neutral-200">
-              Imagen de Portada Principal <span class="text-[#78716A] dark:text-neutral-400 font-normal">(Supabase Storage: blog-media)</span>
+              Imagen de Portada Principal
             </label>
             <button 
               type="button" 
@@ -293,7 +329,7 @@ const quickCategoryChips = categories.slice(0, 6);
                   Arrastra tu imagen de portada aquí o <span class="text-[#E4572E] underline underline-offset-2">examina tus archivos</span>
                 </p>
                 <p class="admin-helper-text text-[#78716A] dark:text-neutral-400 mt-1">
-                  Se subirá automáticamente al bucket <strong class="text-[#E4572E]">blog-media</strong> (JPG, PNG, WEBP, AVIF &mdash; máx 12 MB)
+                  Formatos admitidos: JPG, PNG, WEBP, AVIF &mdash; máx. 12 MB
                 </p>
               </div>
             </div>
@@ -301,7 +337,7 @@ const quickCategoryChips = categories.slice(0, 6);
             <!-- Uploading Spinner State (hidden by default) -->
             <div id="heroDropUploading" class="hidden pointer-events-none py-4 space-y-2">
               <div class="w-8 h-8 mx-auto border-3 border-[#E4572E] border-t-transparent rounded-full animate-spin"></div>
-              <p class="text-xs font-semibold text-[#E4572E]">Subiendo portada a Supabase Storage...</p>
+              <p class="text-xs font-semibold text-[#E4572E]">Subiendo imagen de portada...</p>
             </div>
 
             <!-- Preview State (hidden by default) -->
@@ -406,12 +442,12 @@ const quickCategoryChips = categories.slice(0, 6);
 
             <span class="w-px h-5 bg-[#E5DFD5] dark:bg-[#282828] mx-1"></span>
 
-            <!-- BOTÓN DESTACADO: INSERTAR IMAGEN SECUNDARIA (SUBIDA A BLOG-MEDIA) -->
+            <!-- BOTÓN DESTACADO: INSERTAR IMAGEN SECUNDARIA -->
             <button 
               type="button" 
               id="insertSecondaryImageBtn" 
               class="toolbar-special-btn inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#E4572E]/10 hover:bg-[#E4572E]/20 text-[#E4572E] border border-[#E4572E]/30 font-semibold text-xs transition-all cursor-pointer shadow-xs"
-              title="Sube una imagen adicional al bucket 'blog-media' e inserta su etiqueta en el texto"
+              title="Sube una imagen adicional e inserta su etiqueta en el texto"
             >
               <svg class="w-3.5 h-3.5 text-[#E4572E]" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                 <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z" />
@@ -479,7 +515,7 @@ const quickCategoryChips = categories.slice(0, 6);
                   Gestor de Carrusel Deslizable
                 </h4>
                 <p class="admin-helper-text text-[#78716A] dark:text-neutral-400">
-                  Sube varias imágenes a <code class="text-[#E4572E]">blog-media</code> o agrega URLs, reordénalas y edita su pie de foto antes de insertarlas.
+                  Sube varias imágenes o agrega URLs, reordénalas y edita su pie de foto antes de insertarlas.
                 </p>
               </div>
               <button
@@ -563,7 +599,7 @@ const quickCategoryChips = categories.slice(0, 6);
                   Insertar Fragmento de Audio
                 </h4>
                 <p class="admin-helper-text text-[#78716A] dark:text-neutral-400">
-                  Sube un audio (MP3, OGG, WAV, M4A &mdash; máx 25 MB) al bucket <code class="text-[#E4572E]">blog-media</code> o pega una URL directa.
+                  Sube un audio (MP3, OGG, WAV, M4A &mdash; máx. 25 MB) o pega una URL directa.
                 </p>
               </div>
               <button
@@ -606,7 +642,7 @@ const quickCategoryChips = categories.slice(0, 6);
 
             <div id="audioUploadStatus" class="hidden items-center gap-2 text-xs font-medium text-[#E4572E]">
               <span class="w-4 h-4 border-2 border-[#E4572E] border-t-transparent rounded-full animate-spin"></span>
-              <span>Subiendo archivo de audio a Supabase (blog-media)...</span>
+              <span>Subiendo archivo de audio...</span>
             </div>
 
             <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
@@ -670,7 +706,7 @@ Puedes insertar código <iframe> para videos de YouTube, listas y subtítulos."
             <!-- Loading overlay when secondary image is uploading -->
             <div id="secondaryImageUploadingOverlay" class="hidden absolute inset-0 bg-[#FAF6F0]/85 dark:bg-[#111111]/85 backdrop-blur-xs rounded-2xl flex items-center justify-center gap-3 text-[#E4572E] text-xs font-semibold">
               <span class="w-5 h-5 border-2 border-[#E4572E] border-t-transparent rounded-full animate-spin"></span>
-              <span>Subiendo imagen secundaria a Supabase (blog-media)...</span>
+              <span>Subiendo imagen secundaria...</span>
             </div>
           </div>
 
@@ -776,7 +812,13 @@ Puedes insertar código <iframe> para videos de YouTube, listas y subtítulos."
   const authorSocialInput = document.getElementById('postAuthorSocialInput') as HTMLInputElement;
   const openCreateAuthorBtn = document.getElementById('openCreateAuthorFromEditorBtn') as HTMLButtonElement;
 
-  const categoryInput = document.getElementById('postCategoryInput') as HTMLInputElement;
+  const categorySelect = document.getElementById('postCategorySelect') as HTMLSelectElement;
+  const toggleCreateCategoryBtn = document.getElementById('toggleCreateCategoryBtn') as HTMLButtonElement;
+  const inlineCreateCategoryBox = document.getElementById('inlineCreateCategoryBox') as HTMLElement;
+  const inlineCategoryNameInput = document.getElementById('inlineCategoryNameInput') as HTMLInputElement;
+  const inlineCategoryNotice = document.getElementById('inlineCategoryNotice') as HTMLElement;
+  const cancelInlineCategoryBtn = document.getElementById('cancelInlineCategoryBtn') as HTMLButtonElement;
+  const saveInlineCategoryBtn = document.getElementById('saveInlineCategoryBtn') as HTMLButtonElement;
   const subtitleInput = document.getElementById('postSubtitleInput') as HTMLTextAreaElement;
   const contentInput = document.getElementById('postContentInput') as HTMLTextAreaElement;
 
@@ -833,9 +875,6 @@ Puedes insertar código <iframe> para videos de YouTube, listas y subtítulos."
   const editorPreviewArea = document.getElementById('editorPreviewArea') as HTMLElement;
   const livePreviewContent = document.getElementById('livePreviewContent') as HTMLElement;
   const editorToolbar = document.getElementById('editorToolbar') as HTMLElement;
-
-  // Category Chips
-  const categoryChips = document.querySelectorAll('.category-chip') as NodeListOf<HTMLButtonElement>;
 
   // Action Buttons
   const saveDraftBtn = document.getElementById('saveDraftBtn') as HTMLButtonElement;
@@ -975,12 +1014,123 @@ Puedes insertar código <iframe> para videos de YouTube, listas y subtítulos."
     }
   });
 
-  // ─── Category Chips ───────────────────────────────────────────────────────────
-  categoryChips.forEach((chip) => {
-    chip.addEventListener('click', () => {
-      const cat = chip.getAttribute('data-cat') || '';
-      if (categoryInput) categoryInput.value = cat;
-    });
+  // ─── Selector de Categoría + Popover "+ Crear categoría" ─────────────────────
+  function closeInlineCategoryBox() {
+    if (inlineCreateCategoryBox) inlineCreateCategoryBox.classList.add('hidden');
+    if (inlineCategoryNameInput) inlineCategoryNameInput.value = '';
+    if (inlineCategoryNotice) {
+      inlineCategoryNotice.classList.add('hidden');
+      inlineCategoryNotice.textContent = '';
+    }
+  }
+
+  function ensureAndSelectCategory(rawName: string): string {
+    const normalized = rawName.trim().replace(/\s+/g, ' ').toUpperCase();
+    if (!categorySelect || !normalized) return normalized;
+
+    let foundIndex = -1;
+    for (let i = 0; i < categorySelect.options.length; i++) {
+      const optVal = categorySelect.options[i].value.trim();
+      if (optVal && optVal.toLowerCase() === normalized.toLowerCase()) {
+        foundIndex = i;
+        break;
+      }
+    }
+
+    if (foundIndex >= 0) {
+      categorySelect.selectedIndex = foundIndex;
+      return categorySelect.options[foundIndex].value;
+    }
+
+    const opt = document.createElement('option');
+    opt.value = normalized;
+    opt.textContent = normalized;
+
+    const existingOptions = Array.from(categorySelect.options).slice(1);
+    const insertBeforeOpt = existingOptions.find(
+      (existing) => existing.textContent?.localeCompare(normalized, 'es', { sensitivity: 'base' })! > 0
+    );
+
+    if (insertBeforeOpt) {
+      categorySelect.insertBefore(opt, insertBeforeOpt);
+    } else {
+      categorySelect.appendChild(opt);
+    }
+
+    categorySelect.value = normalized;
+    return normalized;
+  }
+
+  function handleCreateCategory() {
+    const val = inlineCategoryNameInput?.value.trim() || '';
+    if (!val) {
+      if (inlineCategoryNotice) {
+        inlineCategoryNotice.textContent = 'Ingresa un nombre';
+        inlineCategoryNotice.classList.remove('hidden');
+      }
+      inlineCategoryNameInput?.focus();
+      return;
+    }
+
+    const created = ensureAndSelectCategory(val);
+    window.dispatchEvent(
+      new CustomEvent('blog-category-created', {
+        detail: { name: created },
+      })
+    );
+
+    closeInlineCategoryBox();
+    categorySelect?.focus();
+  }
+
+  toggleCreateCategoryBtn?.addEventListener('click', (e) => {
+    e.stopPropagation();
+    if (!inlineCreateCategoryBox) return;
+
+    const isHidden = inlineCreateCategoryBox.classList.contains('hidden');
+    if (isHidden) {
+      inlineCreateCategoryBox.classList.remove('hidden');
+      if (inlineCategoryNotice) {
+        inlineCategoryNotice.classList.add('hidden');
+        inlineCategoryNotice.textContent = '';
+      }
+      setTimeout(() => inlineCategoryNameInput?.focus(), 50);
+    } else {
+      closeInlineCategoryBox();
+    }
+  });
+
+  cancelInlineCategoryBtn?.addEventListener('click', (e) => {
+    e.stopPropagation();
+    closeInlineCategoryBox();
+  });
+
+  inlineCreateCategoryBox?.addEventListener('click', (e) => {
+    e.stopPropagation();
+  });
+
+  document.addEventListener('click', (e) => {
+    if (
+      inlineCreateCategoryBox &&
+      !inlineCreateCategoryBox.classList.contains('hidden') &&
+      !inlineCreateCategoryBox.contains(e.target as Node) &&
+      !toggleCreateCategoryBtn?.contains(e.target as Node)
+    ) {
+      closeInlineCategoryBox();
+    }
+  });
+
+  saveInlineCategoryBtn?.addEventListener('click', handleCreateCategory);
+
+  inlineCategoryNameInput?.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') {
+      e.preventDefault();
+      handleCreateCategory();
+    } else if (e.key === 'Escape') {
+      e.preventDefault();
+      e.stopPropagation();
+      closeInlineCategoryBox();
+    }
   });
 
   // ─── Modal Open / Close ───────────────────────────────────────────────────────
@@ -996,6 +1146,7 @@ Puedes insertar código <iframe> para videos de YouTube, listas y subtítulos."
     status?: 'published' | 'draft' | string;
   }) {
     showAlert(''); // Limpiar alertas previas
+    closeInlineCategoryBox();
     switchTab('editor');
     resetCarouselBuilder();
     resetAudioBuilder();
@@ -1006,8 +1157,8 @@ Puedes insertar código <iframe> para videos de YouTube, listas y subtítulos."
       // MODO EDICIÓN
       currentEditingSlug = postData.slug || null;
       isAutoSlug = false;
-      modalTitle.textContent = `Editar Ensayo: «${postData.title}»`;
-      modalModeBadge.textContent = 'Editando Publicación';
+      modalTitle.textContent = `Editar Artículo: «${postData.title}»`;
+      modalModeBadge.textContent = 'Editando Artículo';
       modalModeBadge.className = 'text-[10px] px-2.5 py-0.5 rounded-full font-bold bg-[#E4572E]/10 dark:bg-[#E4572E]/20 text-[#E4572E] border border-[#E4572E]/30';
 
       titleInput.value = postData.title || '';
@@ -1020,7 +1171,7 @@ Puedes insertar código <iframe> para videos de YouTube, listas y subtítulos."
       if (authorInput) authorInput.value = incomingAuthor;
       if (authorSocialInput) authorSocialInput.value = postData.authorSocial || '';
 
-      categoryInput.value = postData.badge || 'EDITORIAL';
+      ensureAndSelectCategory(postData.badge || 'EDITORIAL');
       subtitleInput.value = postData.subtitle || '';
       contentInput.value = postData.content || '';
 
@@ -1030,17 +1181,17 @@ Puedes insertar código <iframe> para videos de YouTube, listas y subtítulos."
         resetHeroImage();
       }
     } else {
-      // MODO NUEVA PUBLICACIÓN
+      // MODO NUEVO ARTÍCULO
       currentEditingSlug = null;
       isAutoSlug = true;
-      modalTitle.textContent = 'Nueva Publicación Editorial';
+      modalTitle.textContent = 'Nuevo Artículo del Blog';
       modalModeBadge.textContent = 'Borrador Nuevo';
       modalModeBadge.className = 'text-[10px] px-2.5 py-0.5 rounded-full font-bold bg-[#F2B134]/15 text-[#966B0D] dark:text-[#F2B134] border border-[#F2B134]/30';
 
       form.reset();
       slugInput.value = '';
       if (slugPreviewDisplay) slugPreviewDisplay.textContent = '/blog/nuevo-articulo';
-      categoryInput.value = '';
+      if (categorySelect) categorySelect.value = '';
 
       fetchAuthors();
       resetHeroImage();
@@ -1073,8 +1224,15 @@ Puedes insertar código <iframe> para videos de YouTube, listas y subtítulos."
   });
 
   window.addEventListener('keydown', (e) => {
-    if (e.key === 'Escape' && !modal.classList.contains('pointer-events-none')) {
-      closeModal();
+    if (e.key === 'Escape') {
+      if (inlineCreateCategoryBox && !inlineCreateCategoryBox.classList.contains('hidden')) {
+        e.stopPropagation();
+        closeInlineCategoryBox();
+        return;
+      }
+      if (!modal.classList.contains('pointer-events-none')) {
+        closeModal();
+      }
     }
   });
 
@@ -1151,7 +1309,7 @@ Puedes insertar código <iframe> para videos de YouTube, listas y subtítulos."
 
     } catch (err: any) {
       console.error('Error subiendo portada:', err);
-      showAlert(err.message || 'No se pudo subir la portada al bucket blog-media.');
+      showAlert(err.message || 'No se pudo subir la imagen de portada.');
       resetHeroImage();
     } finally {
       heroDropUploading.classList.add('hidden');
@@ -1293,7 +1451,7 @@ Puedes insertar código <iframe> para videos de YouTube, listas y subtítulos."
     return { url: data.url, mimeType: data.mimeType };
   }
 
-  // Insertar Imagen Secundaria con subida a Supabase 'blog-media'
+  // Insertar Imagen Secundaria
   insertSecondaryImageBtn?.addEventListener('click', () => {
     secondaryImageFileInput.click();
   });
@@ -1315,7 +1473,7 @@ Puedes insertar código <iframe> para videos de YouTube, listas y subtítulos."
       showToast('Imagen secundaria integrada con éxito');
     } catch (err: any) {
       console.error('Error insertando imagen secundaria:', err);
-      showAlert(err.message || 'No se pudo subir la imagen secundaria al bucket blog-media.');
+      showAlert(err.message || 'No se pudo subir la imagen secundaria.');
     } finally {
       secondaryImageUploadingOverlay?.classList.add('hidden');
       secondaryImageFileInput.value = '';
@@ -1569,10 +1727,10 @@ Puedes insertar código <iframe> para videos de YouTube, listas y subtítulos."
         audioTitleInput.value = file.name.replace(/\.[^/.]+$/, '').replace(/[-_]/g, ' ');
       }
       updateAudioPreviewState();
-      showToast('Audio subido exitosamente a blog-media');
+      showToast('Audio subido exitosamente');
     } catch (err: any) {
       console.error('Error subiendo audio:', err);
-      showAlert(err.message || 'No se pudo subir el archivo de audio al bucket blog-media.');
+      showAlert(err.message || 'No se pudo subir el archivo de audio.');
     } finally {
       audioUploadStatus?.classList.add('hidden');
       audioUploadStatus?.classList.remove('flex');
@@ -1680,7 +1838,7 @@ Puedes insertar código <iframe> para videos de YouTube, listas y subtítulos."
       return;
     }
     const authorSocial = authorSocialInput.value.trim();
-    const badge = categoryInput.value.trim() || 'EDITORIAL';
+    const badge = categorySelect?.value.trim() || 'EDITORIAL';
     const subtitle = subtitleInput.value.trim();
     const heroImage = heroImageUrlHidden.value.trim();
     const content = contentInput.value;

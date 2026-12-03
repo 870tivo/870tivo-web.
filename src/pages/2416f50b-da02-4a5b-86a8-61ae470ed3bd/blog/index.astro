@@ -1,7 +1,7 @@
 ---
 /**
- * src/pages/admin/publicaciones/index.astro
- * Módulo de Gestión de Publicaciones con Paginación y Búsqueda Server-Side (Supabase).
+ * src/pages/2416f50b-da02-4a5b-86a8-61ae470ed3bd/blog/index.astro
+ * Módulo de Gestión de Blog con Paginación y Búsqueda Server-Side (Supabase).
  * Paginación de 5 registros por página (?page=1&limit=5) con filtros por estado y consulta .ilike().
  */
 import AdminLayout from '../../../layouts/AdminLayout.astro';
@@ -20,7 +20,7 @@ import { getAuthorInitials, formatPostDate } from '../../../types/posts';
 // 1. Verificar sesión de usuario SSR
 const user = Astro.locals.user;
 if (!user?.id) {
-  return Astro.redirect('/2416f50b-da02-4a5b-86a8-61ae470ed3bd/login?redirect=/2416f50b-da02-4a5b-86a8-61ae470ed3bd/publicaciones');
+  return Astro.redirect('/2416f50b-da02-4a5b-86a8-61ae470ed3bd/login?redirect=/2416f50b-da02-4a5b-86a8-61ae470ed3bd/blog');
 }
 
 // 2. Parámetros de paginación y búsqueda Server-Side
@@ -38,6 +38,14 @@ const { data: categoryRows } = await supabaseAdmin
   .select('category');
 
 const dynamicCategories = extractDistinctCategories(categoryRows);
+const filterCategories =
+  categoryFilter &&
+  categoryFilter.toLowerCase() !== 'all' &&
+  !dynamicCategories.some((cat) => cat.toLowerCase() === categoryFilter.toLowerCase())
+    ? [...dynamicCategories, categoryFilter].sort((a, b) =>
+        a.localeCompare(b, 'es', { sensitivity: 'base' })
+      )
+    : dynamicCategories;
 
 // 3. Conteos globales para métricas rápidas
 const { count: totalPostsRaw } = await supabaseAdmin
@@ -101,18 +109,6 @@ const { data: postsData, count: filteredCount, error: postsError } = await query
   .range(from, to);
 
 const posts: SupabasePost[] = (postsData as SupabasePost[]) || [];
-
-// Conteo de comentarios por publicación (solo para los posts de la página actual)
-const commentCounts: Record<string, number> = {};
-if (posts.length > 0) {
-  const { data: commentRows } = await supabaseAdmin
-    .from('comments')
-    .select('post_id')
-    .in('post_id', posts.map((p) => p.id));
-  for (const row of commentRows ?? []) {
-    commentCounts[row.post_id] = (commentCounts[row.post_id] ?? 0) + 1;
-  }
-}
 const totalFiltered = filteredCount || 0;
 const totalPages = Math.max(1, Math.ceil(totalFiltered / PAGE_SIZE));
 const currentPage = Math.min(pageParam, totalPages);
@@ -141,23 +137,22 @@ function getRangeUrl(r: 'all' | '7' | '30') {
 ---
 
 <AdminLayout 
-  title="Gestión de Publicaciones | 870tivo Control Studio" 
-  headerTitle="Publicaciones & Artículos"
-  activeModule="publicaciones"
+  title="Gestión de Blog | 870tivo Control Studio" 
+  headerTitle="Blog"
+  activeModule="blog"
 >
   <!-- Header with Actions -->
   <div class="flex flex-col md:flex-row md:items-center justify-between gap-4 mb-6">
     <div>
       <div class="flex items-center gap-2 mb-1 flex-wrap font-sans">
         <span class="admin-eyebrow text-[#E4572E]">Editorial & Blog</span>
-        <span class="text-xs px-2.5 py-0.5 rounded-full bg-white dark:bg-[#181818] border border-[#E5DFD5] dark:border-[#282828] text-[#1F1B16] dark:text-neutral-300 font-semibold tabular-nums">{totalPosts} Artículos Registrados</span>
-        <span class="text-xs px-2.5 py-0.5 rounded-full bg-[#2F4B3A]/10 text-[#2F4B3A] dark:bg-[#2F4B3A]/20 dark:text-[#A7C7B3] border border-[#2F4B3A]/30 font-medium font-mono">Bucket: blog-media</span>
+        <span class="admin-meta px-2.5 py-0.5 rounded-full bg-white dark:bg-[#181818] border border-[#E5DFD5] dark:border-[#282828] text-[#1F1B16] dark:text-neutral-300 font-semibold tabular-nums">{totalPosts} Artículos Registrados</span>
       </div>
       <h1 class="admin-page-title text-[#1F1B16] dark:text-white">
-        Módulo de Publicaciones
+        Módulo de Blog
       </h1>
       <p class="admin-page-subtitle text-[#78716A] dark:text-neutral-300 mt-1 max-w-xl">
-        Administra, redacta y gestiona la visibilidad pública de ensayos y reseñas críticas en la landing page de Galería 870tivo.
+        Administra, redacta y gestiona la visibilidad pública de artículos, ensayos y reseñas críticas en la landing page de Galería 870tivo.
       </p>
     </div>
 
@@ -171,113 +166,99 @@ function getRangeUrl(r: 'all' | '7' | '30') {
         <svg class="w-4 h-4 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24">
           <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M12 4v16m8-8H4" />
         </svg>
-        <span>+ Nueva Publicación</span>
+        <span>+ Nuevo Artículo</span>
       </Button>
     </div>
   </div>
 
-  <!-- TEXTO INFORMATIVO / BANNER DE EXPLICACIÓN DE VISIBILIDAD -->
-  <Card variant="default" padding="sm" class="mb-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+  <!-- BANNER EDITORIAL DE ORIENTACIÓN -->
+  <Card variant="default" padding="sm" class="mb-6 flex flex-col xl:flex-row xl:items-center justify-between gap-4">
     <div class="flex items-start sm:items-center gap-3.5">
       <div class="p-2.5 rounded-xl bg-[#E4572E]/10 border border-[#E4572E]/25 text-[#E4572E] shrink-0">
         <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
+          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 6.253v13m0-13C10.832 5.477 9.246 5 7.5 5S4.168 5.477 3 6.253v13C4.168 18.477 5.754 18 7.5 18s3.332.477 4.5 1.253m0-13C13.168 5.477 14.754 5 16.5 5c1.747 0 3.332.477 4.5 1.253v13C19.832 18.477 18.247 18 16.5 18c-1.746 0-3.332.477-4.5 1.253" />
         </svg>
       </div>
       <div>
         <div class="flex items-center gap-2 flex-wrap">
-          <h4 class="font-bold text-[#1F1B16] dark:text-white text-xs uppercase tracking-wider">
-            Control de Publicación y Visibilidad en la Landing
+          <h4 class="admin-label text-[#1F1B16] dark:text-white">
+            Guía Editorial del Blog
           </h4>
-          <span class="px-2 py-0.5 rounded-full bg-[#2F4B3A]/10 text-[#2F4B3A] dark:bg-[#2F4B3A]/20 dark:text-[#A7C7B3] font-bold text-[10px] border border-[#2F4B3A]/30">
-            Paginación 5 por Página
+          <span class="admin-badge px-2 py-0.5 rounded-full bg-[#2F4B3A]/10 text-[#2F4B3A] dark:bg-[#2F4B3A]/20 dark:text-[#A7C7B3] border border-[#2F4B3A]/30">
+            Flujo de publicación
           </span>
         </div>
-        <p class="text-xs text-[#78716A] dark:text-neutral-300 mt-0.5 leading-relaxed">
-          Cada publicación cuenta con un <strong class="text-[#1F1B16] dark:text-white">switch de visibilidad</strong> sincronizado en tiempo real con Supabase. 
-          Al <span class="text-[#2F4B3A] dark:text-[#A7C7B3] font-semibold">activarlo</span> se exhibe en el portal público; al <span class="text-[#966B0D] dark:text-[#F2B134] font-semibold">desactivarlo</span> queda en <strong class="text-[#1F1B16] dark:text-white">Borrador</strong>.
+        <p class="admin-helper-text text-[#78716A] dark:text-neutral-300 mt-1">
+          Redacta y revisa en <strong class="text-[#1F1B16] dark:text-white">Borrador</strong> (portada, autoría, categoría y ortografía) antes de publicar. Al pasar un artículo a <span class="text-[#2F4B3A] dark:text-[#A7C7B3] font-semibold">Publicado</span> aparece en el portal y notifica por única vez al boletín; usa <strong class="text-[#1F1B16] dark:text-white">Archivado</strong> para retirar piezas pasadas sin perder su historial.
         </p>
       </div>
     </div>
-    <div class="hidden lg:flex items-center gap-2 text-[11px] text-[#78716A] dark:text-neutral-400 shrink-0 bg-[#FAF6F0] dark:bg-[#141414] px-3.5 py-2 rounded-xl border border-[#E5DFD5] dark:border-[#282828]">
-      <span class="w-2 h-2 rounded-full bg-[#2F4B3A]"></span>
-      <span class="text-[#1F1B16] dark:text-neutral-300 font-medium">Activo = Visible</span>
-      <span class="text-[#A8A29E] dark:text-neutral-600 mx-1">•</span>
+    <div class="hidden xl:flex items-center gap-2.5 shrink-0 bg-[#FAF6F0] dark:bg-[#141414] px-3.5 py-2 rounded-xl border border-[#E5DFD5] dark:border-[#282828]">
       <span class="w-2 h-2 rounded-full bg-[#F2B134]"></span>
-      <span class="text-[#1F1B16] dark:text-neutral-300 font-medium">Inactivo = Borrador</span>
+      <span class="admin-micro text-[#1F1B16] dark:text-neutral-300">Borrador: revisión interna</span>
+      <span class="text-[#A8A29E] dark:text-neutral-600">•</span>
+      <span class="w-2 h-2 rounded-full bg-[#2F4B3A]"></span>
+      <span class="admin-micro text-[#1F1B16] dark:text-neutral-300">Publicado: visible en portal</span>
+      <span class="text-[#A8A29E] dark:text-neutral-600">•</span>
+      <span class="w-2 h-2 rounded-full bg-slate-400"></span>
+      <span class="admin-micro text-[#1F1B16] dark:text-neutral-300">Archivado: en archivo</span>
     </div>
   </Card>
 
   <!-- Filter Tabs & Server-Side Search Bar -->
-  <Card variant="subtle" padding="sm" class="mb-6 flex flex-col md:flex-row md:items-center justify-between gap-4">
-    <!-- Status Tabs -->
-    <div class="flex items-center gap-1.5 overflow-x-auto pb-2 md:pb-0" id="filterTabs">
-      <button 
-        type="button"
-        data-filter="all" 
-        class={`tab-btn admin-tab px-3.5 py-1.5 rounded-xl whitespace-nowrap cursor-pointer transition-all ${
-          statusFilter === 'all' 
-            ? 'active bg-[#E4572E]/15 border border-[#E4572E]/30 text-[#E4572E] shadow-sm' 
-            : 'border border-transparent text-[#78716A] dark:text-neutral-400 hover:text-[#1F1B16] dark:hover:text-white hover:bg-black/5 dark:hover:bg-white/5'
-        }`}
-      >
-        Todas (<span id="countAll" class="tabular-nums">{totalPosts}</span>)
-      </button>
-      <button 
-        type="button"
-        data-filter="published" 
-        class={`tab-btn admin-tab px-3.5 py-1.5 rounded-xl whitespace-nowrap cursor-pointer transition-all ${
-          statusFilter === 'published' || statusFilter === 'publicado'
-            ? 'active bg-[#2F4B3A]/15 border border-[#2F4B3A]/30 text-[#2F4B3A] dark:text-[#A7C7B3] shadow-sm' 
-            : 'border border-transparent text-[#78716A] dark:text-neutral-400 hover:text-[#1F1B16] dark:hover:text-white hover:bg-black/5 dark:hover:bg-white/5'
-        }`}
-      >
-        Publicadas (<span id="countPublished" class="tabular-nums">{publishedCount}</span>)
-      </button>
-      <button 
-        type="button"
-        data-filter="draft" 
-        class={`tab-btn admin-tab px-3.5 py-1.5 rounded-xl whitespace-nowrap cursor-pointer transition-all ${
-          statusFilter === 'draft' || statusFilter === 'borrador'
-            ? 'active bg-[#F2B134]/20 border border-[#F2B134]/40 text-[#966B0D] dark:text-[#F2B134] shadow-sm' 
-            : 'border border-transparent text-[#78716A] dark:text-neutral-400 hover:text-[#1F1B16] dark:hover:text-white hover:bg-black/5 dark:hover:bg-white/5'
-        }`}
-      >
-        Borradores (<span id="countDraft" class="tabular-nums">{draftCount}</span>)
-      </button>
-      <button 
-        type="button"
-        data-filter="archived" 
-        class={`tab-btn admin-tab px-3.5 py-1.5 rounded-xl whitespace-nowrap cursor-pointer transition-all ${
-          statusFilter === 'archived' || statusFilter === 'archivado'
-            ? 'active bg-slate-500/20 border border-slate-500/40 text-slate-700 dark:text-slate-300 shadow-sm' 
-            : 'border border-transparent text-[#78716A] dark:text-neutral-400 hover:text-[#1F1B16] dark:hover:text-white hover:bg-black/5 dark:hover:bg-white/5'
-        }`}
-      >
-        Archivadas (<span id="countArchived" class="tabular-nums">{archivedCount}</span>)
-      </button>
-    </div>
-
-    <!-- Server-Side Search Form + filtro de categoría + filtro de fecha -->
-    <div class="flex flex-col sm:flex-row sm:items-center gap-3 w-full md:w-auto flex-wrap">
-      <div class="relative min-w-[170px]">
-        <select
-          id="postCategoryFilterSelect"
-          aria-label="Filtrar publicaciones por categoría"
-          class="w-full px-3 py-2 bg-white dark:bg-[#141414] border border-[#E5DFD5] dark:border-[#282828] rounded-xl admin-input text-[#1F1B16] dark:text-neutral-200 focus:outline-none focus:border-[#E4572E] focus:ring-1 focus:ring-[#E4572E] cursor-pointer appearance-none pr-8 transition-colors"
+  <Card variant="subtle" padding="sm" class="mb-6 space-y-3">
+    <!-- Row 1: Status Tabs + Date Range -->
+    <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+      <!-- Status Tabs -->
+      <div class="flex flex-wrap items-center gap-1.5" id="filterTabs">
+        <button 
+          type="button"
+          data-filter="all" 
+          class={`tab-btn admin-tab px-3.5 py-1.5 rounded-xl whitespace-nowrap cursor-pointer transition-all ${
+            statusFilter === 'all' 
+              ? 'active bg-[#E4572E]/15 border border-[#E4572E]/30 text-[#E4572E] shadow-sm' 
+              : 'border border-transparent text-[#78716A] dark:text-neutral-400 hover:text-[#1F1B16] dark:hover:text-white hover:bg-black/5 dark:hover:bg-white/5'
+          }`}
         >
-          <option value="all" selected={categoryFilter.toLowerCase() === 'all'}>Todas las categorías</option>
-          {dynamicCategories.map((cat) => (
-            <option value={cat} selected={categoryFilter.toLowerCase() === cat.toLowerCase()}>
-              {cat}
-            </option>
-          ))}
-        </select>
-        <svg class="w-3.5 h-3.5 text-[#78716A] dark:text-neutral-400 absolute right-3 top-3 pointer-events-none" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7" />
-        </svg>
+          Todos (<span id="countAll" class="tabular-nums">{totalPosts}</span>)
+        </button>
+        <button 
+          type="button"
+          data-filter="published" 
+          class={`tab-btn admin-tab px-3.5 py-1.5 rounded-xl whitespace-nowrap cursor-pointer transition-all ${
+            statusFilter === 'published' || statusFilter === 'publicado'
+              ? 'active bg-[#2F4B3A]/15 border border-[#2F4B3A]/30 text-[#2F4B3A] dark:text-[#A7C7B3] shadow-sm' 
+              : 'border border-transparent text-[#78716A] dark:text-neutral-400 hover:text-[#1F1B16] dark:hover:text-white hover:bg-black/5 dark:hover:bg-white/5'
+          }`}
+        >
+          Publicados (<span id="countPublished" class="tabular-nums">{publishedCount}</span>)
+        </button>
+        <button 
+          type="button"
+          data-filter="draft" 
+          class={`tab-btn admin-tab px-3.5 py-1.5 rounded-xl whitespace-nowrap cursor-pointer transition-all ${
+            statusFilter === 'draft' || statusFilter === 'borrador'
+              ? 'active bg-[#F2B134]/20 border border-[#F2B134]/40 text-[#966B0D] dark:text-[#F2B134] shadow-sm' 
+              : 'border border-transparent text-[#78716A] dark:text-neutral-400 hover:text-[#1F1B16] dark:hover:text-white hover:bg-black/5 dark:hover:bg-white/5'
+          }`}
+        >
+          Borradores (<span id="countDraft" class="tabular-nums">{draftCount}</span>)
+        </button>
+        <button 
+          type="button"
+          data-filter="archived" 
+          class={`tab-btn admin-tab px-3.5 py-1.5 rounded-xl whitespace-nowrap cursor-pointer transition-all ${
+            statusFilter === 'archived' || statusFilter === 'archivado'
+              ? 'active bg-slate-500/20 border border-slate-500/40 text-slate-700 dark:text-slate-300 shadow-sm' 
+              : 'border border-transparent text-[#78716A] dark:text-neutral-400 hover:text-[#1F1B16] dark:hover:text-white hover:bg-black/5 dark:hover:bg-white/5'
+          }`}
+        >
+          Archivados (<span id="countArchived" class="tabular-nums">{archivedCount}</span>)
+        </button>
       </div>
-      <div class="inline-flex rounded-xl bg-white dark:bg-[#141414] border border-[#E5DFD5] dark:border-[#282828] p-0.5 shrink-0" role="group" aria-label="Filtrar por fecha de creación">
+
+      <!-- Date Range Segmented Filter -->
+      <div class="inline-flex items-center rounded-xl bg-white dark:bg-[#141414] border border-[#E5DFD5] dark:border-[#282828] p-0.5 shrink-0 self-start lg:self-auto" role="group" aria-label="Filtrar por fecha de creación">
         {([['all', 'Todo'], ['7', '7 días'], ['30', '30 días']] as const).map(([val, text]) => (
           <a
             href={getRangeUrl(val)}
@@ -288,16 +269,38 @@ function getRangeUrl(r: 'all' | '7' | '30') {
           </a>
         ))}
       </div>
-    <form id="postSearchForm" class="w-full md:w-80">
-      <SearchInput 
-        id="postSearchInput"
-        name="search"
-        value={searchQuery}
-        placeholder="Buscar por título, autor o categoría..." 
-        showSubmitButton={true}
-        submitText="Buscar"
-      />
-    </form>
+    </div>
+
+    <!-- Row 2: Category Select + Server-Side Search Form -->
+    <div class="flex flex-col sm:flex-row sm:items-center gap-3 pt-3 border-t border-[#E5DFD5]/70 dark:border-[#282828]">
+      <div class="relative w-full sm:w-64 shrink-0">
+        <select
+          id="postCategoryFilterSelect"
+          aria-label="Filtrar artículos del Blog por categoría"
+          class="w-full pl-3.5 pr-9 py-2 bg-white dark:bg-[#141414] border border-[#E5DFD5] dark:border-[#282828] rounded-xl admin-input text-[#1F1B16] dark:text-neutral-200 focus:outline-none focus:border-[#E4572E] focus:ring-1 focus:ring-[#E4572E] cursor-pointer appearance-none transition-colors"
+        >
+          <option value="all" selected={categoryFilter.toLowerCase() === 'all'}>Todas las categorías</option>
+          {filterCategories.map((cat) => (
+            <option value={cat} selected={categoryFilter.toLowerCase() === cat.toLowerCase()}>
+              {cat}
+            </option>
+          ))}
+        </select>
+        <svg class="w-3.5 h-3.5 text-[#78716A] dark:text-neutral-400 absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7" />
+        </svg>
+      </div>
+
+      <form id="postSearchForm" class="flex-1 min-w-0">
+        <SearchInput 
+          id="postSearchInput"
+          name="search"
+          value={searchQuery}
+          placeholder="Buscar por título, autor o categoría..." 
+          showSubmitButton={true}
+          submitText="Buscar"
+        />
+      </form>
     </div>
   </Card>
 
@@ -308,17 +311,16 @@ function getRangeUrl(r: 'all' | '7' | '30') {
     </div>
   )}
 
-  <!-- Publicaciones Data Table -->
+  <!-- Blog Data Table -->
   <Card padding="none" variant="default" class="overflow-hidden mb-10">
     <div class="overflow-x-auto">
       <table class="w-full text-left font-sans text-xs text-[#1F1B16] dark:text-neutral-300" id="postsTable">
         <thead class="bg-[#FAF6F0] dark:bg-[#141414] admin-table-head text-[#78716A] dark:text-neutral-400 border-b border-[#E5DFD5] dark:border-[#282828]">
           <tr>
-            <th class="py-4 px-6">Publicación / Ensayo</th>
+            <th class="py-4 px-6">Artículo / Ensayo</th>
             <th class="py-4 px-6">Categoría</th>
             <th class="py-4 px-6">Autor</th>
             <th class="py-4 px-6">Fecha</th>
-            <th class="py-4 px-6">Métricas</th>
             <th class="py-4 px-6">
               <div class="flex items-center gap-1.5">
                 <span>Estado & Visibilidad</span>
@@ -398,24 +400,6 @@ function getRangeUrl(r: 'all' | '7' | '30') {
                   <div class="admin-micro text-[#78716A] dark:text-slate-400">{post.read_time || '5 MIN DE LECTURA'}</div>
                 </td>
 
-                <!-- Métricas: visitas, likes y comentarios -->
-                <td class="py-4 px-6 whitespace-nowrap">
-                  <div class="flex items-center gap-4 admin-meta text-[#1F1B16] dark:text-slate-200 tabular-nums">
-                    <span class="inline-flex items-center gap-1.5" title="Visitas">
-                      <svg class="w-3.5 h-3.5 text-[#78716A] dark:text-slate-400" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" /><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z" /></svg>
-                      <span class="sr-only">Visitas:</span>{post.views ?? 0}
-                    </span>
-                    <span class="inline-flex items-center gap-1.5" title="Me gusta">
-                      <svg class="w-3.5 h-3.5 text-[#E4572E]" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4.318 6.318a4.5 4.5 0 000 6.364L12 20.364l7.682-7.682a4.5 4.5 0 00-6.364-6.364L12 7.636l-1.318-1.318a4.5 4.5 0 00-6.364 0z" /></svg>
-                      <span class="sr-only">Me gusta:</span>{post.likes ?? 0}
-                    </span>
-                    <span class="inline-flex items-center gap-1.5" title="Comentarios">
-                      <svg class="w-3.5 h-3.5 text-[#966B0D] dark:text-[#F2B134]" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 10h.01M12 10h.01M16 10h.01M9 16H5a2 2 0 01-2-2V6a2 2 0 012-2h14a2 2 0 012 2v8a2 2 0 01-2 2h-5l-5 5v-5z" /></svg>
-                      <span class="sr-only">Comentarios:</span>{commentCounts[post.id] ?? 0}
-                    </span>
-                  </div>
-                </td>
-
                 <!-- Status with Switch & Info -->
                 <td class="py-4 px-6 whitespace-nowrap">
                   <div class="flex flex-col gap-1.5">
@@ -468,7 +452,7 @@ function getRangeUrl(r: 'all' | '7' | '30') {
                     <button 
                       type="button"
                       class="view-post-btn p-2 rounded-xl text-[#78716A] dark:text-slate-400 hover:text-[#1F1B16] dark:hover:text-white hover:bg-[#FAF6F0] dark:hover:bg-slate-800 transition-colors cursor-pointer"
-                      title="Ver detalle y métricas de la publicación"
+                      title="Ver detalle y métricas del artículo"
                       data-id={post.id}
                       data-slug={post.slug}
                       data-title={post.title}
@@ -488,7 +472,7 @@ function getRangeUrl(r: 'all' | '7' | '30') {
                     <button 
                       type="button" 
                       class="p-2 rounded-xl text-[#78716A] dark:text-slate-400 hover:text-[#E4572E] dark:hover:text-amber-400 hover:bg-[#E4572E]/10 transition-colors edit-btn cursor-pointer"
-                      title="Editar publicación en el Canvas Editorial"
+                      title="Editar artículo en el Canvas Editorial"
                       data-slug={post.slug}
                       data-post-title={post.title}
                     >
@@ -496,7 +480,7 @@ function getRangeUrl(r: 'all' | '7' | '30') {
                         <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z" />
                       </svg>
                     </button>
-                    <!-- Botón Eliminar: Habilitado sólo si la publicación está en borrador -->
+                    <!-- Botón Eliminar: Habilitado sólo si el artículo está en borrador -->
                     <button 
                       type="button" 
                       class={`delete-post-btn-wrapper p-2 rounded-xl transition-colors ${
@@ -507,7 +491,7 @@ function getRangeUrl(r: 'all' | '7' | '30') {
                       data-slug={post.slug}
                       data-title={post.title}
                       data-published={isPublished ? "true" : "false"}
-                      title={isPublished ? "Para eliminar, primero debes desactivar la publicación a Borrador" : "Eliminar borrador definitivamente"}
+                      title={isPublished ? "Para eliminar, primero debes desactivar el artículo a Borrador" : "Eliminar borrador definitivamente"}
                     >
                       <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                         <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
@@ -529,15 +513,15 @@ function getRangeUrl(r: 'all' | '7' | '30') {
               <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M9.172 16.172a4 4 0 015.656 0M9 10h.01M15 10h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
             </svg>
           </div>
-          <p class="admin-empty-title text-[#1F1B16] dark:text-white">No se encontraron publicaciones</p>
+          <p class="admin-empty-title text-[#1F1B16] dark:text-white">No se encontraron artículos</p>
           <p class="admin-empty-description text-[#78716A] dark:text-slate-400 mt-1 max-w-sm mx-auto">
             {searchQuery 
               ? `No hay registros coincidentes con el término «${searchQuery}».`
-              : 'No hay publicaciones registradas bajo este estado.'}
+              : 'No hay artículos registrados bajo este estado.'}
           </p>
           <div class="mt-4">
             <a 
-              href="/2416f50b-da02-4a5b-86a8-61ae470ed3bd/publicaciones" 
+              href="/2416f50b-da02-4a5b-86a8-61ae470ed3bd/blog" 
               class="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-white dark:bg-[#181818] hover:bg-[#FAF6F0] dark:hover:bg-[#222222] text-[#E4572E] text-xs font-semibold transition-colors border border-[#E5DFD5] dark:border-[#282828]"
             >
               <span>Restablecer Filtros</span>
@@ -553,8 +537,8 @@ function getRangeUrl(r: 'all' | '7' | '30') {
       totalPages={totalPages}
       totalItems={totalFiltered}
       pageSize={PAGE_SIZE}
-      itemLabelSingular="publicación"
-      itemLabelPlural="publicaciones"
+      itemLabelSingular="artículo"
+      itemLabelPlural="artículos"
       searchQuery={searchQuery}
       getPageUrl={getPageUrl}
     />
@@ -640,7 +624,7 @@ function getRangeUrl(r: 'all' | '7' | '30') {
       </h3>
 
       <p id="deletePostModalMessage" class="text-xs text-[#78716A] dark:text-neutral-400 mb-4 leading-relaxed">
-        ¿Estás seguro de que deseas eliminar permanentemente esta publicación?
+        ¿Estás seguro de que deseas eliminar permanentemente este artículo del Blog?
       </p>
 
       <!-- Badge informativo de la regla -->
@@ -648,7 +632,7 @@ function getRangeUrl(r: 'all' | '7' | '30') {
         <svg class="w-4 h-4 shrink-0 mt-0.5 text-amber-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
           <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
         </svg>
-        <span class="leading-tight">Solo se pueden eliminar publicaciones en borrador. Esta acción es definitiva e irreversible.</span>
+        <span class="leading-tight">Solo se pueden eliminar artículos en borrador. Esta acción es definitiva e irreversible.</span>
       </div>
 
       <div class="flex items-center justify-center gap-3">
@@ -776,6 +760,32 @@ function getRangeUrl(r: 'all' | '7' | '30') {
     window.location.href = url.toString();
   });
 
+  // Sincronizar nuevas categorías creadas desde el modal en el selector superior
+  window.addEventListener('blog-category-created', (event: Event) => {
+    const name = (event as CustomEvent<{ name?: string }>).detail?.name?.trim();
+    if (!name || !postCategoryFilterSelect) return;
+
+    const alreadyExists = Array.from(postCategoryFilterSelect.options).some(
+      (opt) => opt.value.toLowerCase() === name.toLowerCase()
+    );
+    if (alreadyExists) return;
+
+    const newOpt = document.createElement('option');
+    newOpt.value = name;
+    newOpt.textContent = name;
+
+    const existingOptions = Array.from(postCategoryFilterSelect.options).slice(1);
+    const insertBeforeOpt = existingOptions.find(
+      (opt) => opt.textContent?.localeCompare(name, 'es', { sensitivity: 'base' })! > 0
+    );
+
+    if (insertBeforeOpt) {
+      postCategoryFilterSelect.insertBefore(newOpt, insertBeforeOpt);
+    } else {
+      postCategoryFilterSelect.appendChild(newOpt);
+    }
+  });
+
   // ─── Modal de Confirmación para Toggle de Visibilidad ───────────────────────
   const toggleButtons = document.querySelectorAll('.status-toggle-btn') as NodeListOf<HTMLButtonElement>;
 
@@ -785,7 +795,7 @@ function getRangeUrl(r: 'all' | '7' | '30') {
       e.stopPropagation();
 
       const slug = btn.getAttribute('data-slug') || '';
-      const title = btn.getAttribute('data-title') || 'esta publicación';
+      const title = btn.getAttribute('data-title') || 'este artículo';
       const isCurrentlyPublished = btn.getAttribute('data-published') === 'true';
       const targetPublished = !isCurrentlyPublished;
 
@@ -812,9 +822,9 @@ function getRangeUrl(r: 'all' | '7' | '30') {
         </svg>
       `;
 
-      modalTitle.textContent = '¿Ocultar publicación de la Landing?';
+      modalTitle.textContent = '¿Ocultar artículo del Blog?';
       modalBody.innerHTML = `
-        <p>¿Estás seguro de que deseas desactivar la publicación <strong class="text-[#1F1B16] dark:text-white">«${title}»</strong>?</p>
+        <p>¿Estás seguro de que deseas desactivar el artículo <strong class="text-[#1F1B16] dark:text-white">«${title}»</strong>?</p>
         <p class="text-[#78716A] dark:text-slate-400">Pasará a estado <span class="text-[#966B0D] dark:text-amber-400 font-semibold">Borrador</span> y <strong>dejará de ser visible para el público en la página principal</strong>.</p>
       `;
       modalInfoNote.textContent = 'Esta acción retirará inmediatamente el artículo de la lista pública de la landing en Supabase. Podrás volver a publicarlo en cualquier momento.';
@@ -830,9 +840,9 @@ function getRangeUrl(r: 'all' | '7' | '30') {
         </svg>
       `;
 
-      modalTitle.textContent = '¿Publicar artículo en la Landing?';
+      modalTitle.textContent = '¿Publicar artículo en el Blog?';
       modalBody.innerHTML = `
-        <p>¿Estás seguro de que deseas activar la publicación <strong class="text-[#1F1B16] dark:text-white">«${title}»</strong>?</p>
+        <p>¿Estás seguro de que deseas activar el artículo <strong class="text-[#1F1B16] dark:text-white">«${title}»</strong>?</p>
         <p class="text-[#78716A] dark:text-neutral-400">Pasará a estado <span class="text-[#2F4B3A] dark:text-[#A7C7B3] font-semibold">Publicado</span> y <strong>será visible inmediatamente para todos los visitantes</strong> en la página principal.</p>
       `;
       modalInfoNote.textContent = 'El artículo se mostrará en las entradas destacadas de la revista y en la landing page de 870tivo.';
@@ -913,7 +923,7 @@ function getRangeUrl(r: 'all' | '7' | '30') {
           if (delBtn) {
             delBtn.setAttribute('data-published', 'true');
             delBtn.className = 'delete-post-btn-wrapper p-2 rounded-xl transition-colors text-neutral-300 dark:text-neutral-700 cursor-not-allowed opacity-40';
-            delBtn.title = 'Para eliminar, primero debes desactivar la publicación a Borrador';
+            delBtn.title = 'Para eliminar, primero debes desactivar el artículo a Borrador';
           }
           showToast(`«${title}» ahora está publicado.`);
         } else {
@@ -950,7 +960,7 @@ function getRangeUrl(r: 'all' | '7' | '30') {
   });
 
   // ─── INTEGRACIÓN CON EL MODAL DE REDACCIÓN ──────────────────────────────────
-  // 1. Botón "+ Nueva Publicación"
+  // 1. Botón "+ Nuevo Artículo"
   const toggleBtn = document.getElementById('toggleCreateModalBtn');
   toggleBtn?.addEventListener('click', () => {
     if (typeof (window as any).__openPublicationEditor === 'function') {
@@ -1004,7 +1014,7 @@ function getRangeUrl(r: 'all' | '7' | '30') {
     });
   });
 
-  // ─── ELIMINACIÓN DE PUBLICACIONES EN BORRADOR (REGLA ESTRICTA) ─────────────
+  // ─── ELIMINACIÓN DE ARTÍCULOS EN BORRADOR (REGLA ESTRICTA) ─────────────────
   const deletePostModal = document.getElementById('deletePostModal') as HTMLElement | null;
   const deletePostCard = document.getElementById('deletePostCard') as HTMLElement | null;
   const deletePostModalMessage = document.getElementById('deletePostModalMessage') as HTMLElement | null;
@@ -1052,12 +1062,12 @@ function getRangeUrl(r: 'all' | '7' | '30') {
 
       const isPublished = btn.getAttribute('data-published') === 'true';
       const slug = btn.getAttribute('data-slug') || '';
-      const title = btn.getAttribute('data-title') || 'esta publicación';
+      const title = btn.getAttribute('data-title') || 'este artículo';
       const row = btn.closest('.post-row') as HTMLTableRowElement | null;
 
       // REGLA: Si está publicado, no se puede eliminar
       if (isPublished) {
-        showToast(`«${title}» está publicada. Primero cámbiala a Borrador para poder eliminarla.`);
+        showToast(`«${title}» está publicado. Primero cámbialo a Borrador para poder eliminarlo.`);
         return;
       }
 
@@ -1083,7 +1093,7 @@ function getRangeUrl(r: 'all' | '7' | '30') {
       const data = await res.json();
 
       if (!res.ok || !data.success) {
-        throw new Error(data.message || 'Error al eliminar la publicación.');
+        throw new Error(data.message || 'Error al eliminar el artículo.');
       }
 
       showToast(data.message || `Borrador «${title}» eliminado.`);
@@ -1104,7 +1114,7 @@ function getRangeUrl(r: 'all' | '7' | '30') {
         setTimeout(() => window.location.reload(), 600);
       }
     } catch (err: any) {
-      alert(err.message || 'Error al eliminar la publicación.');
+      alert(err.message || 'Error al eliminar el artículo.');
     } finally {
       confirmDeletePostBtn.disabled = false;
       confirmDeletePostBtn.textContent = 'Sí, Eliminar Borrador';
@@ -1286,7 +1296,7 @@ function getRangeUrl(r: 'all' | '7' | '30') {
 
       const postId = btn.getAttribute('data-id') || '';
       const slug = btn.getAttribute('data-slug') || '';
-      const title = btn.getAttribute('data-title') || 'Publicación';
+      const title = btn.getAttribute('data-title') || 'Artículo';
       const cover = btn.getAttribute('data-cover') || '/assets/logo/870.jpeg';
       const author = btn.getAttribute('data-author') || 'Redacción';
       const category = btn.getAttribute('data-category') || 'EDITORIAL';

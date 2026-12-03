@@ -10,8 +10,8 @@ const JSON_HEADERS = { 'Content-Type': 'application/json' };
 
 /**
  * POST /api/admin/posts/toggle-visibility
- * Alterna el estado de visibilidad ('publicado' / 'borrador') de una publicación en Supabase
- * y dispara notificaciones al newsletter cuando se publica.
+ * Alterna el estado de visibilidad ('publicado' / 'borrador') de un artículo del Blog en Supabase
+ * y dispara notificaciones al newsletter únicamente la primera vez que se publica.
  */
 export const POST: APIRoute = async ({ request, locals }) => {
   try {
@@ -35,7 +35,7 @@ export const POST: APIRoute = async ({ request, locals }) => {
         JSON.stringify({
           success: false,
           error: 'Forbidden',
-          message: 'Acceso denegado: No tienes permisos para cambiar la visibilidad de publicaciones.',
+          message: 'Acceso denegado: No tienes permisos para cambiar la visibilidad de artículos del Blog.',
         }),
         { status: 403, headers: JSON_HEADERS }
       );
@@ -61,7 +61,7 @@ export const POST: APIRoute = async ({ request, locals }) => {
       .from('posts')
       .update({ status: newStatus, updated_at: new Date().toISOString() })
       .eq('slug', cleanSlug)
-      .select('title, slug, subtitle, category, author, cover_image, status')
+      .select('title, slug, subtitle, category, author, cover_image, status, newsletter_sent_at')
       .maybeSingle();
 
     if (updateError) {
@@ -69,7 +69,7 @@ export const POST: APIRoute = async ({ request, locals }) => {
       return new Response(
         JSON.stringify({
           success: false,
-          message: 'Error al actualizar el estado de la publicación en Supabase.',
+          message: 'Error al actualizar el estado del artículo en Supabase.',
         }),
         { status: 500, headers: JSON_HEADERS }
       );
@@ -79,23 +79,36 @@ export const POST: APIRoute = async ({ request, locals }) => {
       return new Response(
         JSON.stringify({
           success: false,
-          message: 'No se encontró la publicación solicitada.',
+          message: 'No se encontró el artículo solicitado.',
         }),
         { status: 404, headers: JSON_HEADERS }
       );
     }
 
-    if (isPublished) {
-      notifySubscribersOnPublish({
-        title: updatedPost.title,
-        slug: updatedPost.slug,
-        subtitle: updatedPost.subtitle,
-        category: updatedPost.category,
-        author: updatedPost.author,
-        coverImage: updatedPost.cover_image,
-      }).catch((err) =>
-        console.error('[toggle-visibility] Error notificando suscriptores:', err)
-      );
+    if (isPublished && !updatedPost.newsletter_sent_at) {
+      try {
+        const notifyResult = await notifySubscribersOnPublish({
+          title: updatedPost.title,
+          slug: updatedPost.slug,
+          subtitle: updatedPost.subtitle,
+          category: updatedPost.category,
+          author: updatedPost.author,
+          coverImage: updatedPost.cover_image,
+        });
+
+        if (notifyResult.success) {
+          const { error: markSentError } = await supabaseAdmin
+            .from('posts')
+            .update({ newsletter_sent_at: new Date().toISOString() })
+            .eq('slug', updatedPost.slug);
+
+          if (markSentError) {
+            console.error('[toggle-visibility] Error al registrar newsletter_sent_at:', markSentError);
+          }
+        }
+      } catch (err) {
+        console.error('[toggle-visibility] Error notificando suscriptores:', err);
+      }
     }
 
     await recordAuditLog({

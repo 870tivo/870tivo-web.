@@ -30,7 +30,7 @@ const totalUsersWithRoles = roles.reduce((acc, r) => acc + (r.user_count || 0), 
 
 // 3. Módulos de la matriz (misma fuente que el backend: SystemModule)
 const MODULE_UI: Record<string, { short: string; dot: string; desc: string }> = {
-  publicaciones: { short: 'Publicaciones', dot: 'bg-editorial-primary', desc: 'Artículos y ensayos' },
+  publicaciones: { short: 'Blog', dot: 'bg-editorial-primary', desc: 'Artículos y ensayos' },
   galeria: { short: 'Galería', dot: 'bg-editorial-accent', desc: 'Obras y exposiciones' },
   actividades: { short: 'Actividades', dot: 'bg-emerald-500', desc: 'Programación y encuentros' },
   usuarios: { short: 'Usuarios & Roles', dot: 'bg-editorial-forest', desc: 'Cuentas y privilegios' },

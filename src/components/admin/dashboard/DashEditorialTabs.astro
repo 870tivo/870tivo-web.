@@ -157,7 +157,7 @@ try {
           Catálogo & Gestión Editorial
         </h3>
         <p class="text-[11px] text-slate-400 mt-1">
-          Supervisión directa de publicaciones, obras y colaboradores
+          Supervisión directa de artículos del blog, obras y colaboradores
         </p>
       </div>
     </div>
@@ -173,7 +173,7 @@ try {
         data-target="dash-tab-blog"
         class="tab-trigger px-3 py-1.5 rounded-lg text-slate-100 bg-[#181818] border border-zinc-700/80 shadow-xs flex items-center gap-1.5 transition-all cursor-pointer"
       >
-        <span>Blog / Ensayos</span>
+        <span>Blog</span>
         <span class="text-[10px] font-sans px-1.5 py-0.2 rounded-md bg-[#E4572E]/20 text-[#E4572E] font-bold tabular-nums">
           {blogList.length}
         </span>
@@ -278,7 +278,7 @@ try {
                   <div class="inline-flex items-center gap-1.5">
                     <!-- Editar -->
                     <a
-                      href={`${adminBase}/publicaciones?edit=${post.slug}`}
+                      href={`${adminBase}/blog?edit=${post.slug}`}
                       class="px-2.5 py-1 rounded-lg bg-zinc-800 hover:bg-zinc-700 text-slate-300 hover:text-white border border-zinc-700/60 text-[11px] font-medium transition-colors"
                       title="Editar en el Canvas Editorial"
                     >
@@ -306,16 +306,16 @@ try {
       <!-- Pie del Tab Blog -->
       <div class="p-3 bg-zinc-900/30 border-t border-zinc-800 flex items-center justify-between text-xs text-slate-400">
         <a
-          href={`${adminBase}/publicaciones?new=1`}
+          href={`${adminBase}/blog?new=1`}
           class="inline-flex items-center gap-1.5 text-[#E4572E] hover:text-[#cf4821] font-semibold text-xs transition-colors"
         >
           <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M12 4v16m8-8H4" />
           </svg>
-          Nueva Publicación
+          Nuevo Artículo
         </a>
         <a
-          href={`${adminBase}/publicaciones`}
+          href={`${adminBase}/blog`}
           class="hover:text-slate-200 transition-colors inline-flex items-center gap-1 text-[11px]"
         >
           <span>Ver catálogo completo</span>

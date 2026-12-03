@@ -128,8 +128,8 @@ export const SYSTEM_MODULES_CONFIG: Array<{
 }> = [
   {
     id: 'publicaciones',
-    label: 'Publicaciones & Artículos',
-    description: 'Gestión editorial de ensayos, reseñas críticas y visibilidad en landing page.',
+    label: 'Blog',
+    description: 'Gestión editorial del blog, ensayos, reseñas críticas y visibilidad en landing page.',
     hasVisibilityToggle: true,
   },
   {

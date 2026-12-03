@@ -34,11 +34,11 @@ try {
   // Ignorar si no existe y continuar a la síntesis
 }
 
-// 2. Si la tabla aún no tiene registros, sintetizar desde actividades y publicaciones reales
+// 2. Si la tabla aún no tiene registros, sintetizar desde actividades y artículos del Blog reales
 if (auditFeed.length === 0) {
   const synthesized: AuditItem[] = [];
 
-  // a) Publicaciones recientes
+  // a) Artículos recientes del Blog
   try {
     const { data: posts } = await supabaseAdmin
       .from('posts')

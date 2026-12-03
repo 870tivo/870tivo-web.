@@ -136,7 +136,7 @@ export const POST: APIRoute = async ({ request, locals }) => {
         JSON.stringify({
           success: false,
           error: 'Forbidden',
-          message: 'No tienes permisos para subir archivos multimedia en publicaciones.',
+          message: 'No tienes permisos para subir archivos multimedia en el Blog.',
         }),
         { status: 403, headers: JSON_HEADERS }
       );
