@@ -105,9 +105,20 @@ export const POST: APIRoute = async ({ request, locals }) => {
       );
     }
 
+    const canPublish =
+      Boolean(locals.isSuperAdmin) ||
+      (await hasPermission(locals.user.id, 'publicaciones', 'toggle_visibility'));
+
     // Regla editorial: ningún artículo nuevo ni borrador/archivado puede pasar directo a 'publicado' desde save.ts.
     // La publicación se autoriza exclusivamente desde /api/admin/posts/toggle-visibility en la tabla principal.
     if (postStatus === 'publicado' && existingPost?.status !== 'publicado') {
+      await recordAuditLog({
+        userEmail: locals.user.email || 'Usuario',
+        action: 'intentó publicar artículo directamente sin usar aprobación',
+        target: `«${cleanTitle}»`,
+        entityType: 'post',
+        details: { slug: finalSlug, requestedStatus: postStatus },
+      });
       return new Response(
         JSON.stringify({
           success: false,
@@ -119,9 +130,25 @@ export const POST: APIRoute = async ({ request, locals }) => {
       );
     }
 
-    const canPublish =
-      Boolean(locals.isSuperAdmin) ||
-      (await hasPermission(locals.user.id, 'publicaciones', 'toggle_visibility'));
+    // Impedir que un usuario sin permiso toggle_visibility oculte o archive un artículo ya publicado
+    if (!canPublish && existingPost?.status === 'publicado' && postStatus !== 'publicado') {
+      await recordAuditLog({
+        userEmail: locals.user.email || 'Usuario',
+        action: 'intentó ocultar o archivar artículo publicado sin permiso',
+        target: `«${cleanTitle}»`,
+        entityType: 'post',
+        details: { slug: finalSlug, currentStatus: existingPost.status, requestedStatus: postStatus },
+      });
+      return new Response(
+        JSON.stringify({
+          success: false,
+          error: 'Forbidden',
+          message:
+            'Acceso denegado: No tienes permisos para cambiar la visibilidad de un artículo publicado.',
+        }),
+        { status: 403, headers: JSON_HEADERS }
+      );
+    }
 
     const cleanSubtitle = typeof subtitle === 'string' && subtitle.trim() ? subtitle.trim() : null;
     const cleanCategory = (typeof badge === 'string' && badge.trim() ? badge.trim() : 'EDITORIAL').toUpperCase();

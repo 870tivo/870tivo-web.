@@ -74,6 +74,10 @@ export const POST: APIRoute = async (context) => {
       );
     }
 
+    const canToggle =
+      Boolean((context.locals as any).isSuperAdmin) ||
+      (await hasPermission(user.id, 'actividades', 'toggle_visibility'));
+
     // 1. Validaciones requeridas
     if (!title || typeof title !== 'string' || !title.trim()) {
       return new Response(
@@ -114,7 +118,7 @@ export const POST: APIRoute = async (context) => {
       finalSlug = `actividad-${Date.now()}`;
     }
 
-    // 4. Estado y visibilidad
+    // 4. Estado y visibilidad (validado contra permiso toggle_visibility)
     const finalStatus: 'publicado' | 'borrador' | 'archivado' =
       status === 'publicado' || status === 'borrador' || status === 'archivado'
         ? status
@@ -123,6 +127,24 @@ export const POST: APIRoute = async (context) => {
     const finalIsPublished = is_published !== undefined
       ? Boolean(is_published)
       : finalStatus === 'publicado';
+
+    if (!isUpdate && !canToggle && (finalStatus === 'publicado' || finalIsPublished)) {
+      await recordAuditLog({
+        userEmail: user.email || 'Equipo Editorial',
+        action: 'intentó publicar actividad sin permiso',
+        target: `«${title.trim()}»`,
+        entityType: 'activity',
+        details: { requestedStatus: finalStatus, is_published: finalIsPublished },
+      });
+      return new Response(
+        JSON.stringify({
+          success: false,
+          error: 'Forbidden',
+          message: 'Acceso denegado: No tienes permisos para publicar actividades directamente. Guárdala como borrador en espera de aprobación.',
+        }),
+        { status: 403, headers: { 'Content-Type': 'application/json' } }
+      );
+    }
 
     // 5. Tags como array limpio
     let finalTags: string[] = [];
@@ -154,6 +176,52 @@ export const POST: APIRoute = async (context) => {
 
     if (id && typeof id === 'string' && id.trim()) {
       // MODO EDICIÓN
+      const { data: existingAct, error: fetchActErr } = await supabaseAdmin
+        .from('activities')
+        .select('id, title, status, is_published')
+        .eq('id', id.trim())
+        .maybeSingle();
+
+      if (fetchActErr || !existingAct) {
+        return new Response(
+          JSON.stringify({ success: false, message: 'La actividad especificada no existe.' }),
+          { status: 404, headers: { 'Content-Type': 'application/json' } }
+        );
+      }
+
+      if (!canToggle) {
+        const statusChanged = status !== undefined && status !== existingAct.status;
+        const publishedChanged =
+          is_published !== undefined && Boolean(is_published) !== Boolean(existingAct.is_published);
+
+        if (statusChanged || publishedChanged) {
+          await recordAuditLog({
+            userEmail: user.email || 'Equipo Editorial',
+            action: 'intentó cambiar visibilidad de actividad sin permiso',
+            target: `«${existingAct.title}»`,
+            entityType: 'activity',
+            details: {
+              id: existingAct.id,
+              currentStatus: existingAct.status,
+              requestedStatus: status ?? null,
+              requestedPublished: is_published ?? null,
+            },
+          });
+          return new Response(
+            JSON.stringify({
+              success: false,
+              error: 'Forbidden',
+              message: 'Acceso denegado: No tienes permisos para cambiar el estado de publicación de actividades.',
+            }),
+            { status: 403, headers: { 'Content-Type': 'application/json' } }
+          );
+        }
+
+        // Preservar visibilidad existente
+        payload.status = existingAct.status;
+        payload.is_published = existingAct.is_published;
+      }
+
       const { data: updated, error: updateError } = await supabaseAdmin
         .from('activities')
         .update(payload)
@@ -224,7 +292,9 @@ export const POST: APIRoute = async (context) => {
       return new Response(
         JSON.stringify({
           success: true,
-          message: `Actividad «${payload.title}» creada exitosamente.`,
+          message: canToggle
+            ? `Actividad «${payload.title}» creada exitosamente.`
+            : `Actividad «${payload.title}» guardada como borrador en espera de aprobación.`,
           activity: inserted,
         }),
         { status: 201, headers: { 'Content-Type': 'application/json' } }

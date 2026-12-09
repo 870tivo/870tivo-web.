@@ -12,12 +12,16 @@
 
 import { supabaseAdmin } from '../../../lib/supabase';
 import { posts as fallbackPosts } from '../../../lib/posts';
+import { hasModulePermission } from '../../../types/roles';
 
 interface Props {
   adminBase?: string;
 }
 
 const { adminBase = '/2416f50b-da02-4a5b-86a8-61ae470ed3bd' } = Astro.props;
+const isSuperAdmin = Boolean(Astro.locals.isSuperAdmin);
+const canPublishBlog = isSuperAdmin || hasModulePermission(Astro.locals.permissions, 'publicaciones', 'toggle_visibility');
+const canPublishGallery = isSuperAdmin || hasModulePermission(Astro.locals.permissions, 'galeria', 'toggle_visibility');
 
 // 1. Obtener publicaciones recientes (Blog)
 let blogList: Array<{
@@ -269,7 +273,9 @@ try {
                     }`}
                   >
                     <span class={`status-dot w-1.5 h-1.5 rounded-full ${isPublished ? 'bg-emerald-400' : 'bg-amber-400'}`}></span>
-                    <span class="status-label">{isPublished ? 'Publicado' : 'Borrador'}</span>
+                    <span class="status-label">
+                      {isPublished ? 'Publicado' : (canPublishBlog ? 'Borrador' : 'En espera de aprobación')}
+                    </span>
                   </span>
                 </td>
 
@@ -285,16 +291,18 @@ try {
                       Editar
                     </a>
 
-                    <!-- Toggle Ocultar / Publicar -->
-                    <button
-                      type="button"
-                      class="toggle-post-btn px-2.5 py-1 rounded-lg text-[11px] font-medium transition-all border cursor-pointer select-none"
-                      data-slug={post.slug}
-                      data-published={isPublished ? 'true' : 'false'}
-                      title={isPublished ? 'Ocultar al público (pasar a borrador)' : 'Publicar en la plataforma'}
-                    >
-                      {isPublished ? 'Ocultar' : 'Publicar'}
-                    </button>
+                    <!-- Toggle Ocultar / Publicar (solo con permiso toggle_visibility) -->
+                    {canPublishBlog && (
+                      <button
+                        type="button"
+                        class="toggle-post-btn px-2.5 py-1 rounded-lg text-[11px] font-medium transition-all border cursor-pointer select-none"
+                        data-slug={post.slug}
+                        data-published={isPublished ? 'true' : 'false'}
+                        title={isPublished ? 'Ocultar al público (pasar a borrador)' : 'Publicar en la plataforma'}
+                      >
+                        {isPublished ? 'Ocultar' : 'Publicar'}
+                      </button>
+                    )}
                   </div>
                 </td>
               </tr>
@@ -380,7 +388,9 @@ try {
                       }`}
                     >
                       <span class={`status-dot w-1.5 h-1.5 rounded-full ${isPub ? 'bg-emerald-400' : 'bg-amber-400'}`}></span>
-                      <span class="status-label">{isPub ? 'Publicado' : 'Borrador'}</span>
+                      <span class="status-label">
+                        {isPub ? 'Publicado' : (canPublishGallery ? 'Borrador' : 'En espera de aprobación')}
+                      </span>
                     </span>
                   </td>
 
@@ -392,15 +402,17 @@ try {
                       >
                         Gestionar
                       </a>
-                      <button
-                        type="button"
-                        class="toggle-gallery-btn px-2.5 py-1 rounded-lg text-[11px] font-medium transition-all border cursor-pointer select-none"
-                        data-id={item.id}
-                        data-status={item.status}
-                        title={isPub ? 'Ocultar obra al público' : 'Publicar obra'}
-                      >
-                        {isPub ? 'Ocultar' : 'Publicar'}
-                      </button>
+                      {canPublishGallery && (
+                        <button
+                          type="button"
+                          class="toggle-gallery-btn px-2.5 py-1 rounded-lg text-[11px] font-medium transition-all border cursor-pointer select-none"
+                          data-id={item.id}
+                          data-status={item.status}
+                          title={isPub ? 'Ocultar obra al público' : 'Publicar obra'}
+                        >
+                          {isPub ? 'Ocultar' : 'Publicar'}
+                        </button>
+                      )}
                     </div>
                   </td>
                 </tr>

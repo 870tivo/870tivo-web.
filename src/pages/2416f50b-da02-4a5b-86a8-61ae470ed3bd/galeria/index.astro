@@ -25,11 +25,12 @@ if (!user?.id) {
 }
 
 // 2. Verificar permisos granulares del módulo 'galeria'
-const canRead = await hasPermission(user.id, 'galeria', 'read');
-const canCreate = await hasPermission(user.id, 'galeria', 'create');
-const canDelete = await hasPermission(user.id, 'galeria', 'delete');
-const canUpdate = await hasPermission(user.id, 'galeria', 'update');
-const canToggle = await hasPermission(user.id, 'galeria', 'toggle_visibility');
+const isSuperAdmin = Boolean(Astro.locals.isSuperAdmin);
+const canRead = isSuperAdmin || (await hasPermission(user.id, 'galeria', 'read'));
+const canCreate = isSuperAdmin || (await hasPermission(user.id, 'galeria', 'create'));
+const canDelete = isSuperAdmin || (await hasPermission(user.id, 'galeria', 'delete'));
+const canUpdate = isSuperAdmin || (await hasPermission(user.id, 'galeria', 'update'));
+const canToggle = isSuperAdmin || (await hasPermission(user.id, 'galeria', 'toggle_visibility'));
 
 // 3. Parámetros de paginación y búsqueda Server-Side (5 Ítems por Página)
 const PAGE_SIZE = 5;
@@ -387,7 +388,9 @@ function formatDate(dateStr: string) {
                     : 'bg-[#F2B134]/20 border border-[#F2B134]/40 text-[#F2B134]'
                 }`}>
                   <span class={`w-1.5 h-1.5 rounded-full ${item.status === 'publicado' ? 'bg-[#2F4B3A] animate-pulse' : 'bg-[#F2B134]'}`}></span>
-                  <span class="status-badge-text capitalize">{item.status}</span>
+                  <span class="status-badge-text">
+                    {item.status === 'publicado' ? 'Publicado' : (canToggle ? 'Borrador' : 'En espera de aprobación')}
+                  </span>
                 </span>
               </div>
 
@@ -430,8 +433,8 @@ function formatDate(dateStr: string) {
                 </span>
 
                 <div class="flex items-center gap-1.5">
-                  {/* Switch rápido de estado (Publicar / Despublicar) */}
-                  {(canToggle || canUpdate) && (
+                  {/* Switch rápido de estado (solo con permiso Aprobar / Publicar) */}
+                  {canToggle && (
                     <button 
                       type="button" 
                       class="toggle-status-btn p-1.5 rounded-lg text-[#78716A] dark:text-slate-400 hover:text-[#E4572E] dark:hover:text-amber-400 hover:bg-[#FAF6F0] dark:hover:bg-slate-800/70 transition-colors cursor-pointer"
@@ -532,7 +535,7 @@ function formatDate(dateStr: string) {
   )}
 
   {/* Modal de Carga de Obras (UploadMediaModal) */}
-  <UploadMediaModal categories={dynamicCategories} />
+  <UploadMediaModal categories={dynamicCategories} canPublish={canToggle} />
 
   {/* Modal de Visualización Ampliada (Lightbox) */}
   <div 
@@ -720,16 +723,30 @@ function formatDate(dateStr: string) {
           <label class="block admin-label mb-1.5 text-neutral-700 dark:text-neutral-200">
             Estado de Publicación
           </label>
-          <div class="flex items-center gap-3">
-            <label class="flex items-center gap-2 text-xs cursor-pointer">
-              <input type="radio" name="editStatusRadio" value="borrador" id="editStatusDraft" class="text-amber-500 focus:ring-amber-500" />
-              <span>Borrador</span>
-            </label>
-            <label class="flex items-center gap-2 text-xs cursor-pointer">
-              <input type="radio" name="editStatusRadio" value="publicado" id="editStatusPublished" class="text-[#2F4B3A] focus:ring-[#2F4B3A]" />
-              <span>Publicado</span>
-            </label>
-          </div>
+          {canToggle ? (
+            <div class="flex items-center gap-3">
+              <label class="flex items-center gap-2 text-xs cursor-pointer">
+                <input type="radio" name="editStatusRadio" value="borrador" id="editStatusDraft" class="text-amber-500 focus:ring-amber-500" />
+                <span>Borrador</span>
+              </label>
+              <label class="flex items-center gap-2 text-xs cursor-pointer">
+                <input type="radio" name="editStatusRadio" value="publicado" id="editStatusPublished" class="text-[#2F4B3A] focus:ring-[#2F4B3A]" />
+                <span>Publicado</span>
+              </label>
+            </div>
+          ) : (
+            <div class="p-3 rounded-xl bg-amber-500/10 border border-amber-500/25 space-y-1">
+              <div class="flex items-center gap-2">
+                <span class="w-2 h-2 rounded-full bg-amber-400"></span>
+                <span id="editStatusReadonlyText" class="admin-status-pill text-amber-700 dark:text-amber-300">
+                  En espera de aprobación
+                </span>
+              </div>
+              <p class="admin-helper-text text-[#78716A] dark:text-neutral-400">
+                Tu rol permite editar la ficha técnica y las imágenes, pero requiere el permiso «Aprobar / Publicar» para cambiar la visibilidad pública.
+              </p>
+            </div>
+          )}
         </div>
 
         <!-- Gestión de Imágenes de la Obra -->
@@ -1101,6 +1118,7 @@ function formatDate(dateStr: string) {
   const editDescriptionInput = document.getElementById('editItemDescription') as HTMLTextAreaElement | null;
   const editStatusDraft = document.getElementById('editStatusDraft') as HTMLInputElement | null;
   const editStatusPublished = document.getElementById('editStatusPublished') as HTMLInputElement | null;
+  const editStatusReadonlyText = document.getElementById('editStatusReadonlyText') as HTMLElement | null;
   const closeEditModalBtn = document.getElementById('closeEditModalBtn');
   const cancelEditModalBtn = document.getElementById('cancelEditModalBtn');
   const saveEditModalBtn = document.getElementById('saveEditModalBtn') as HTMLButtonElement | null;
@@ -1275,10 +1293,15 @@ function formatDate(dateStr: string) {
       if (editCategoryInput) editCategoryInput.value = category;
       if (editDescriptionInput) editDescriptionInput.value = description;
 
-      if (status === 'publicado') {
-        if (editStatusPublished) editStatusPublished.checked = true;
-      } else {
-        if (editStatusDraft) editStatusDraft.checked = true;
+      if (editStatusPublished && editStatusDraft) {
+        if (status === 'publicado') {
+          editStatusPublished.checked = true;
+        } else {
+          editStatusDraft.checked = true;
+        }
+      } else if (editStatusReadonlyText) {
+        editStatusReadonlyText.textContent =
+          status === 'publicado' ? 'Publicado (visible en galería)' : 'En espera de aprobación';
       }
 
       if (editModal) {
@@ -1294,6 +1317,7 @@ function formatDate(dateStr: string) {
     const title = editTitleInput?.value.trim();
     const category = editCategoryInput?.value.trim() || 'general';
     const description = editDescriptionInput?.value.trim();
+    const canChangeStatus = Boolean(editStatusPublished || editStatusDraft);
     const status = editStatusPublished?.checked ? 'publicado' : 'borrador';
 
     if (!id || !title) {
@@ -1312,10 +1336,21 @@ function formatDate(dateStr: string) {
         saveEditModalBtn.textContent = 'Guardando...';
       }
 
+      const patchPayload: Record<string, unknown> = {
+        id,
+        title,
+        category,
+        description,
+        images: editImages,
+      };
+      if (canChangeStatus) {
+        patchPayload.status = status;
+      }
+
       const res = await fetch('/api/admin/gallery', {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ id, title, category, description, status, images: editImages }),
+        body: JSON.stringify(patchPayload),
         credentials: 'same-origin',
       });
 

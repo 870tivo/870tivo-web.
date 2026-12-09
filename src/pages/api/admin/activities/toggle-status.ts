@@ -24,11 +24,18 @@ export const PATCH: APIRoute = async (context) => {
       (await hasPermission(user.id, 'actividades', 'toggle_visibility'));
 
     if (!canToggle) {
+      await recordAuditLog({
+        userEmail: user.email || 'Usuario',
+        action: 'intentó cambiar visibilidad de actividad sin permiso',
+        target: 'Módulo Actividades',
+        entityType: 'activity',
+        details: { reason: 'missing_toggle_visibility' },
+      });
       return new Response(
         JSON.stringify({
           success: false,
           error: 'Forbidden',
-          message: 'No tienes permisos para cambiar la visibilidad de actividades.',
+          message: 'No tienes permisos para aprobar o cambiar la visibilidad de actividades.',
         }),
         { status: 403, headers: { 'Content-Type': 'application/json' } }
       );

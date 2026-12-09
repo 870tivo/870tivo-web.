@@ -65,6 +65,8 @@ export const POST: APIRoute = async (context) => {
       );
     }
 
+    const canToggle = isSuperAdmin || (await hasPermission(user.id, 'galeria', 'toggle_visibility'));
+
     const formData = await request.formData();
     const files = extractGalleryFiles(formData);
     const title = ((formData.get('title') as string) || '').trim();
@@ -83,6 +85,24 @@ export const POST: APIRoute = async (context) => {
       return new Response(
         JSON.stringify({ success: false, message: 'Estado inválido. Debe ser "publicado" o "borrador".' }),
         { status: 400, headers: JSON_HEADERS }
+      );
+    }
+
+    if (status === 'publicado' && !canToggle) {
+      await recordAuditLog({
+        userEmail: user.email || 'Equipo Galería',
+        action: 'intentó publicar obra sin permiso',
+        target: `«${title}»`,
+        entityType: 'gallery',
+        details: { requestedStatus: status },
+      });
+      return new Response(
+        JSON.stringify({
+          success: false,
+          error: 'Forbidden',
+          message: 'Acceso denegado: No tienes permisos para publicar obras en la galería. Guárdala como borrador en espera de aprobación.',
+        }),
+        { status: 403, headers: JSON_HEADERS }
       );
     }
 
@@ -126,7 +146,9 @@ export const POST: APIRoute = async (context) => {
     return new Response(
       JSON.stringify({
         success: true,
-        message: 'Obra registrada exitosamente.',
+        message: canToggle
+          ? 'Obra registrada exitosamente.'
+          : 'Obra guardada como borrador en espera de aprobación.',
         item: insertedItem,
       }),
       { status: 201, headers: JSON_HEADERS }
@@ -286,9 +308,31 @@ export const PATCH: APIRoute = async (context) => {
     const canToggle = isSuperAdmin || (await hasPermission(user.id, 'galeria', 'toggle_visibility'));
     const canUpdate = isSuperAdmin || (await hasPermission(user.id, 'galeria', 'update'));
 
-    if (isStatusOnly ? !canToggle && !canUpdate : !canUpdate) {
+    if (isStatusOnly && !canToggle) {
+      await recordAuditLog({
+        userEmail: user.email || 'Equipo Galería',
+        action: 'intentó cambiar visibilidad de obra sin permiso',
+        target: `ID ${id}`,
+        entityType: 'gallery',
+        details: { id, requestedStatus: status ?? null },
+      });
       return new Response(
-        JSON.stringify({ success: false, message: 'No tienes permisos para modificar obras de la galería.' }),
+        JSON.stringify({
+          success: false,
+          error: 'Forbidden',
+          message: 'Acceso denegado: No tienes permisos para aprobar o cambiar la visibilidad de obras en la galería.',
+        }),
+        { status: 403, headers: JSON_HEADERS }
+      );
+    }
+
+    if (!isStatusOnly && !canUpdate) {
+      return new Response(
+        JSON.stringify({
+          success: false,
+          error: 'Forbidden',
+          message: 'No tienes permisos para modificar obras de la galería.',
+        }),
         { status: 403, headers: JSON_HEADERS }
       );
     }
@@ -302,6 +346,40 @@ export const PATCH: APIRoute = async (context) => {
           { status: 400, headers: JSON_HEADERS }
         );
       }
+
+      if (!canToggle) {
+        const { data: existingItem, error: fetchErr } = await supabaseAdmin
+          .from('gallery')
+          .select('id, title, status')
+          .eq('id', id)
+          .maybeSingle();
+
+        if (fetchErr || !existingItem) {
+          return new Response(
+            JSON.stringify({ success: false, message: 'La obra especificada no existe.' }),
+            { status: 404, headers: JSON_HEADERS }
+          );
+        }
+
+        if (status !== existingItem.status) {
+          await recordAuditLog({
+            userEmail: user.email || 'Equipo Galería',
+            action: 'intentó cambiar visibilidad de obra sin permiso',
+            target: `«${existingItem.title}»`,
+            entityType: 'gallery',
+            details: { id, currentStatus: existingItem.status, requestedStatus: status },
+          });
+          return new Response(
+            JSON.stringify({
+              success: false,
+              error: 'Forbidden',
+              message: 'Acceso denegado: No tienes permisos para cambiar el estado de publicación de obras.',
+            }),
+            { status: 403, headers: JSON_HEADERS }
+          );
+        }
+      }
+
       updates.status = status;
     }
 

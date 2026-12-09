@@ -12,11 +12,17 @@
  *   🛠️ Talleres (Facilitador, Nivel, Materiales, Aforo)
  *   🗣️ Encuentros (Invitados, Formato del evento)
  */
+interface Props {
+  canPublish?: boolean;
+}
+
+const { canPublish = false } = Astro.props;
 ---
 
 <!-- MODAL OVERLAY -->
 <div
   id="activityEditorModal"
+  data-can-publish={canPublish ? 'true' : 'false'}
   class="fixed inset-0 z-50 flex items-center justify-center p-2 sm:p-4 md:p-6 bg-black/80 backdrop-blur-xs opacity-0 pointer-events-none transition-all duration-300"
   role="dialog"
   aria-modal="true"
@@ -568,30 +574,46 @@
 
         <!-- 8. ESTADO Y VISIBILIDAD -->
         <div class="p-4 rounded-2xl bg-white dark:bg-[#181818] border border-[#E5DFD5] dark:border-[#282828] flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-          <div>
-            <span class="block text-xs font-bold text-[#1F1B16] dark:text-white">
-              Visibilidad Pública en la Web
-            </span>
-            <span class="text-[11px] text-[#78716A] dark:text-neutral-400">
-              Si está desmarcado, se guardará como <strong>Borrador</strong> y solo será visible en el panel.
-            </span>
-          </div>
+          {canPublish ? (
+            <>
+              <div>
+                <span class="block text-xs font-bold text-[#1F1B16] dark:text-white">
+                  Visibilidad Pública en la Web
+                </span>
+                <span class="text-[11px] text-[#78716A] dark:text-neutral-400">
+                  Si está desmarcado, se guardará como <strong>Borrador</strong> y solo será visible en el panel.
+                </span>
+              </div>
 
-          <div class="flex items-center gap-3">
-            <label class="relative inline-flex items-center cursor-pointer">
-              <input
-                type="checkbox"
-                id="activityPublishedCheckbox"
-                name="is_published"
-                class="sr-only peer"
-                checked
-              />
-              <div class="w-11 h-6 bg-neutral-300 dark:bg-neutral-700 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-neutral-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-emerald-600"></div>
-              <span id="publishedStatusText" class="ml-2.5 text-xs font-bold text-emerald-600 dark:text-emerald-400 select-none">
-                Publicado
-              </span>
-            </label>
-          </div>
+              <div class="flex items-center gap-3">
+                <label class="relative inline-flex items-center cursor-pointer">
+                  <input
+                    type="checkbox"
+                    id="activityPublishedCheckbox"
+                    name="is_published"
+                    class="sr-only peer"
+                    checked
+                  />
+                  <div class="w-11 h-6 bg-neutral-300 dark:bg-neutral-700 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-neutral-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-emerald-600"></div>
+                  <span id="publishedStatusText" class="ml-2.5 text-xs font-bold text-emerald-600 dark:text-emerald-400 select-none">
+                    Publicado
+                  </span>
+                </label>
+              </div>
+            </>
+          ) : (
+            <div class="w-full space-y-1">
+              <div class="flex items-center gap-2">
+                <span class="w-2 h-2 rounded-full bg-amber-400"></span>
+                <span id="activityReadonlyStatusText" class="admin-status-pill text-amber-700 dark:text-amber-300">
+                  En espera de aprobación
+                </span>
+              </div>
+              <p class="admin-helper-text text-[#78716A] dark:text-neutral-400">
+                Tu rol permite redactar y editar actividades, pero solo un rol con permiso de «Aprobar / Publicar» puede hacerlas públicas.
+              </p>
+            </div>
+          )}
         </div>
 
       </form>
@@ -649,6 +671,8 @@
     const categoryChips = document.querySelectorAll('.category-select-btn');
     const publishedCheckbox = document.getElementById('activityPublishedCheckbox');
     const publishedStatusText = document.getElementById('publishedStatusText');
+    const readonlyStatusText = document.getElementById('activityReadonlyStatusText');
+    const canPublish = modal?.getAttribute('data-can-publish') === 'true';
 
     // Drag & Drop / Portada
     const dropZone = document.getElementById('activityDropZone');
@@ -1041,6 +1065,9 @@
         publishedStatusText.textContent = 'Publicado';
         publishedStatusText.className = 'ml-2.5 text-xs font-bold text-emerald-600 dark:text-emerald-400 select-none';
       }
+      if (readonlyStatusText) {
+        readonlyStatusText.textContent = 'En espera de aprobación (se guardará como borrador)';
+      }
 
       resetCoverPreview();
       currentTags = [];
@@ -1109,6 +1136,11 @@
               ? 'ml-2.5 text-xs font-bold text-emerald-600 dark:text-emerald-400 select-none'
               : 'ml-2.5 text-xs font-bold text-amber-600 dark:text-amber-400 select-none';
           }
+          if (readonlyStatusText) {
+            readonlyStatusText.textContent = isPub
+              ? 'Publicado (visible en agenda pública)'
+              : 'En espera de aprobación';
+          }
 
           const imgEl = row.querySelector('img');
           if (imgEl && imgEl.src && !imgEl.src.includes('/assets/logo/870.jpeg')) {
@@ -1171,7 +1203,8 @@
         };
       }
 
-      const isPublished = publishedCheckbox?.checked ?? true;
+      const isEditing = Boolean(idInput?.value);
+      const isPublished = publishedCheckbox?.checked ?? false;
       const payload = {
         id: idInput?.value || undefined,
         title,
@@ -1183,8 +1216,17 @@
         description: descInput?.value.trim() || undefined,
         content: contentInput?.value.trim() || undefined,
         tags: currentTags,
-        status: isPublished ? 'publicado' : 'borrador',
-        is_published: isPublished,
+        ...(canPublish
+          ? {
+              status: isPublished ? 'publicado' : 'borrador',
+              is_published: isPublished,
+            }
+          : isEditing
+            ? {}
+            : {
+                status: 'borrador',
+                is_published: false,
+              }),
         metadata,
       };
 

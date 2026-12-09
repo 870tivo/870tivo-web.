@@ -31,11 +31,18 @@ export const POST: APIRoute = async ({ request, locals }) => {
       (await hasPermission(locals.user.id, 'publicaciones', 'toggle_visibility'));
 
     if (!canToggle) {
+      await recordAuditLog({
+        userEmail: locals.user.email || 'Usuario',
+        action: 'intentó cambiar visibilidad sin permiso',
+        target: 'Módulo Blog',
+        entityType: 'post',
+        details: { reason: 'missing_toggle_visibility' },
+      });
       return new Response(
         JSON.stringify({
           success: false,
           error: 'Forbidden',
-          message: 'Acceso denegado: No tienes permisos para cambiar la visibilidad de artículos del Blog.',
+          message: 'Acceso denegado: No tienes permisos para aprobar o cambiar la visibilidad de artículos del Blog.',
         }),
         { status: 403, headers: JSON_HEADERS }
       );

@@ -678,7 +678,7 @@ function isPastEvent(dateStr: string) {
                           }`}
                         >
                           <span class={`w-1.5 h-1.5 rounded-full ${act.is_published && act.status === 'publicado' ? 'bg-emerald-500' : 'bg-amber-500'}`}></span>
-                          {act.is_published && act.status === 'publicado' ? 'Publicado' : 'Borrador'}
+                          {act.is_published && act.status === 'publicado' ? 'Publicado' : 'En espera de aprobación'}
                         </span>
                       )}
                     </td>
@@ -794,7 +794,7 @@ function isPastEvent(dateStr: string) {
                   </span>
                 ) : (
                   <span class="px-2 py-0.5 rounded-lg admin-badge bg-amber-500 text-[#141414] shadow-xs">
-                    Borrador
+                    {canToggleVisibility ? 'Borrador' : 'En espera de aprobación'}
                   </span>
                 )}
               </div>
@@ -975,7 +975,7 @@ function isPastEvent(dateStr: string) {
     </div>
   </div>
   <!-- ── MODAL FORMULARIO ESPECIALIZADO CRUD ── -->
-  {canRead && (canCreate || canUpdate) && <ActivityEditorModal />}
+  {canRead && (canCreate || canUpdate) && <ActivityEditorModal canPublish={canToggleVisibility} />}
 </AdminLayout>
 
 <!-- ── SCRIPT CLIENT-SIDE: TOGGLES, URL SYNC Y FILTRADO REACTIVO ── -->

@@ -12,12 +12,16 @@
 
 import { supabaseAdmin } from '../../../lib/supabase';
 import type { ActivityCategory } from '../../../types/database';
+import { hasModulePermission } from '../../../types/roles';
 
 interface Props {
   adminBase?: string;
 }
 
 const { adminBase = '/2416f50b-da02-4a5b-86a8-61ae470ed3bd' } = Astro.props;
+const canToggleActivities =
+  Boolean(Astro.locals.isSuperAdmin) ||
+  hasModulePermission(Astro.locals.permissions, 'actividades', 'toggle_visibility');
 
 interface ActivityItem {
   id: string;
@@ -266,22 +270,26 @@ function formatEventDate(dateStr: string): string {
                 }`}
               >
                 <span class={`status-dot w-1.5 h-1.5 rounded-full ${isPub ? 'bg-emerald-400' : 'bg-amber-400'}`}></span>
-                <span class="status-label">{isPub ? 'Activo' : 'Borrador'}</span>
+                <span class="status-label">
+                  {isPub ? 'Activo' : (canToggleActivities ? 'Borrador' : 'En espera de aprobación')}
+                </span>
               </span>
 
-              <!-- Toggle Estado Rápido -->
-              <button
-                type="button"
-                class="toggle-act-btn p-1.5 rounded-lg border border-zinc-700/60 bg-zinc-800 hover:bg-zinc-700 text-slate-300 hover:text-white transition-colors cursor-pointer"
-                data-id={act.id}
-                data-published={isPub ? 'true' : 'false'}
-                title={isPub ? 'Ocultar jornada de la cartelera' : 'Publicar jornada en la cartelera'}
-              >
-                <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                  <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
-                  <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z" />
-                </svg>
-              </button>
+              <!-- Toggle Estado Rápido (solo con permiso toggle_visibility) -->
+              {canToggleActivities && (
+                <button
+                  type="button"
+                  class="toggle-act-btn p-1.5 rounded-lg border border-zinc-700/60 bg-zinc-800 hover:bg-zinc-700 text-slate-300 hover:text-white transition-colors cursor-pointer"
+                  data-id={act.id}
+                  data-published={isPub ? 'true' : 'false'}
+                  title={isPub ? 'Ocultar jornada de la cartelera' : 'Publicar jornada en la cartelera'}
+                >
+                  <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z" />
+                  </svg>
+                </button>
+              )}
 
               <!-- Editar -->
               <a
