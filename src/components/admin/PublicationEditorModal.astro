@@ -6,6 +6,7 @@
  * El botón "+ Crear Autor" abre CreateAuthorModal (modal independiente, fuera del form).
  */
 import Button from '../common/Button.astro';
+import EditorialRichEditor from './EditorialRichEditor';
 
 interface Props {
   categories?: string[];
@@ -378,15 +379,15 @@ const editorCategories = categories.length > 0 ? categories : ['EDITORIAL'];
           </div>
         </div>
 
-        <!-- 5. EDITOR DE CONTENIDO AMPLIO (MARKDOWN / HTML / IFRAME Y BOTÓN IMAGEN SECUNDARIA) -->
-        <div class="space-y-2">
+        <!-- 5. EDITOR DE CONTENIDO AMPLIO (WYSIWYG TIPTAP Y GESTORES MULTIMEDIA) -->
+        <div class="space-y-2.5">
           <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
             <div>
               <label for="postContentInput" class="block admin-label text-[#1F1B16] dark:text-neutral-200">
                 Cuerpo del Ensayo / Contenido Enriquecido
               </label>
               <span class="admin-helper-text text-[#78716A] dark:text-neutral-400">
-                Compatible con Markdown, formato editorial y etiquetas <code>&lt;iframe&gt;</code> para videos.
+                Redacta con formato visual, pega desde Word o Google Docs e inserta imágenes, videos, carruseles o audio.
               </span>
             </div>
 
@@ -409,99 +410,100 @@ const editorCategories = categories.length > 0 ? categories : ['EDITORIAL'];
             </div>
           </div>
 
-          <!-- RICH FORMATTING TOOLBAR CON TONOS CÁLIDOS -->
-          <div id="editorToolbar" class="flex flex-wrap items-center gap-1.5 p-2 rounded-2xl bg-white dark:bg-[#181818] border border-[#E5DFD5] dark:border-[#282828] text-xs shadow-xs">
-            <!-- Negrita -->
-            <button type="button" data-action="bold" title="Negrita (**texto**)" class="toolbar-btn px-2.5 py-1.5 rounded-lg bg-[#FAF6F0] hover:bg-[#F5EFE6] dark:bg-[#141414] dark:hover:bg-[#222222] text-[#1F1B16] dark:text-neutral-300 border border-[#E5DFD5] dark:border-[#282828] font-bold cursor-pointer">
-              B
-            </button>
-            <!-- Cursiva -->
-            <button type="button" data-action="italic" title="Cursiva (*texto*)" class="toolbar-btn px-2.5 py-1.5 rounded-lg bg-[#FAF6F0] hover:bg-[#F5EFE6] dark:bg-[#141414] dark:hover:bg-[#222222] text-[#1F1B16] dark:text-neutral-300 border border-[#E5DFD5] dark:border-[#282828] italic font-serif cursor-pointer">
-              I
-            </button>
-            <!-- Título H2 -->
-            <button type="button" data-action="h2" title="Encabezado H2" class="toolbar-btn px-2.5 py-1.5 rounded-lg bg-[#FAF6F0] hover:bg-[#F5EFE6] dark:bg-[#141414] dark:hover:bg-[#222222] text-[#1F1B16] dark:text-neutral-300 border border-[#E5DFD5] dark:border-[#282828] font-semibold cursor-pointer">
-              H2
-            </button>
-            <!-- Título H3 -->
-            <button type="button" data-action="h3" title="Subtítulo H3" class="toolbar-btn px-2.5 py-1.5 rounded-lg bg-[#FAF6F0] hover:bg-[#F5EFE6] dark:bg-[#141414] dark:hover:bg-[#222222] text-[#1F1B16] dark:text-neutral-300 border border-[#E5DFD5] dark:border-[#282828] font-semibold cursor-pointer">
-              H3
-            </button>
-            <!-- Cita Editorial -->
-            <button type="button" data-action="quote" title="Cita reflexiva (> ...)" class="toolbar-btn px-2.5 py-1.5 rounded-lg bg-[#F2B134]/15 hover:bg-[#F2B134]/25 text-[#966B0D] dark:text-[#F2B134] border border-[#F2B134]/30 font-serif cursor-pointer">
-              « » Cita
-            </button>
-            <!-- Lista -->
-            <button type="button" data-action="list" title="Lista con viñetas" class="toolbar-btn px-2.5 py-1.5 rounded-lg bg-[#FAF6F0] hover:bg-[#F5EFE6] dark:bg-[#141414] dark:hover:bg-[#222222] text-[#1F1B16] dark:text-neutral-300 border border-[#E5DFD5] dark:border-[#282828] cursor-pointer">
-              &bull; Lista
-            </button>
-            <!-- Enlace -->
-            <button type="button" data-action="link" title="Insertar enlace" class="toolbar-btn px-2.5 py-1.5 rounded-lg bg-[#FAF6F0] hover:bg-[#F5EFE6] dark:bg-[#141414] dark:hover:bg-[#222222] text-[#1F1B16] dark:text-neutral-300 border border-[#E5DFD5] dark:border-[#282828] cursor-pointer">
-              🔗 Enlace
-            </button>
+          <!-- Hidden input for secondary image upload (disparado desde EditorialRichEditor) -->
+          <input 
+            type="file" 
+            id="secondaryImageFileInput" 
+            accept="image/jpeg,image/png,image/webp,image/gif,image/avif" 
+            class="hidden" 
+          />
 
-            <span class="w-px h-5 bg-[#E5DFD5] dark:bg-[#282828] mx-1"></span>
+          <!-- PANEL VISUAL INSERTAR VIDEO (YOUTUBE / VIMEO) -->
+          <div
+            id="videoBuilderPanel"
+            class="hidden p-4 sm:p-5 rounded-2xl bg-white dark:bg-[#181818] border border-[#E5DFD5] dark:border-[#282828] space-y-4 shadow-sm"
+          >
+            <div class="flex items-center justify-between gap-3">
+              <div>
+                <h4 class="admin-section-title text-[#1F1B16] dark:text-white">
+                  Insertar Video Embebido
+                </h4>
+                <p class="admin-helper-text text-[#78716A] dark:text-neutral-400">
+                  Pega un enlace normal de YouTube o Vimeo (o código embebido) y previsualízalo antes de insertarlo.
+                </p>
+              </div>
+              <button
+                type="button"
+                id="closeVideoBuilderBtn"
+                class="p-1.5 rounded-lg text-[#78716A] hover:text-[#1F1B16] dark:text-neutral-400 dark:hover:text-white hover:bg-[#FAF6F0] dark:hover:bg-[#222222] transition-colors cursor-pointer"
+                aria-label="Cerrar panel de video"
+              >
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12" />
+                </svg>
+              </button>
+            </div>
 
-            <!-- BOTÓN DESTACADO: INSERTAR IMAGEN SECUNDARIA -->
-            <button 
-              type="button" 
-              id="insertSecondaryImageBtn" 
-              class="toolbar-special-btn inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#E4572E]/10 hover:bg-[#E4572E]/20 text-[#E4572E] border border-[#E4572E]/30 font-semibold text-xs transition-all cursor-pointer shadow-xs"
-              title="Sube una imagen adicional e inserta su etiqueta en el texto"
-            >
-              <svg class="w-3.5 h-3.5 text-[#E4572E]" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z" />
-              </svg>
-              <span>+ Imagen Secundaria</span>
-            </button>
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div>
+                <label for="videoSourceInput" class="block admin-label text-[#1F1B16] dark:text-neutral-200 mb-1">
+                  Enlace de YouTube o Vimeo <span class="text-[#E4572E]">*</span>
+                </label>
+                <input
+                  type="text"
+                  id="videoSourceInput"
+                  placeholder="Ej: https://www.youtube.com/watch?v=... o https://vimeo.com/..."
+                  class="w-full px-3 py-2 bg-[#FAF6F0] dark:bg-[#141414] border border-[#E5DFD5] dark:border-[#282828] rounded-xl admin-input text-[#1F1B16] dark:text-white focus:outline-none focus:border-[#E4572E]"
+                />
+                <p id="videoValidationNotice" class="hidden admin-error-text text-red-500 mt-1"></p>
+              </div>
 
-            <!-- Hidden input for secondary image upload -->
-            <input 
-              type="file" 
-              id="secondaryImageFileInput" 
-              accept="image/jpeg,image/png,image/webp,image/gif,image/avif" 
-              class="hidden" 
-            />
+              <div>
+                <label for="videoCaptionInput" class="block admin-label text-[#1F1B16] dark:text-neutral-200 mb-1">
+                  Título / Pie del video <span class="text-[#78716A] dark:text-neutral-400 font-normal">(Opcional)</span>
+                </label>
+                <input
+                  type="text"
+                  id="videoCaptionInput"
+                  placeholder="Ej: Conversatorio de cine independiente, 2026"
+                  class="w-full px-3 py-2 bg-[#FAF6F0] dark:bg-[#141414] border border-[#E5DFD5] dark:border-[#282828] rounded-xl admin-input text-[#1F1B16] dark:text-white focus:outline-none focus:border-[#E4572E]"
+                />
+              </div>
+            </div>
 
-            <!-- BOTÓN INSERTAR VIDEO / IFRAME -->
-            <button 
-              type="button" 
-              id="insertVideoIframeBtn" 
-              class="toolbar-special-btn inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#2F4B3A]/10 hover:bg-[#2F4B3A]/20 dark:bg-[#2F4B3A]/20 text-[#2F4B3A] dark:text-[#A7C7B3] border border-[#2F4B3A]/30 font-semibold text-xs transition-all cursor-pointer shadow-xs"
-              title="Inserta un contenedor responsive de YouTube / Vimeo con código <iframe>"
-            >
-              <svg class="w-3.5 h-3.5 text-[#2F4B3A] dark:text-[#A7C7B3]" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M14.752 11.168l-3.197-2.132A1 1 0 0010 9.87v4.263a1 1 0 001.555.832l3.197-2.132a1 1 0 000-1.664z" />
-                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
-              </svg>
-              <span>+ Video &lt;iframe&gt;</span>
-            </button>
+            <div id="videoPreviewWrap" class="hidden space-y-2">
+              <div class="flex items-center justify-between gap-2">
+                <span id="videoProviderBadge" class="admin-badge px-2.5 py-0.5 rounded-full bg-[#2F4B3A]/15 text-[#2F4B3A] dark:text-[#A7C7B3] border border-[#2F4B3A]/30">
+                  YouTube
+                </span>
+                <span class="admin-micro text-[#78716A] dark:text-neutral-400">
+                  Vista previa en vivo
+                </span>
+              </div>
+              <div class="aspect-video w-full max-w-xl rounded-xl overflow-hidden bg-black border border-[#E5DFD5] dark:border-[#282828]">
+                <iframe
+                  id="videoPreviewIframe"
+                  src=""
+                  title="Vista previa del video"
+                  class="w-full h-full border-0"
+                  loading="lazy"
+                  referrerpolicy="strict-origin-when-cross-origin"
+                  allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
+                  allowfullscreen
+                ></iframe>
+              </div>
+            </div>
 
-            <!-- BOTÓN INSERTAR CARRUSEL DE IMÁGENES -->
-            <button
-              type="button"
-              id="openCarouselBuilderBtn"
-              class="toolbar-special-btn inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#F2B134]/15 hover:bg-[#F2B134]/25 text-[#966B0D] dark:text-[#F2B134] border border-[#F2B134]/35 font-semibold text-xs transition-all cursor-pointer shadow-xs"
-              title="Sube múltiples imágenes e inserta un carrusel deslizable en el artículo"
-            >
-              <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6h16M4 18h16M7 10h10a1 1 0 011 1v2a1 1 0 01-1 1H7a1 1 0 01-1-1v-2a1 1 0 011-1z" />
-              </svg>
-              <span>+ Carrusel</span>
-            </button>
-
-            <!-- BOTÓN INSERTAR FRAGMENTO DE AUDIO -->
-            <button
-              type="button"
-              id="openAudioBuilderBtn"
-              class="toolbar-special-btn inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#1F1B16]/5 hover:bg-[#1F1B16]/10 dark:bg-white/10 dark:hover:bg-white/15 text-[#1F1B16] dark:text-white border border-[#E5DFD5] dark:border-[#333333] font-semibold text-xs transition-all cursor-pointer shadow-xs"
-              title="Sube un archivo de audio (MP3, OGG, WAV, M4A) o pega una URL"
-            >
-              <svg class="w-3.5 h-3.5 text-[#E4572E]" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 19V6l12-3v13M9 19c0 1.105-1.343 2-3 2s-3-.895-3-2 1.343-2 3-2 3 .895 3 2zm12-3c0 1.105-1.343 2-3 2s-3-.895-3-2 1.343-2 3-2 3 .895 3 2zM9 10l12-3" />
-              </svg>
-              <span>+ Audio</span>
-            </button>
+            <div class="flex items-center justify-end gap-3 pt-3 border-t border-[#E5DFD5] dark:border-[#282828]">
+              <button
+                type="button"
+                id="insertVideoBlockBtn"
+                disabled
+                class="px-4 py-2 rounded-xl bg-[#2F4B3A] hover:bg-[#253C2E] text-white text-xs font-semibold transition-colors cursor-pointer disabled:opacity-40 disabled:pointer-events-none"
+              >
+                Insertar video en el artículo
+              </button>
+            </div>
           </div>
 
           <!-- PANEL GESTOR DE CARRUSEL DE IMÁGENES -->
@@ -686,25 +688,19 @@ const editorCategories = categories.length > 0 ? categories : ['EDITORIAL'];
             </div>
           </div>
 
-          <!-- Editor Textarea Area -->
+          <!-- Editor WYSIWYG Area -->
           <div id="editorInputArea" class="relative">
-            <textarea 
-              id="postContentInput" 
-              name="content" 
-              rows="14" 
-              placeholder="Escribe aquí el cuerpo del artículo o ensayo...
-
-## I. Introducción estética
-El asfalto húmedo refracta las luces mortecinas del atardecer...
-
-> «La memoria inmaterial no busca catalogar certezas, sino registrar la fragilidad.»
-
-Puedes insertar código <iframe> para videos de YouTube, listas y subtítulos." 
-              class="w-full p-4 sm:p-5 bg-white dark:bg-[#181818] border border-[#E5DFD5] dark:border-[#282828] focus:border-[#E4572E] dark:focus:border-[#E4572E] rounded-2xl text-xs sm:text-sm font-mono text-[#1F1B16] dark:text-neutral-200 placeholder-[#A8A29E] dark:placeholder-neutral-600 focus:outline-none focus:ring-1 focus:ring-[#E4572E] transition-all resize-y leading-relaxed custom-scrollbar shadow-inner"
+            <textarea
+              id="postContentInput"
+              name="content"
+              class="hidden"
+              aria-hidden="true"
             ></textarea>
 
+            <EditorialRichEditor client:only="react" />
+
             <!-- Loading overlay when secondary image is uploading -->
-            <div id="secondaryImageUploadingOverlay" class="hidden absolute inset-0 bg-[#FAF6F0]/85 dark:bg-[#111111]/85 backdrop-blur-xs rounded-2xl flex items-center justify-center gap-3 text-[#E4572E] text-xs font-semibold">
+            <div id="secondaryImageUploadingOverlay" class="hidden absolute inset-0 z-20 bg-[#FAF6F0]/85 dark:bg-[#111111]/85 backdrop-blur-xs rounded-2xl flex items-center justify-center gap-3 text-[#E4572E] text-xs font-semibold">
               <span class="w-5 h-5 border-2 border-[#E4572E] border-t-transparent rounded-full animate-spin"></span>
               <span>Subiendo imagen secundaria...</span>
             </div>
@@ -803,6 +799,16 @@ Puedes insertar código <iframe> para videos de YouTube, listas y subtítulos."
   import { confirmAdminDialog, isAdminConfirmOpen } from '../../lib/adminConfirm';
   import { EDITORIAL_PROSE_CLASSES, renderEditorialMarkdown } from '../../lib/markdownRenderer';
   import { calculateReadingTime } from '../../lib/customPosts';
+  import { parseVideoEmbedUrl } from '../../lib/videoEmbed';
+  import {
+    configureEditorialEditorHandlers,
+    getEditorialEditorHtml,
+    insertEditorialAudio,
+    insertEditorialCarousel,
+    insertEditorialImage,
+    insertEditorialVideo,
+    loadEditorialEditorContent,
+  } from '../../lib/editorialEditorBridge';
   import {
     ADMIN_DRAFT_RESUME_EVENT,
     createFormDraftManager,
@@ -859,12 +865,19 @@ Puedes insertar código <iframe> para videos de YouTube, listas y subtítulos."
   const manualHeroUrlInput = document.getElementById('manualHeroUrlInput') as HTMLInputElement;
 
   // Secondary Image, Video, Carousel & Audio
-  const insertSecondaryImageBtn = document.getElementById('insertSecondaryImageBtn') as HTMLButtonElement;
   const secondaryImageFileInput = document.getElementById('secondaryImageFileInput') as HTMLInputElement;
   const secondaryImageUploadingOverlay = document.getElementById('secondaryImageUploadingOverlay') as HTMLElement;
-  const insertVideoIframeBtn = document.getElementById('insertVideoIframeBtn') as HTMLButtonElement;
 
-  const openCarouselBuilderBtn = document.getElementById('openCarouselBuilderBtn') as HTMLButtonElement;
+  const videoBuilderPanel = document.getElementById('videoBuilderPanel') as HTMLElement;
+  const closeVideoBuilderBtn = document.getElementById('closeVideoBuilderBtn') as HTMLButtonElement;
+  const videoSourceInput = document.getElementById('videoSourceInput') as HTMLInputElement;
+  const videoValidationNotice = document.getElementById('videoValidationNotice') as HTMLElement;
+  const videoCaptionInput = document.getElementById('videoCaptionInput') as HTMLInputElement;
+  const videoPreviewWrap = document.getElementById('videoPreviewWrap') as HTMLElement;
+  const videoProviderBadge = document.getElementById('videoProviderBadge') as HTMLElement;
+  const videoPreviewIframe = document.getElementById('videoPreviewIframe') as HTMLIFrameElement;
+  const insertVideoBlockBtn = document.getElementById('insertVideoBlockBtn') as HTMLButtonElement;
+
   const carouselBuilderPanel = document.getElementById('carouselBuilderPanel') as HTMLElement;
   const closeCarouselBuilderBtn = document.getElementById('closeCarouselBuilderBtn') as HTMLButtonElement;
   const carouselFilesInput = document.getElementById('carouselFilesInput') as HTMLInputElement;
@@ -877,7 +890,6 @@ Puedes insertar código <iframe> para videos de YouTube, listas y subtítulos."
   const carouselSlidesCount = document.getElementById('carouselSlidesCount') as HTMLElement;
   const insertCarouselBlockBtn = document.getElementById('insertCarouselBlockBtn') as HTMLButtonElement;
 
-  const openAudioBuilderBtn = document.getElementById('openAudioBuilderBtn') as HTMLButtonElement;
   const audioBuilderPanel = document.getElementById('audioBuilderPanel') as HTMLElement;
   const closeAudioBuilderBtn = document.getElementById('closeAudioBuilderBtn') as HTMLButtonElement;
   const audioFileInput = document.getElementById('audioFileInput') as HTMLInputElement;
@@ -897,7 +909,6 @@ Puedes insertar código <iframe> para videos de YouTube, listas y subtítulos."
   const editorPreviewArea = document.getElementById('editorPreviewArea') as HTMLElement;
   const livePreviewContent = document.getElementById('livePreviewContent') as HTMLElement;
   const previewUrlBadge = document.getElementById('previewUrlBadge') as HTMLElement | null;
-  const editorToolbar = document.getElementById('editorToolbar') as HTMLElement;
 
   // Action Buttons
   const saveDraftBtn = document.getElementById('saveDraftBtn') as HTMLButtonElement;
@@ -1277,8 +1288,10 @@ Puedes insertar código <iframe> para videos de YouTube, listas y subtítulos."
     manualSlugContainer?.classList.add('hidden');
     manualHeroUrlContainer?.classList.add('hidden');
     switchTab('editor');
+    resetVideoBuilder();
     resetCarouselBuilder();
     resetAudioBuilder();
+    videoBuilderPanel?.classList.add('hidden');
     carouselBuilderPanel?.classList.add('hidden');
     audioBuilderPanel?.classList.add('hidden');
     if (footerStatusHint) footerStatusHint.textContent = DEFAULT_FOOTER_HINT;
@@ -1334,6 +1347,12 @@ Puedes insertar código <iframe> para videos de YouTube, listas y subtítulos."
         resumedFromDraft: true,
       });
 
+      loadEditorialEditorContent({
+        rawContent: d.content || '',
+        isResumedDraft: true,
+        sessionSeq,
+      });
+
       if (footerStatusHint) {
         footerStatusHint.textContent = 'Progreso recuperado automáticamente. Recuerda guardar tus cambios.';
       }
@@ -1371,6 +1390,12 @@ Puedes insertar código <iframe> para videos de YouTube, listas y subtítulos."
         resumedFromDraft: false,
       });
 
+      loadEditorialEditorContent({
+        rawContent: postData.content || '',
+        isResumedDraft: false,
+        sessionSeq,
+      });
+
       fetchAuthors(incomingAuthor, {
         preserveSocial: incomingSocial,
         patchBaselineOnResolve: true,
@@ -1390,6 +1415,7 @@ Puedes insertar código <iframe> para videos de YouTube, listas y subtítulos."
       if (categorySelect) categorySelect.value = '';
       if (authorInput) authorInput.value = '';
       if (authorSocialInput) authorSocialInput.value = '';
+      contentInput.value = '';
 
       resetHeroImage();
 
@@ -1397,6 +1423,12 @@ Puedes insertar código <iframe> para videos de YouTube, listas y subtítulos."
         mode: 'create',
         entityKey: null,
         resumedFromDraft: false,
+      });
+
+      loadEditorialEditorContent({
+        rawContent: '',
+        isResumedDraft: false,
+        sessionSeq,
       });
 
       fetchAuthors(undefined, {
@@ -1475,6 +1507,20 @@ Puedes insertar código <iframe> para videos de YouTube, listas y subtítulos."
       if (inlineCreateCategoryBox && !inlineCreateCategoryBox.classList.contains('hidden')) {
         e.stopPropagation();
         closeInlineCategoryBox();
+        return;
+      }
+      if (document.querySelector('[data-editorial-popover-open="true"]')) {
+        return;
+      }
+      if (
+        (videoBuilderPanel && !videoBuilderPanel.classList.contains('hidden')) ||
+        (carouselBuilderPanel && !carouselBuilderPanel.classList.contains('hidden')) ||
+        (audioBuilderPanel && !audioBuilderPanel.classList.contains('hidden'))
+      ) {
+        e.stopPropagation();
+        videoBuilderPanel?.classList.add('hidden');
+        carouselBuilderPanel?.classList.add('hidden');
+        audioBuilderPanel?.classList.add('hidden');
         return;
       }
       if (!modal.classList.contains('pointer-events-none')) {
@@ -1638,69 +1684,7 @@ Puedes insertar código <iframe> para videos de YouTube, listas y subtítulos."
     }
   });
 
-  // ─── Toolbar y Botón "Insertar Imagen Secundaria" ──────────────────────────────
-  const toolbarButtons = document.querySelectorAll('.toolbar-btn') as NodeListOf<HTMLButtonElement>;
-
-  toolbarButtons.forEach((btn) => {
-    btn.addEventListener('click', () => {
-      const action = btn.getAttribute('data-action');
-      if (!action) return;
-      insertFormatting(action);
-    });
-  });
-
-  function insertFormatting(action: string) {
-    const textarea = contentInput;
-    const start = textarea.selectionStart;
-    const end = textarea.selectionEnd;
-    const text = textarea.value;
-    const selection = text.substring(start, end);
-
-    let replacement = '';
-    let cursorOffset = 0;
-
-    switch (action) {
-      case 'bold':
-        replacement = `**${selection || 'texto en negrita'}**`;
-        cursorOffset = 2;
-        break;
-      case 'italic':
-        replacement = `*${selection || 'texto en cursiva'}*`;
-        cursorOffset = 1;
-        break;
-      case 'h2':
-        replacement = `\n\n## ${selection || 'Subtítulo del Ensayo'}\n\n`;
-        cursorOffset = 5;
-        break;
-      case 'h3':
-        replacement = `\n\n### ${selection || 'Sección Secundaria'}\n\n`;
-        cursorOffset = 6;
-        break;
-      case 'quote':
-        replacement = `\n\n> «${selection || 'Cita reflexiva o testimonio del autor...'}»\n\n`;
-        cursorOffset = 5;
-        break;
-      case 'list':
-        replacement = `\n- ${selection || 'Primer punto de la lista'}\n- Segundo punto\n`;
-        cursorOffset = 3;
-        break;
-      case 'link':
-        const url = prompt('Introduce la URL del enlace:', 'https://');
-        if (url) {
-          replacement = `[${selection || 'Texto del enlace'}](${url})`;
-        } else {
-          return;
-        }
-        break;
-    }
-
-    textarea.value = text.substring(0, start) + replacement + text.substring(end);
-    textarea.focus();
-    textarea.setSelectionRange(start + cursorOffset, start + replacement.length - cursorOffset);
-    draftManager.markChanged();
-  }
-
-  // ─── Helpers compartidos de HTML, inserción y subida ──────────────────────────
+  // ─── Puente con EditorialRichEditor (TipTap React) ────────────────────────────
   function escapeHtml(value: string): string {
     return value
       .replace(/&/g, '&amp;')
@@ -1708,15 +1692,6 @@ Puedes insertar código <iframe> para videos de YouTube, listas y subtítulos."
       .replace(/>/g, '&gt;')
       .replace(/"/g, '&quot;')
       .replace(/'/g, '&#39;');
-  }
-
-  function insertAtCursor(snippet: string) {
-    const start = contentInput.selectionStart ?? contentInput.value.length;
-    const end = contentInput.selectionEnd ?? contentInput.value.length;
-    const current = contentInput.value;
-    contentInput.value = current.substring(0, start) + snippet + current.substring(end);
-    contentInput.focus();
-    draftManager.markChanged();
   }
 
   async function uploadToBlogMedia(file: File): Promise<{ url: string; mimeType?: string }> {
@@ -1736,11 +1711,53 @@ Puedes insertar código <iframe> para videos de YouTube, listas y subtítulos."
     return { url: data.url, mimeType: data.mimeType };
   }
 
-  // Insertar Imagen Secundaria
-  insertSecondaryImageBtn?.addEventListener('click', () => {
-    secondaryImageFileInput.click();
+  configureEditorialEditorHandlers({
+    onHydrated: ({ html, sessionSeq, isResumedDraft }) => {
+      if (contentInput) contentInput.value = html;
+      if (!isResumedDraft && sessionSeq === openSessionSeq) {
+        draftManager.patchBaseline({ content: html });
+      }
+    },
+    onUserChange: (html) => {
+      if (contentInput) contentInput.value = html;
+      draftManager.markChanged();
+    },
+    onRequestPanel: (panel) => {
+      if (panel === 'secondary-image') {
+        videoBuilderPanel?.classList.add('hidden');
+        carouselBuilderPanel?.classList.add('hidden');
+        audioBuilderPanel?.classList.add('hidden');
+        secondaryImageFileInput?.click();
+        return;
+      }
+      if (panel === 'video') {
+        carouselBuilderPanel?.classList.add('hidden');
+        audioBuilderPanel?.classList.add('hidden');
+        videoBuilderPanel?.classList.toggle('hidden');
+        if (videoBuilderPanel && !videoBuilderPanel.classList.contains('hidden')) {
+          setTimeout(() => videoSourceInput?.focus(), 40);
+        }
+        return;
+      }
+      if (panel === 'carousel') {
+        videoBuilderPanel?.classList.add('hidden');
+        audioBuilderPanel?.classList.add('hidden');
+        carouselBuilderPanel?.classList.toggle('hidden');
+        return;
+      }
+      if (panel === 'audio') {
+        videoBuilderPanel?.classList.add('hidden');
+        carouselBuilderPanel?.classList.add('hidden');
+        audioBuilderPanel?.classList.toggle('hidden');
+      }
+    },
+    onUploadImage: async (file) => {
+      const { url } = await uploadToBlogMedia(file);
+      return url;
+    },
   });
 
+  // Insertar Imagen Secundaria (desde archivo hacia posición actual del cursor)
   secondaryImageFileInput?.addEventListener('change', async () => {
     const file = secondaryImageFileInput.files?.[0];
     if (!file) return;
@@ -1750,12 +1767,14 @@ Puedes insertar código <iframe> para videos de YouTube, listas y subtítulos."
 
     try {
       const { url } = await uploadToBlogMedia(file);
-
       const altText = file.name.replace(/\.[^/.]+$/, '').replace(/[-_]/g, ' ');
-      const markdownTag = `\n\n![${altText}](${url})\n*Fotografía: Archivo 870tivo (Colección Inmaterial)*\n\n`;
 
-      insertAtCursor(markdownTag);
-      showToast('Imagen secundaria integrada con éxito');
+      insertEditorialImage({
+        src: url,
+        alt: altText,
+        caption: '',
+      });
+      showToast('Imagen secundaria insertada en el artículo');
     } catch (err: any) {
       console.error('Error insertando imagen secundaria:', err);
       showAlert(err.message || 'No se pudo subir la imagen secundaria.');
@@ -1765,14 +1784,79 @@ Puedes insertar código <iframe> para videos de YouTube, listas y subtítulos."
     }
   });
 
-  // Insertar Video / iframe
-  insertVideoIframeBtn?.addEventListener('click', () => {
-    const defaultUrl = 'https://www.youtube.com/embed/dQw4w9WgXcQ';
-    const videoUrl = prompt('Ingresa el enlace "Embed" del video (YouTube/Vimeo):', defaultUrl) || defaultUrl;
+  // ─── Panel Visual de Video (YouTube / Vimeo) ──────────────────────────────────
+  let activeParsedVideo: ReturnType<typeof parseVideoEmbedUrl> = null;
 
-    const iframeHtml = `\n\n<!-- Video Embed Responsive -->\n<div class="aspect-video my-8 rounded-2xl overflow-hidden shadow-md border border-[#E5DFD5] dark:border-[#282828] bg-black">\n  <iframe class="w-full h-full" src="${videoUrl}" title="Video 870tivo" frameborder="0" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture" allowfullscreen></iframe>\n</div>\n\n`;
+  function resetVideoBuilder() {
+    activeParsedVideo = null;
+    if (videoSourceInput) videoSourceInput.value = '';
+    if (videoCaptionInput) videoCaptionInput.value = '';
+    if (videoValidationNotice) {
+      videoValidationNotice.textContent = '';
+      videoValidationNotice.classList.add('hidden');
+    }
+    if (videoPreviewIframe) videoPreviewIframe.src = '';
+    videoPreviewWrap?.classList.add('hidden');
+    if (insertVideoBlockBtn) insertVideoBlockBtn.disabled = true;
+  }
 
-    insertAtCursor(iframeHtml);
+  function updateVideoPreviewState() {
+    const raw = videoSourceInput?.value.trim() || '';
+    if (!raw) {
+      activeParsedVideo = null;
+      videoValidationNotice?.classList.add('hidden');
+      videoPreviewWrap?.classList.add('hidden');
+      if (videoPreviewIframe) videoPreviewIframe.src = '';
+      if (insertVideoBlockBtn) insertVideoBlockBtn.disabled = true;
+      return;
+    }
+
+    const parsed = parseVideoEmbedUrl(raw);
+    activeParsedVideo = parsed;
+
+    if (!parsed) {
+      if (videoValidationNotice) {
+        videoValidationNotice.textContent =
+          'Ingresa una URL válida de YouTube o Vimeo (o pega su código embed).';
+        videoValidationNotice.classList.remove('hidden');
+      }
+      videoPreviewWrap?.classList.add('hidden');
+      if (videoPreviewIframe) videoPreviewIframe.src = '';
+      if (insertVideoBlockBtn) insertVideoBlockBtn.disabled = true;
+      return;
+    }
+
+    videoValidationNotice?.classList.add('hidden');
+    if (videoProviderBadge) {
+      videoProviderBadge.textContent = parsed.provider === 'vimeo' ? 'Vimeo' : 'YouTube';
+    }
+    if (videoPreviewIframe && videoPreviewIframe.src !== parsed.embedUrl) {
+      videoPreviewIframe.src = parsed.embedUrl;
+    }
+    videoPreviewWrap?.classList.remove('hidden');
+    if (insertVideoBlockBtn) insertVideoBlockBtn.disabled = false;
+  }
+
+  closeVideoBuilderBtn?.addEventListener('click', () => {
+    videoBuilderPanel?.classList.add('hidden');
+  });
+
+  videoSourceInput?.addEventListener('input', updateVideoPreviewState);
+
+  insertVideoBlockBtn?.addEventListener('click', () => {
+    if (!activeParsedVideo) return;
+
+    const caption = videoCaptionInput?.value.trim() || '';
+    insertEditorialVideo({
+      src: activeParsedVideo.embedUrl,
+      provider: activeParsedVideo.provider,
+      title: caption || 'Video embebido 870tivo',
+      caption,
+    });
+
+    resetVideoBuilder();
+    videoBuilderPanel?.classList.add('hidden');
+    showToast('Video insertado en el artículo');
   });
 
   // ─── Gestor de Carrusel de Imágenes ───────────────────────────────────────────
@@ -1868,11 +1952,6 @@ Puedes insertar código <iframe> para videos de YouTube, listas y subtítulos."
     insertCarouselBlockBtn.disabled = count === 0;
   }
 
-  openCarouselBuilderBtn?.addEventListener('click', () => {
-    audioBuilderPanel?.classList.add('hidden');
-    carouselBuilderPanel?.classList.toggle('hidden');
-  });
-
   closeCarouselBuilderBtn?.addEventListener('click', () => {
     carouselBuilderPanel?.classList.add('hidden');
   });
@@ -1924,19 +2003,16 @@ Puedes insertar código <iframe> para videos de YouTube, listas y subtítulos."
   insertCarouselBlockBtn?.addEventListener('click', () => {
     if (carouselSlides.length === 0) return;
 
-    const slidesHtml = carouselSlides
-      .map((slide, idx) => {
-        const safeUrl = escapeHtml(slide.url.trim());
+    insertEditorialCarousel(
+      carouselSlides.map((slide, idx) => {
         const cleanCaption = slide.caption.trim();
-        const safeAlt = escapeHtml(cleanCaption || `Imagen ${idx + 1} del carrusel`);
-        const figCaptionHtml = cleanCaption ? `<figcaption>${escapeHtml(cleanCaption)}</figcaption>` : '';
-        return `<figure class="post-carousel-slide"><img src="${safeUrl}" alt="${safeAlt}" loading="lazy" />${figCaptionHtml}</figure>`;
+        return {
+          src: slide.url.trim(),
+          alt: cleanCaption || `Imagen ${idx + 1} del carrusel`,
+          caption: cleanCaption,
+        };
       })
-      .join('\n');
-
-    const carouselHtml = `\n\n<!-- Carrusel 870tivo -->\n<div class="post-carousel not-prose" data-carousel="true">\n<div class="post-carousel-track">\n${slidesHtml}\n</div>\n</div>\n\n`;
-
-    insertAtCursor(carouselHtml);
+    );
     resetCarouselBuilder();
     carouselBuilderPanel?.classList.add('hidden');
     showToast('Carrusel insertado en el artículo');
@@ -1976,11 +2052,6 @@ Puedes insertar código <iframe> para videos de YouTube, listas y subtítulos."
     if (audioCaptionInput) audioCaptionInput.value = '';
     updateAudioPreviewState();
   }
-
-  openAudioBuilderBtn?.addEventListener('click', () => {
-    carouselBuilderPanel?.classList.add('hidden');
-    audioBuilderPanel?.classList.toggle('hidden');
-  });
 
   closeAudioBuilderBtn?.addEventListener('click', () => {
     audioBuilderPanel?.classList.add('hidden');
@@ -2028,18 +2099,16 @@ Puedes insertar código <iframe> para videos de YouTube, listas y subtítulos."
     const url = audioUrlInput?.value.trim() || '';
     if (!url) return;
 
-    const safeUrl = escapeHtml(url);
-    const mime = escapeHtml(currentAudioMime || inferAudioMimeType(url));
+    const mime = currentAudioMime || inferAudioMimeType(url);
     const title = audioTitleInput?.value.trim() || '';
     const caption = audioCaptionInput?.value.trim() || '';
 
-    const metaParts: string[] = ['<span class="post-audio-badge">Audio</span>'];
-    if (title) metaParts.push(`<strong class="post-audio-title">${escapeHtml(title)}</strong>`);
-    if (caption) metaParts.push(`<p class="post-audio-caption">${escapeHtml(caption)}</p>`);
-
-    const audioHtml = `\n\n<!-- Audio 870tivo -->\n<figure class="post-audio-block not-prose" data-audio-block="true">\n<div class="post-audio-meta">${metaParts.join('')}</div>\n<audio controls preload="metadata" class="post-audio-player"><source src="${safeUrl}" type="${mime}" />Tu navegador no soporta la reproducción de audio HTML5.</audio>\n</figure>\n\n`;
-
-    insertAtCursor(audioHtml);
+    insertEditorialAudio({
+      src: url,
+      mimeType: mime,
+      title,
+      caption,
+    });
     resetAudioBuilder();
     audioBuilderPanel?.classList.add('hidden');
     showToast('Fragmento de audio insertado en el artículo');
@@ -2054,15 +2123,18 @@ Puedes insertar código <iframe> para videos de YouTube, listas y subtítulos."
       tabEditorBtn.className = 'px-3 py-1 rounded-lg text-xs font-bold bg-[#FAF6F0] dark:bg-[#282828] text-[#1F1B16] dark:text-white shadow-xs transition-all cursor-pointer';
       tabPreviewBtn.className = 'px-3 py-1 rounded-lg text-xs font-medium text-[#78716A] hover:text-[#1F1B16] dark:text-neutral-400 dark:hover:text-white transition-all cursor-pointer';
       editorInputArea.classList.remove('hidden');
-      editorToolbar.classList.remove('hidden');
       editorPreviewArea.classList.add('hidden');
     } else {
       tabPreviewBtn.className = 'px-3 py-1 rounded-lg text-xs font-bold bg-[#FAF6F0] dark:bg-[#282828] text-[#1F1B16] dark:text-white shadow-xs transition-all cursor-pointer';
       tabEditorBtn.className = 'px-3 py-1 rounded-lg text-xs font-medium text-[#78716A] hover:text-[#1F1B16] dark:text-neutral-400 dark:hover:text-white transition-all cursor-pointer';
       editorInputArea.classList.add('hidden');
-      editorToolbar.classList.add('hidden');
+      videoBuilderPanel?.classList.add('hidden');
       carouselBuilderPanel?.classList.add('hidden');
       audioBuilderPanel?.classList.add('hidden');
+      const liveHtml = getEditorialEditorHtml();
+      if (liveHtml !== null && contentInput) {
+        contentInput.value = liveHtml;
+      }
       editorPreviewArea.classList.remove('hidden');
       renderLivePreview();
     }
@@ -2225,7 +2297,7 @@ Puedes insertar código <iframe> para videos de YouTube, listas y subtítulos."
     const badge = categorySelect?.value.trim() || 'EDITORIAL';
     const subtitle = subtitleInput.value.trim();
     const heroImage = heroImageUrlHidden.value.trim();
-    const content = contentInput.value;
+    const content = getEditorialEditorHtml() ?? contentInput.value;
 
     const payload = {
       slug,
