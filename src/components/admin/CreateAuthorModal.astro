@@ -22,7 +22,7 @@ const resolvedSpecialties = Array.isArray(specialties)
 <!-- MODAL OVERLAY -->
 <div 
   id="createAuthorModal" 
-  class="fixed inset-0 z-[60] flex items-center justify-center p-4 bg-black/75 backdrop-blur-sm opacity-0 pointer-events-none transition-all duration-300"
+  class="fixed inset-0 z-[70] flex items-center justify-center p-4 bg-black/75 backdrop-blur-sm opacity-0 pointer-events-none transition-all duration-300"
   role="dialog"
   aria-modal="true"
   aria-labelledby="createAuthorModalTitle"
@@ -205,6 +205,7 @@ const resolvedSpecialties = Array.isArray(specialties)
 
           <select 
             id="createAuthorSpecialtySelect" 
+            data-admin-select
             class="w-full px-3.5 py-2 bg-white dark:bg-[#181818] border border-[#E5DFD5] dark:border-[#282828] focus:border-[#E4572E] rounded-xl admin-input text-[#1F1B16] dark:text-white focus:outline-none focus:ring-1 focus:ring-[#E4572E] transition-all shadow-xs cursor-pointer"
           >
             <option value="">Seleccionar especialidad (opcional)</option>
@@ -316,6 +317,9 @@ const resolvedSpecialties = Array.isArray(specialties)
 </div>
 
 <script>
+  import { refreshAdminSelect } from '../../lib/adminSelect';
+  import { showAdminToast } from '../../lib/adminToast';
+
   interface AuthorFormData {
     id?: string;
     name?: string;
@@ -604,6 +608,7 @@ const resolvedSpecialties = Array.isArray(specialties)
     if (selectIt) {
       authorSpecialtySelect.value = opt.value;
     }
+    refreshAdminSelect(authorSpecialtySelect);
   }
 
   async function syncSpecialtiesFromApi(preferredSpecialty?: string) {
@@ -645,6 +650,7 @@ const resolvedSpecialties = Array.isArray(specialties)
         upsertSpecialtyOption(activeSelection, true);
       } else {
         authorSpecialtySelect.value = '';
+        refreshAdminSelect(authorSpecialtySelect);
       }
     } catch {
       // Silencioso: conserva las opciones SSR existentes si falla la red
@@ -678,10 +684,16 @@ const resolvedSpecialties = Array.isArray(specialties)
 
       const createdName = data.specialty?.name || val;
       upsertSpecialtyOption(createdName, true);
+      showAdminToast(`Especialidad «${createdName}» creada.`, 'success');
 
       // Limpiar y ocultar popover flotante
       closeInlineSpecialtyBox();
-      authorSpecialtySelect?.focus();
+      const triggerEl = authorSpecialtySelect?.nextElementSibling as HTMLElement | null;
+      if (triggerEl?.classList.contains('admin-select-trigger')) {
+        triggerEl.focus();
+      } else {
+        authorSpecialtySelect?.focus();
+      }
     } catch (err: any) {
       if (inlineSpecialtyNotice) {
         inlineSpecialtyNotice.textContent = err.message || 'Error al guardar';
@@ -724,6 +736,7 @@ const resolvedSpecialties = Array.isArray(specialties)
         upsertSpecialtyOption(currentSpec, true);
       } else {
         authorSpecialtySelect.value = '';
+        refreshAdminSelect(authorSpecialtySelect);
       }
     }
 
@@ -848,20 +861,11 @@ const resolvedSpecialties = Array.isArray(specialties)
 
       closeCreateAuthorModal();
 
-      // Toast feedback
-      const toast = document.getElementById('toastNotification');
-      const toastText = document.getElementById('toastMessage');
-      if (toast && toastText) {
-        toastText.textContent = id
-          ? `Autor «${name}» actualizado exitosamente`
-          : `Autor «${name}» creado exitosamente`;
-        toast.classList.remove('opacity-0', 'pointer-events-none', 'translate-y-10');
-        toast.classList.add('opacity-100', 'translate-y-0');
-        setTimeout(() => {
-          toast.classList.remove('opacity-100', 'translate-y-0');
-          toast.classList.add('opacity-0', 'pointer-events-none', 'translate-y-10');
-        }, 3500);
-      }
+      // Toast global por encima de cualquier modal abierto
+      showAdminToast(
+        id ? `Autor «${name}» actualizado exitosamente.` : `Autor «${name}» creado exitosamente.`,
+        'success'
+      );
     } catch (err: any) {
       showAuthorNotice(err.message || 'Error inesperado al guardar el autor.', 'error');
     } finally {

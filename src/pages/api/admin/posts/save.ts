@@ -105,6 +105,24 @@ export const POST: APIRoute = async ({ request, locals }) => {
       );
     }
 
+    // Regla editorial: ningún artículo nuevo ni borrador/archivado puede pasar directo a 'publicado' desde save.ts.
+    // La publicación se autoriza exclusivamente desde /api/admin/posts/toggle-visibility en la tabla principal.
+    if (postStatus === 'publicado' && existingPost?.status !== 'publicado') {
+      return new Response(
+        JSON.stringify({
+          success: false,
+          error: 'Forbidden',
+          message:
+            'Flujo editorial: los artículos nuevos o en borrador deben guardarse primero como borrador y publicarse desde la tabla principal.',
+        }),
+        { status: 403, headers: JSON_HEADERS }
+      );
+    }
+
+    const canPublish =
+      Boolean(locals.isSuperAdmin) ||
+      (await hasPermission(locals.user.id, 'publicaciones', 'toggle_visibility'));
+
     const cleanSubtitle = typeof subtitle === 'string' && subtitle.trim() ? subtitle.trim() : null;
     const cleanCategory = (typeof badge === 'string' && badge.trim() ? badge.trim() : 'EDITORIAL').toUpperCase();
     const cleanAuthor = typeof author === 'string' && author.trim() ? author.trim() : 'Redactor 870tivo';
@@ -195,15 +213,19 @@ export const POST: APIRoute = async ({ request, locals }) => {
       details: { slug: savedPost.slug, status: postStatus, category: savedPost.category },
     });
 
+    const successMessage =
+      postStatus === 'publicado'
+        ? `Cambios guardados en «${savedPost.title}».`
+        : postStatus === 'archivado'
+          ? `«${savedPost.title}» archivado correctamente.`
+          : canPublish
+            ? `Borrador de «${savedPost.title}» guardado correctamente.`
+            : `Borrador guardado. Quedó en espera de aprobación para ser publicado.`;
+
     return new Response(
       JSON.stringify({
         success: true,
-        message:
-          postStatus === 'publicado'
-            ? `«${savedPost.title}» publicado exitosamente en el Blog.`
-            : postStatus === 'archivado'
-              ? `«${savedPost.title}» archivado correctamente.`
-              : `Borrador de «${savedPost.title}» guardado correctamente.`,
+        message: successMessage,
         post: savedPost,
         status: postStatus,
       }),

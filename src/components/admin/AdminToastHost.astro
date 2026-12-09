@@ -1,0 +1,128 @@
+---
+/**
+ * Host global de notificaciones/toasts para el panel administrativo.
+ * Montado directamente bajo <body> en AdminLayout.astro con z-[110] para
+ * mostrarse siempre por encima de modales, submodales, diálogos y selects.
+ */
+---
+
+<div
+  id="adminToastHost"
+  class="fixed bottom-5 right-5 z-[110] flex flex-col-reverse gap-3 max-w-sm w-[calc(100vw-2.5rem)] pointer-events-none"
+  role="region"
+  aria-label="Notificaciones del sistema"
+  aria-live="polite"
+></div>
+
+<script>
+  import type { AdminToastOptions, AdminToastVariant } from '../../lib/adminToast';
+
+  const MAX_TOASTS = 3;
+  const host = document.getElementById('adminToastHost');
+
+  const VARIANT_CONFIG: Record<
+    AdminToastVariant,
+    { borderClass: string; iconBgClass: string; iconColorClass: string; svg: string }
+  > = {
+    success: {
+      borderClass: 'border-emerald-500/35',
+      iconBgClass: 'bg-emerald-500/15 border-emerald-500/25',
+      iconColorClass: 'text-emerald-400',
+      svg: '<svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7" /></svg>',
+    },
+    warning: {
+      borderClass: 'border-amber-500/40',
+      iconBgClass: 'bg-amber-500/15 border-amber-500/30',
+      iconColorClass: 'text-amber-400',
+      svg: '<svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z" /></svg>',
+    },
+    error: {
+      borderClass: 'border-red-500/40',
+      iconBgClass: 'bg-red-500/15 border-red-500/30',
+      iconColorClass: 'text-red-400',
+      svg: '<svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 8v4m0 4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" /></svg>',
+    },
+    info: {
+      borderClass: 'border-[var(--admin-border-strong)]',
+      iconBgClass: 'bg-[var(--admin-surface-hover)] border-[var(--admin-border)]',
+      iconColorClass: 'text-[var(--admin-text-primary)]',
+      svg: '<svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" /></svg>',
+    },
+  };
+
+  function dismissToast(el: HTMLElement) {
+    if (el.dataset.closing === 'true') return;
+    el.dataset.closing = 'true';
+    el.classList.remove('opacity-100', 'translate-y-0', 'scale-100');
+    el.classList.add('opacity-0', 'translate-y-2', 'scale-95');
+    window.setTimeout(() => {
+      el.remove();
+    }, 200);
+  }
+
+  function renderAdminToast(options: AdminToastOptions) {
+    if (!host || !options?.message) return;
+
+    const variant: AdminToastVariant = options.variant || 'success';
+    const cfg = VARIANT_CONFIG[variant] || VARIANT_CONFIG.success;
+    const defaultDuration = variant === 'error' ? 6000 : variant === 'warning' ? 5000 : 4000;
+    const duration = typeof options.durationMs === 'number' ? options.durationMs : defaultDuration;
+
+    // Limitar toasts visibles simultáneos para no saturar pantalla
+    while (host.children.length >= MAX_TOASTS) {
+      const oldest = host.firstElementChild as HTMLElement | null;
+      if (oldest) oldest.remove();
+      else break;
+    }
+
+    const toast = document.createElement('div');
+    toast.setAttribute('role', variant === 'error' ? 'alert' : 'status');
+    toast.className = `pointer-events-auto flex items-start gap-3 px-4 py-3.5 rounded-xl bg-[var(--admin-surface-elevated)] border ${cfg.borderClass} shadow-[0_18px_45px_rgba(0,0,0,0.65)] backdrop-blur-md transition-all duration-200 opacity-0 translate-y-2 scale-95`;
+
+    const iconWrap = document.createElement('span');
+    iconWrap.className = `shrink-0 mt-0.5 w-7 h-7 rounded-lg border flex items-center justify-center ${cfg.iconBgClass} ${cfg.iconColorClass}`;
+    iconWrap.innerHTML = cfg.svg;
+
+    const textWrap = document.createElement('p');
+    textWrap.className = 'admin-body-sm text-[var(--admin-text-primary)] leading-snug flex-1 pt-0.5';
+    textWrap.textContent = options.message;
+
+    const closeBtn = document.createElement('button');
+    closeBtn.type = 'button';
+    closeBtn.setAttribute('aria-label', 'Cerrar notificación');
+    closeBtn.className =
+      'shrink-0 p-1 -mr-1 -mt-0.5 rounded-lg text-[var(--admin-text-muted)] hover:text-[var(--admin-text-primary)] hover:bg-[var(--admin-surface-hover)] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--admin-accent)]';
+    closeBtn.innerHTML =
+      '<svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" /></svg>';
+    closeBtn.addEventListener('click', () => dismissToast(toast));
+
+    toast.appendChild(iconWrap);
+    toast.appendChild(textWrap);
+    toast.appendChild(closeBtn);
+    host.appendChild(toast);
+
+    requestAnimationFrame(() => {
+      toast.classList.remove('opacity-0', 'translate-y-2', 'scale-95');
+      toast.classList.add('opacity-100', 'translate-y-0', 'scale-100');
+    });
+
+    if (duration > 0) {
+      let timerId = window.setTimeout(() => dismissToast(toast), duration);
+      toast.addEventListener('mouseenter', () => {
+        window.clearTimeout(timerId);
+      });
+      toast.addEventListener('mouseleave', () => {
+        timerId = window.setTimeout(() => dismissToast(toast), 2000);
+      });
+    }
+  }
+
+  window.__adminToast = renderAdminToast;
+  window.addEventListener('admin:toast', (event) => {
+    const customEvent = event as CustomEvent<AdminToastOptions>;
+    if (customEvent.detail) {
+      renderAdminToast(customEvent.detail);
+    }
+  });
+</script>
+

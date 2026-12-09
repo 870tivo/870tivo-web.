@@ -8,20 +8,26 @@ import AdminLayout from '../../../layouts/AdminLayout.astro';
 import PublicationEditorModal from '../../../components/admin/PublicationEditorModal.astro';
 import CreateAuthorModal from '../../../components/admin/CreateAuthorModal.astro';
 import PostInfoModal from '../../../components/admin/PostInfoModal.astro';
+import AdminFloatingAction from '../../../components/admin/AdminFloatingAction.astro';
 import Card from '../../../components/common/Card.astro';
 import Button from '../../../components/common/Button.astro';
 import Pagination from '../../../components/common/Pagination.astro';
 import SearchInput from '../../../components/common/SearchInput.astro';
+import { hasPermission } from '../../../lib/auth';
 import { supabaseAdmin } from '../../../lib/supabase';
 import { extractDistinctCategories } from '../../../lib/categories';
 import type { SupabasePost } from '../../../types/posts';
 import { getAuthorInitials, formatPostDate } from '../../../types/posts';
 
-// 1. Verificar sesión de usuario SSR
+// 1. Verificar sesión de usuario SSR y permiso de publicación/visibilidad
 const user = Astro.locals.user;
 if (!user?.id) {
   return Astro.redirect('/2416f50b-da02-4a5b-86a8-61ae470ed3bd/login?redirect=/2416f50b-da02-4a5b-86a8-61ae470ed3bd/blog');
 }
+
+const canPublish =
+  Boolean(Astro.locals.isSuperAdmin) ||
+  (await hasPermission(user.id, 'publicaciones', 'toggle_visibility'));
 
 // 2. Parámetros de paginación y búsqueda Server-Side
 const PAGE_SIZE = 5;
@@ -166,7 +172,7 @@ function getRangeUrl(r: 'all' | '7' | '30') {
         <svg class="w-4 h-4 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24">
           <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M12 4v16m8-8H4" />
         </svg>
-        <span>+ Nuevo Artículo</span>
+        <span>Nuevo Artículo</span>
       </Button>
     </div>
   </div>
@@ -276,6 +282,7 @@ function getRangeUrl(r: 'all' | '7' | '30') {
       <div class="relative w-full sm:w-64 shrink-0">
         <select
           id="postCategoryFilterSelect"
+          data-admin-select
           aria-label="Filtrar artículos del Blog por categoría"
           class="w-full pl-3.5 pr-9 py-2 bg-white dark:bg-[#141414] border border-[#E5DFD5] dark:border-[#282828] rounded-xl admin-input text-[#1F1B16] dark:text-neutral-200 focus:outline-none focus:border-[#E4572E] focus:ring-1 focus:ring-[#E4572E] cursor-pointer appearance-none transition-colors"
         >
@@ -286,7 +293,7 @@ function getRangeUrl(r: 'all' | '7' | '30') {
             </option>
           ))}
         </select>
-        <svg class="w-3.5 h-3.5 text-[#78716A] dark:text-neutral-400 absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+        <svg data-admin-select-native-chevron class="w-3.5 h-3.5 text-[#78716A] dark:text-neutral-400 absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none" fill="none" stroke="currentColor" viewBox="0 0 24 24">
           <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7" />
         </svg>
       </div>
@@ -391,49 +398,80 @@ function getRangeUrl(r: 'all' | '7' | '30') {
                   <div class="admin-micro text-[#78716A] dark:text-slate-400">{post.read_time || '5 MIN DE LECTURA'}</div>
                 </td>
 
-                <!-- Status with Switch & Info -->
+                <!-- Status with Switch (si tiene permiso) or Editorial Approval Status -->
                 <td class="py-4 px-6 whitespace-nowrap">
                   <div class="flex flex-col gap-1.5">
-                    <div class="flex items-center gap-3">
-                      <!-- Interactive Switch Button -->
-                      <button 
-                        type="button" 
-                        role="switch" 
-                        aria-checked={isPublished ? "true" : "false"}
-                        data-slug={post.slug}
-                        data-title={post.title}
-                        data-published={isPublished ? "true" : "false"}
-                        class={`status-toggle-btn relative inline-flex h-6 w-11 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-none focus:ring-2 focus:ring-[#F2B134]/50 ${isPublished ? 'bg-[#2F4B3A] shadow-sm shadow-[#2F4B3A]/40' : 'bg-neutral-300 dark:bg-neutral-700'}`}
-                        title={isPublished ? "Desactivar para ocultar de la landing page" : "Activar para publicar en la landing page"}
-                      >
-                        <span class="sr-only">Cambiar visibilidad de {post.title}</span>
-                        <span 
-                          aria-hidden="true" 
-                          class={`toggle-knob pointer-events-none inline-block h-5 w-5 transform rounded-full bg-white shadow-md ring-0 transition duration-200 ease-in-out ${isPublished ? 'translate-x-5' : 'translate-x-0'}`}
-                        ></span>
-                      </button>
+                    {canPublish ? (
+                      <>
+                        <div class="flex items-center gap-3">
+                          <!-- Interactive Switch Button -->
+                          <button 
+                            type="button" 
+                            role="switch" 
+                            aria-checked={isPublished ? "true" : "false"}
+                            data-slug={post.slug}
+                            data-title={post.title}
+                            data-published={isPublished ? "true" : "false"}
+                            class={`status-toggle-btn relative inline-flex h-6 w-11 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-none focus:ring-2 focus:ring-[#F2B134]/50 ${isPublished ? 'bg-[#2F4B3A] shadow-sm shadow-[#2F4B3A]/40' : 'bg-neutral-300 dark:bg-neutral-700'}`}
+                            title={isPublished ? "Desactivar para ocultar de la landing page" : "Activar para publicar en la landing page"}
+                          >
+                            <span class="sr-only">Cambiar visibilidad de {post.title}</span>
+                            <span 
+                              aria-hidden="true" 
+                              class={`toggle-knob pointer-events-none inline-block h-5 w-5 transform rounded-full bg-white shadow-md ring-0 transition duration-200 ease-in-out ${isPublished ? 'translate-x-5' : 'translate-x-0'}`}
+                            ></span>
+                          </button>
 
-                      <!-- Status Badge Pill -->
-                      <span class={`status-pill inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full admin-status-pill border ${
-                        isPublished 
-                          ? 'bg-[#2F4B3A]/10 text-[#2F4B3A] dark:bg-emerald-500/10 dark:text-emerald-400 border-[#2F4B3A]/25 dark:border-emerald-500/20' 
-                          : (isArchived
-                              ? 'bg-slate-500/15 text-slate-700 dark:bg-slate-500/20 dark:text-slate-300 border-slate-500/30'
-                              : 'bg-[#F2B134]/15 text-[#966B0D] dark:bg-amber-500/10 dark:text-amber-400 border-[#F2B134]/30 dark:border-amber-500/20')
-                      }`}>
-                        <span class={`status-dot w-1.5 h-1.5 rounded-full ${
-                          isPublished 
-                            ? 'bg-[#2F4B3A] dark:bg-emerald-400 animate-pulse' 
-                            : (isArchived ? 'bg-slate-500' : 'bg-[#F2B134]')
-                        }`}></span>
-                        <span class="status-text">{isPublished ? 'Publicado' : (isArchived ? 'Archivado' : 'Borrador')}</span>
-                      </span>
-                    </div>
+                          <!-- Status Badge Pill -->
+                          <span class={`status-pill inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full admin-status-pill border ${
+                            isPublished 
+                              ? 'bg-[#2F4B3A]/10 text-[#2F4B3A] dark:bg-emerald-500/10 dark:text-emerald-400 border-[#2F4B3A]/25 dark:border-emerald-500/20' 
+                              : (isArchived
+                                  ? 'bg-slate-500/15 text-slate-700 dark:bg-slate-500/20 dark:text-slate-300 border-slate-500/30'
+                                  : 'bg-[#F2B134]/15 text-[#966B0D] dark:bg-amber-500/10 dark:text-amber-400 border-[#F2B134]/30 dark:border-amber-500/20')
+                          }`}>
+                            <span class={`status-dot w-1.5 h-1.5 rounded-full ${
+                              isPublished 
+                                ? 'bg-[#2F4B3A] dark:bg-emerald-400 animate-pulse' 
+                                : (isArchived ? 'bg-slate-500' : 'bg-[#F2B134]')
+                            }`}></span>
+                            <span class="status-text">{isPublished ? 'Publicado' : (isArchived ? 'Archivado' : 'Borrador')}</span>
+                          </span>
+                        </div>
 
-                    <!-- Micro descriptive text -->
-                    <span class="status-subtext admin-micro text-[#78716A] dark:text-slate-400">
-                      {isPublished ? 'Visible en landing pública' : (isArchived ? 'Archivado en el catálogo' : 'Oculto para el público')}
-                    </span>
+                        <span class="status-subtext admin-micro text-[#78716A] dark:text-slate-400">
+                          {isPublished ? 'Visible en landing pública' : (isArchived ? 'Archivado en el catálogo' : 'Oculto para el público')}
+                        </span>
+                      </>
+                    ) : !isPublished && !isArchived ? (
+                      <>
+                        <div class="flex items-center">
+                          <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full admin-status-pill bg-amber-500/10 text-amber-400 border border-amber-500/20">
+                            <span class="w-1.5 h-1.5 rounded-full bg-amber-400"></span>
+                            <span>En espera de aprobación</span>
+                          </span>
+                        </div>
+                        <span class="admin-micro text-[#78716A] dark:text-slate-400">
+                          Pendiente de revisión editorial para publicar
+                        </span>
+                      </>
+                    ) : (
+                      <>
+                        <div class="flex items-center">
+                          <span class={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full admin-status-pill border ${
+                            isPublished 
+                              ? 'bg-[#2F4B3A]/10 text-[#2F4B3A] dark:bg-emerald-500/10 dark:text-emerald-400 border-[#2F4B3A]/25 dark:border-emerald-500/20' 
+                              : 'bg-slate-500/15 text-slate-700 dark:bg-slate-500/20 dark:text-slate-300 border-slate-500/30'
+                          }`}>
+                            <span class={`w-1.5 h-1.5 rounded-full ${isPublished ? 'bg-[#2F4B3A] dark:bg-emerald-400' : 'bg-slate-500'}`}></span>
+                            <span>{isPublished ? 'Publicado' : 'Archivado'}</span>
+                          </span>
+                        </div>
+                        <span class="admin-micro text-[#78716A] dark:text-slate-400">
+                          {isPublished ? 'Visible en landing pública' : 'Archivado en el catálogo'}
+                        </span>
+                      </>
+                    )}
                   </div>
                 </td>
 
@@ -645,17 +683,8 @@ function getRangeUrl(r: 'all' | '7' | '30') {
     </div>
   </div>
 
-  <!-- TOAST NOTIFICATION -->
-  <div 
-    id="toastNotification" 
-    class="fixed bottom-6 right-6 z-50 transform translate-y-10 opacity-0 pointer-events-none transition-all duration-300 flex items-center gap-3 px-4 py-3 rounded-xl bg-[#181818] border border-[#2F4B3A]/60 text-white shadow-xl"
-  >
-    <span class="w-2.5 h-2.5 rounded-full bg-[#2F4B3A]"></span>
-    <span id="toastMessage" class="admin-toast text-neutral-200">Operación exitosa</span>
-  </div>
-
   <!-- MODAL / DRAWER INTERACTIVO DE REDACCIÓN EDITORIAL -->
-  <PublicationEditorModal categories={dynamicCategories} />
+  <PublicationEditorModal categories={dynamicCategories} canPublish={canPublish} />
 
   <!-- MODAL INDEPENDIENTE PARA CREAR AUTORES -->
   <CreateAuthorModal />
@@ -663,9 +692,15 @@ function getRangeUrl(r: 'all' | '7' | '30') {
   <!-- MODAL DE DETALLE Y MÉTRICAS ("VER") -->
   <PostInfoModal />
 
+  <!-- BOTÓN FLOTANTE CIRCULAR AL HACER SCROLL -->
+  <AdminFloatingAction targetId="toggleCreateModalBtn" label="Nuevo Artículo" />
+
 </AdminLayout>
 
 <script>
+  import { refreshAdminSelect } from '../../../lib/adminSelect';
+  import { showAdminToast, type AdminToastVariant } from '../../../lib/adminToast';
+
   // Elements
   const searchForm = document.getElementById('postSearchForm') as HTMLFormElement | null;
   const searchInput = document.getElementById('postSearchInput') as HTMLInputElement | null;
@@ -682,10 +717,6 @@ function getRangeUrl(r: 'all' | '7' | '30') {
   const modalCancelBtn = document.getElementById('modalCancelBtn') as HTMLButtonElement | null;
   const modalConfirmBtn = document.getElementById('modalConfirmBtn') as HTMLButtonElement | null;
 
-  // Toast
-  const toastNotification = document.getElementById('toastNotification') as HTMLElement | null;
-  const toastMessage = document.getElementById('toastMessage') as HTMLElement | null;
-
   let activePendingAction: {
     btn: HTMLButtonElement;
     slug: string;
@@ -694,16 +725,8 @@ function getRangeUrl(r: 'all' | '7' | '30') {
     targetPublished: boolean;
   } | null = null;
 
-  function showToast(message: string) {
-    if (!toastNotification || !toastMessage) return;
-    toastMessage.textContent = message;
-    toastNotification.classList.remove('opacity-0', 'pointer-events-none', 'translate-y-10');
-    toastNotification.classList.add('opacity-100', 'translate-y-0');
-
-    setTimeout(() => {
-      toastNotification.classList.remove('opacity-100', 'translate-y-0');
-      toastNotification.classList.add('opacity-0', 'pointer-events-none', 'translate-y-10');
-    }, 3200);
+  function showToast(message: string, variant: AdminToastVariant = 'success') {
+    showAdminToast(message, variant);
   }
 
   // ─── Paginación y Filtrado Server-Side al hacer click en Tabs ─────────────
@@ -775,6 +798,7 @@ function getRangeUrl(r: 'all' | '7' | '30') {
     } else {
       postCategoryFilterSelect.appendChild(newOpt);
     }
+    refreshAdminSelect(postCategoryFilterSelect);
   });
 
   // ─── Modal de Confirmación para Toggle de Visibilidad ───────────────────────
@@ -938,11 +962,11 @@ function getRangeUrl(r: 'all' | '7' | '30') {
           showToast(`«${title}» ahora está en borrador.`);
         }
       } else {
-        alert('Error al actualizar el estado: ' + (result.message || 'Error desconocido'));
+        showToast('Error al actualizar el estado: ' + (result.message || 'Error desconocido'), 'error');
       }
     } catch (err) {
       console.error('Error toggling visibility:', err);
-      alert('Ocurrió un error al intentar cambiar la visibilidad.');
+      showToast('Ocurrió un error al intentar cambiar la visibilidad.', 'error');
     } finally {
       modalConfirmBtn.disabled = false;
       modalConfirmBtn.textContent = originalBtnText || 'Confirmar';
@@ -1105,7 +1129,7 @@ function getRangeUrl(r: 'all' | '7' | '30') {
         setTimeout(() => window.location.reload(), 600);
       }
     } catch (err: any) {
-      alert(err.message || 'Error al eliminar el artículo.');
+      showToast(err.message || 'Error al eliminar el artículo.', 'error');
     } finally {
       confirmDeletePostBtn.disabled = false;
       confirmDeletePostBtn.textContent = 'Sí, Eliminar Borrador';

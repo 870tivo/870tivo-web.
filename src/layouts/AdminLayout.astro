@@ -5,6 +5,7 @@ import AdminHeader from '../components/admin/AdminHeader.astro';
 import AdminSessionGuard from '../components/admin/AdminSessionGuard.astro';
 import AdminConfirmDialog from '../components/admin/AdminConfirmDialog.astro';
 import DraftRecoveryBanner from '../components/admin/DraftRecoveryBanner.astro';
+import AdminToastHost from '../components/admin/AdminToastHost.astro';
 import { FONTS_URL } from '../config/fonts';
 
 interface Props {
@@ -209,6 +210,17 @@ const userFullName = Astro.locals.userFullName || '';
     <!-- Defense-in-depth Client Auth Guard + Auto-Logout por Inactividad -->
     <AdminSessionGuard />
     <AdminConfirmDialog />
+    <AdminToastHost />
+
+    <script>
+      import { initAdminSelects } from '../lib/adminSelect';
+
+      if (document.readyState === 'loading') {
+        document.addEventListener('DOMContentLoaded', () => initAdminSelects(document));
+      } else {
+        initAdminSelects(document);
+      }
+    </script>
 
     <!-- NOTA: La validación de sesión es 100% SSR (Middleware).
          El script cliente de double-check fue eliminado porque:
