@@ -218,8 +218,8 @@ export const POST: APIRoute = async ({ request, locals }) => {
         success: true,
         message:
           mediaType === 'audio'
-            ? 'Audio subido exitosamente a Supabase Storage.'
-            : 'Imagen subida exitosamente a Supabase Storage.',
+            ? 'Audio subido exitosamente.'
+            : 'Imagen subida exitosamente.',
         url: urlData.publicUrl,
         fileName: file.name,
         storagePath,
