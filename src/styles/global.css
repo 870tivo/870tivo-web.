@@ -467,9 +467,46 @@
     border-radius: 0.5rem;
   }
 
+  /* ── Bloque de Video editorial embebido (Modo Claro / Oscuro) ── */
+  .post-video-block {
+    margin: 2rem 0;
+    border-radius: 0.75rem;
+    border: 1px solid var(--admin-border);
+    background-color: var(--admin-surface);
+    overflow: hidden;
+    box-shadow: 0 12px 30px -16px rgba(0, 0, 0, 0.25);
+  }
+
+  .post-video-frame {
+    position: relative;
+    width: 100%;
+    aspect-ratio: 16 / 9;
+    background-color: #000000;
+  }
+
+  .post-video-frame iframe {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    border: 0;
+  }
+
+  .post-video-caption {
+    padding: 0.75rem 1.125rem;
+    font-family: var(--font-sans, Inter, sans-serif);
+    font-size: 0.8125rem;
+    line-height: 1.5;
+    color: var(--admin-muted);
+    background-color: var(--admin-surface-subtle);
+    border-top: 1px solid var(--admin-border);
+    text-align: center;
+  }
+
   /* Ajustes explícitos dentro del detalle oscuro de /blog/[slug] aunque el tema global esté en claro */
   .prose-invert .post-carousel,
-  .prose-invert .post-carousel-footer {
+  .prose-invert .post-carousel-footer,
+  .prose-invert .post-video-block {
     background-color: #181818;
     border-color: #282828;
   }
@@ -478,7 +515,8 @@
     background-color: #111111;
   }
 
-  .prose-invert .post-carousel-slide figcaption {
+  .prose-invert .post-carousel-slide figcaption,
+  .prose-invert .post-video-caption {
     background-color: #141414;
     border-top-color: #282828;
     color: #a1a1aa;

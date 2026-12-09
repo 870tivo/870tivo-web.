@@ -1,0 +1,215 @@
+---
+/**
+ * src/components/admin/AdminConfirmDialog.astro
+ * Diálogo de confirmación reutilizable para todo el panel administrativo.
+ * Montado una sola vez en AdminLayout.astro y consumido vía `confirmAdminDialog()`.
+ */
+---
+
+<div
+  id="adminConfirmDialog"
+  class="fixed inset-0 z-[80] flex items-center justify-center p-4 bg-black/75 backdrop-blur-sm opacity-0 pointer-events-none transition-all duration-200"
+  role="alertdialog"
+  aria-modal="true"
+  aria-labelledby="adminConfirmTitle"
+  aria-describedby="adminConfirmMessage"
+>
+  <div
+    id="adminConfirmCard"
+    class="relative w-full max-w-md rounded-2xl bg-white dark:bg-[#181818] border border-[#E5DFD5] dark:border-[#282828] p-6 sm:p-7 shadow-2xl transform scale-95 transition-all duration-200 text-[#1F1B16] dark:text-[#FAF6F0]"
+  >
+    <!-- Icono -->
+    <div id="adminConfirmIconBox" class="w-11 h-11 rounded-xl flex items-center justify-center mb-4 bg-[#F2B134]/15 border border-[#F2B134]/35 text-[#966B0D] dark:text-[#F2B134]">
+      <svg id="adminConfirmIconSvg" class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z" />
+      </svg>
+    </div>
+
+    <!-- Título -->
+    <h3 id="adminConfirmTitle" class="admin-modal-title text-[#1F1B16] dark:text-white">
+      Confirmar acción
+    </h3>
+
+    <!-- Mensaje principal -->
+    <p id="adminConfirmMessage" class="admin-page-subtitle text-[#78716A] dark:text-neutral-300 mt-2">
+      ¿Estás seguro de continuar?
+    </p>
+
+    <!-- Nota adicional opcional -->
+    <div
+      id="adminConfirmDetailBox"
+      class="hidden mt-4 p-3 rounded-xl bg-[#FAF6F0] dark:bg-[#141414] border border-[#E5DFD5] dark:border-[#282828]"
+    >
+      <p id="adminConfirmDetail" class="admin-helper-text text-[#78716A] dark:text-neutral-300"></p>
+    </div>
+
+    <!-- Acciones -->
+    <div class="mt-6 flex items-center justify-end gap-3">
+      <button
+        type="button"
+        id="adminConfirmCancelBtn"
+        class="admin-tab px-4 py-2.5 rounded-xl border border-[#E5DFD5] dark:border-[#282828] bg-[#FAF6F0] dark:bg-[#222222] hover:bg-[#EAE4D9] dark:hover:bg-[#2a2a2a] text-[#1F1B16] dark:text-neutral-200 transition-colors cursor-pointer"
+      >
+        Cancelar
+      </button>
+      <button
+        type="button"
+        id="adminConfirmOkBtn"
+        class="admin-tab px-5 py-2.5 rounded-xl text-white bg-[#E4572E] hover:bg-[#CF4821] shadow-sm transition-colors cursor-pointer"
+      >
+        Confirmar
+      </button>
+    </div>
+  </div>
+</div>
+
+<script>
+  import type { AdminConfirmOptions, AdminConfirmVariant } from '../../lib/adminConfirm';
+
+  const dialog = document.getElementById('adminConfirmDialog') as HTMLElement | null;
+  const card = document.getElementById('adminConfirmCard') as HTMLElement | null;
+  const iconBox = document.getElementById('adminConfirmIconBox') as HTMLElement | null;
+  const iconSvg = document.getElementById('adminConfirmIconSvg') as unknown as SVGElement | null;
+  const titleEl = document.getElementById('adminConfirmTitle') as HTMLElement | null;
+  const messageEl = document.getElementById('adminConfirmMessage') as HTMLElement | null;
+  const detailBox = document.getElementById('adminConfirmDetailBox') as HTMLElement | null;
+  const detailEl = document.getElementById('adminConfirmDetail') as HTMLElement | null;
+  const cancelBtn = document.getElementById('adminConfirmCancelBtn') as HTMLButtonElement | null;
+  const okBtn = document.getElementById('adminConfirmOkBtn') as HTMLButtonElement | null;
+
+  let activeResolver: ((confirmed: boolean) => void) | null = null;
+  let previouslyFocused: HTMLElement | null = null;
+
+  function isOpen(): boolean {
+    return Boolean(dialog && !dialog.classList.contains('pointer-events-none'));
+  }
+
+  function applyVariant(variant: AdminConfirmVariant = 'warning') {
+    if (!iconBox || !okBtn) return;
+
+    if (variant === 'danger') {
+      iconBox.className =
+        'w-11 h-11 rounded-xl flex items-center justify-center mb-4 bg-red-500/10 border border-red-500/25 text-red-500';
+      okBtn.className =
+        'admin-tab px-5 py-2.5 rounded-xl text-white bg-red-600 hover:bg-red-700 shadow-sm transition-colors cursor-pointer';
+      if (iconSvg) {
+        iconSvg.innerHTML =
+          '<path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z" />';
+      }
+      return;
+    }
+
+    if (variant === 'info') {
+      iconBox.className =
+        'w-11 h-11 rounded-xl flex items-center justify-center mb-4 bg-[#E4572E]/10 border border-[#E4572E]/30 text-[#E4572E]';
+      okBtn.className =
+        'admin-tab px-5 py-2.5 rounded-xl text-white bg-[#E4572E] hover:bg-[#CF4821] shadow-sm transition-colors cursor-pointer';
+      if (iconSvg) {
+        iconSvg.innerHTML =
+          '<path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />';
+      }
+      return;
+    }
+
+    // warning (default)
+    iconBox.className =
+      'w-11 h-11 rounded-xl flex items-center justify-center mb-4 bg-[#F2B134]/15 border border-[#F2B134]/35 text-[#966B0D] dark:text-[#F2B134]';
+    okBtn.className =
+      'admin-tab px-5 py-2.5 rounded-xl text-white bg-[#E4572E] hover:bg-[#CF4821] shadow-sm transition-colors cursor-pointer';
+    if (iconSvg) {
+      iconSvg.innerHTML =
+        '<path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z" />';
+    }
+  }
+
+  function closeWithResult(confirmed: boolean) {
+    if (!dialog || !card) return;
+
+    dialog.classList.add('opacity-0', 'pointer-events-none');
+    dialog.classList.remove('opacity-100');
+    card.classList.add('scale-95');
+    card.classList.remove('scale-100');
+
+    const resolve = activeResolver;
+    activeResolver = null;
+
+    if (previouslyFocused && typeof previouslyFocused.focus === 'function') {
+      try {
+        previouslyFocused.focus();
+      } catch {
+        // Ignorar si el elemento ya no está en DOM
+      }
+    }
+    previouslyFocused = null;
+
+    resolve?.(confirmed);
+  }
+
+  function openConfirm(options: AdminConfirmOptions): Promise<boolean> {
+    if (!dialog || !card) return Promise.resolve(false);
+
+    // Si había una confirmación abierta, cerrarla como cancelada antes de abrir la nueva
+    if (activeResolver) {
+      activeResolver(false);
+      activeResolver = null;
+    }
+
+    previouslyFocused = document.activeElement as HTMLElement | null;
+
+    if (titleEl) titleEl.textContent = options.title;
+    if (messageEl) messageEl.textContent = options.message;
+
+    if (detailBox && detailEl) {
+      if (options.detail && options.detail.trim()) {
+        detailEl.textContent = options.detail.trim();
+        detailBox.classList.remove('hidden');
+      } else {
+        detailEl.textContent = '';
+        detailBox.classList.add('hidden');
+      }
+    }
+
+    if (cancelBtn) cancelBtn.textContent = options.cancelText || 'Cancelar';
+    if (okBtn) okBtn.textContent = options.confirmText || 'Confirmar';
+    applyVariant(options.variant || 'warning');
+
+    dialog.classList.remove('opacity-0', 'pointer-events-none');
+    dialog.classList.add('opacity-100');
+    card.classList.remove('scale-95');
+    card.classList.add('scale-100');
+
+    setTimeout(() => {
+      cancelBtn?.focus();
+    }, 30);
+
+    return new Promise<boolean>((resolve) => {
+      activeResolver = resolve;
+    });
+  }
+
+  cancelBtn?.addEventListener('click', () => closeWithResult(false));
+  okBtn?.addEventListener('click', () => closeWithResult(true));
+
+  dialog?.addEventListener('click', (e) => {
+    if (e.target === dialog) {
+      closeWithResult(false);
+    }
+  });
+
+  // Fase de captura para interceptar Escape antes de que llegue a modales inferiores
+  window.addEventListener(
+    'keydown',
+    (e) => {
+      if (e.key === 'Escape' && isOpen()) {
+        e.preventDefault();
+        e.stopImmediatePropagation();
+        closeWithResult(false);
+      }
+    },
+    true
+  );
+
+  window.__adminConfirm = openConfirm;
+  window.__isAdminConfirmOpen = isOpen;
+</script>
+

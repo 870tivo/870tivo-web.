@@ -23,7 +23,7 @@ import {
   Mail,
   Check,
 } from 'lucide-astro';
-import { marked } from 'marked';
+import { renderEditorialMarkdown } from '../../lib/markdownRenderer';
 
 export const prerender = false;
 
@@ -225,7 +225,7 @@ const gcalUrl = activity ? getGoogleCalendarUrl(activity) : '#';
 
 // Parsear markdown del contenido editorial
 const renderedContent = activity?.content
-  ? await marked.parse(activity.content)
+  ? renderEditorialMarkdown(activity.content)
   : '';
 
 const coverSrc = activity?.cover_url || '/assets/logo/870.jpeg';

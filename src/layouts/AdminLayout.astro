@@ -3,6 +3,8 @@ import '../styles/global.css';
 import AdminSidebar from '../components/admin/AdminSidebar.astro';
 import AdminHeader from '../components/admin/AdminHeader.astro';
 import AdminSessionGuard from '../components/admin/AdminSessionGuard.astro';
+import AdminConfirmDialog from '../components/admin/AdminConfirmDialog.astro';
+import DraftRecoveryBanner from '../components/admin/DraftRecoveryBanner.astro';
 import { FONTS_URL } from '../config/fonts';
 
 interface Props {
@@ -155,7 +157,10 @@ const userFullName = Astro.locals.userFullName || '';
     </style>
   </head>
 
-  <body class="admin-body min-h-screen font-sans antialiased flex text-[#1F1B16] dark:text-[#FAF6F0] selection:bg-[#E4572E] selection:text-white">
+  <body
+    class="admin-body min-h-screen font-sans antialiased flex text-[#1F1B16] dark:text-[#FAF6F0] selection:bg-[#E4572E] selection:text-white"
+    data-admin-user-id={user?.id || ''}
+  >
 
     <!-- Navigation Sidebar: se omite cuando noSidebar=true -->
     {!noSidebar && (
@@ -176,6 +181,8 @@ const userFullName = Astro.locals.userFullName || '';
         userEmail={userEmail}
         userFullName={userFullName}
       />
+
+      {user?.id && <DraftRecoveryBanner />}
 
       <!-- Content Container: full-width cuando fullWidth o noSidebar son true -->
       <main class={`flex-1 w-full px-4 sm:px-6 lg:px-8 py-8 sm:py-10 ${(!noSidebar && !fullWidth) ? 'max-w-7xl mx-auto' : ''}`}>
@@ -201,6 +208,7 @@ const userFullName = Astro.locals.userFullName || '';
 
     <!-- Defense-in-depth Client Auth Guard + Auto-Logout por Inactividad -->
     <AdminSessionGuard />
+    <AdminConfirmDialog />
 
     <!-- NOTA: La validación de sesión es 100% SSR (Middleware).
          El script cliente de double-check fue eliminado porque:

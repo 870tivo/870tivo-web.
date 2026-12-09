@@ -90,6 +90,7 @@
   // ─── Cierre de sesión seguro ────────────────────────────────────────────────
   async function performLogout(): Promise<void> {
     clearAllTimers();
+    window.dispatchEvent(new CustomEvent('admin-before-timeout-logout'));
 
     try {
       await fetch('/api/admin/auth/logout', { method: 'POST' });
