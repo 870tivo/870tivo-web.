@@ -152,7 +152,7 @@ function getRangeUrl(r: 'all' | '7' | '30') {
     <div>
       <div class="flex items-center gap-2 mb-1 flex-wrap font-sans">
         <span class="admin-eyebrow text-[#E4572E]">Editorial & Blog</span>
-        <span class="admin-meta px-2.5 py-0.5 rounded-full bg-white dark:bg-[#181818] border border-[#E5DFD5] dark:border-[#282828] text-[#1F1B16] dark:text-neutral-300 font-semibold tabular-nums">{totalPosts} Artículos Registrados</span>
+        <span class="admin-meta px-2.5 py-0.5 rounded-full bg-white dark:bg-[#181818] border border-[#E5DFD5] dark:border-[#282828] text-[#1F1B16] dark:text-neutral-300 font-semibold"><span class="font-mono tabular-nums">{totalPosts}</span> Artículos Registrados</span>
       </div>
       <h1 class="admin-page-title text-[#1F1B16] dark:text-white">
         Módulo de Blog
@@ -226,7 +226,7 @@ function getRangeUrl(r: 'all' | '7' | '30') {
               : 'border border-transparent text-[#78716A] dark:text-neutral-400 hover:text-[#1F1B16] dark:hover:text-white hover:bg-black/5 dark:hover:bg-white/5'
           }`}
         >
-          Todos (<span id="countAll" class="tabular-nums">{totalPosts}</span>)
+          Todos (<span id="countAll" class="font-mono tabular-nums">{totalPosts}</span>)
         </button>
         <button 
           type="button"
@@ -237,7 +237,7 @@ function getRangeUrl(r: 'all' | '7' | '30') {
               : 'border border-transparent text-[#78716A] dark:text-neutral-400 hover:text-[#1F1B16] dark:hover:text-white hover:bg-black/5 dark:hover:bg-white/5'
           }`}
         >
-          Publicados (<span id="countPublished" class="tabular-nums">{publishedCount}</span>)
+          Publicados (<span id="countPublished" class="font-mono tabular-nums">{publishedCount}</span>)
         </button>
         <button 
           type="button"
@@ -248,7 +248,7 @@ function getRangeUrl(r: 'all' | '7' | '30') {
               : 'border border-transparent text-[#78716A] dark:text-neutral-400 hover:text-[#1F1B16] dark:hover:text-white hover:bg-black/5 dark:hover:bg-white/5'
           }`}
         >
-          Borradores (<span id="countDraft" class="tabular-nums">{draftCount}</span>)
+          Borradores (<span id="countDraft" class="font-mono tabular-nums">{draftCount}</span>)
         </button>
         <button 
           type="button"
@@ -259,7 +259,7 @@ function getRangeUrl(r: 'all' | '7' | '30') {
               : 'border border-transparent text-[#78716A] dark:text-neutral-400 hover:text-[#1F1B16] dark:hover:text-white hover:bg-black/5 dark:hover:bg-white/5'
           }`}
         >
-          Archivados (<span id="countArchived" class="tabular-nums">{archivedCount}</span>)
+          Archivados (<span id="countArchived" class="font-mono tabular-nums">{archivedCount}</span>)
         </button>
       </div>
 
@@ -324,12 +324,12 @@ function getRangeUrl(r: 'all' | '7' | '30') {
       <table class="w-full text-left font-sans text-xs text-[#1F1B16] dark:text-neutral-300" id="postsTable">
         <thead class="bg-[#FAF6F0] dark:bg-[#141414] admin-table-head text-[#78716A] dark:text-neutral-400 border-b border-[#E5DFD5] dark:border-[#282828]">
           <tr>
-            <th class="py-4 px-6">Artículo / Ensayo</th>
-            <th class="py-4 px-6">Categoría</th>
-            <th class="py-4 px-6">Autor</th>
-            <th class="py-4 px-6">Fecha</th>
-            <th class="py-4 px-6">Estado & Visibilidad</th>
-            <th class="py-4 px-6 text-right">Acciones</th>
+            <th class="py-3.5 px-3 xl:px-4">Artículo / Ensayo</th>
+            <th class="py-3.5 px-2.5 xl:px-3.5">Categoría</th>
+            <th class="py-3.5 px-2.5 xl:px-3.5">Autor</th>
+            <th class="py-3.5 px-2.5 xl:px-3.5">Fecha</th>
+            <th class="py-3.5 px-2.5 xl:px-3.5 whitespace-nowrap">Estado & Visibilidad</th>
+            <th class="py-3.5 px-3 xl:px-4 text-right">Acciones</th>
           </tr>
         </thead>
         <tbody class="divide-y divide-[#E5DFD5] dark:divide-slate-800/60" id="postsTableBody">
@@ -350,9 +350,9 @@ function getRangeUrl(r: 'all' | '7' | '30') {
                 data-status={post.status}
               >
                 <!-- Title & Excerpt -->
-                <td class="py-4 px-6">
-                  <div class="flex items-center gap-3.5">
-                    <div class="w-12 h-12 rounded-xl bg-white dark:bg-slate-800 border border-[#E5DFD5] dark:border-slate-700/80 overflow-hidden shrink-0 shadow-sm">
+                <td class="py-3.5 px-3 xl:px-4 min-w-[200px] max-w-[260px] xl:max-w-[320px]">
+                  <div class="flex items-center gap-2.5 xl:gap-3">
+                    <div class="w-10 h-10 xl:w-11 xl:h-11 rounded-xl bg-white dark:bg-slate-800 border border-[#E5DFD5] dark:border-slate-700/80 overflow-hidden shrink-0 shadow-sm">
                       <img 
                         src={post.cover_image || '/assets/logo/870.jpeg'} 
                         alt={post.title} 
@@ -365,6 +365,7 @@ function getRangeUrl(r: 'all' | '7' | '30') {
                         href={`/blog/${post.slug}`} 
                         target="_blank"
                         class="admin-item-title text-[#1F1B16] dark:text-white group-hover:text-[#E4572E] dark:group-hover:text-amber-300 transition-colors line-clamp-1"
+                        title={post.title}
                       >
                         {post.title}
                       </a>
@@ -376,34 +377,34 @@ function getRangeUrl(r: 'all' | '7' | '30') {
                 </td>
 
                 <!-- Category Badge -->
-                <td class="py-4 px-6">
-                  <span class="inline-flex items-center px-2.5 py-1 rounded-full admin-badge bg-[#F2B134]/15 text-[#966B0D] dark:text-editorial-accent border border-[#F2B134]/30 whitespace-nowrap">
+                <td class="py-3.5 px-2.5 xl:px-3.5">
+                  <span class="inline-flex items-center px-2 py-0.5 rounded-full admin-badge bg-[#F2B134]/15 text-[#966B0D] dark:text-editorial-accent border border-[#F2B134]/30 whitespace-nowrap">
                     {post.category || 'EDITORIAL'}
                   </span>
                 </td>
 
                 <!-- Author -->
-                <td class="py-4 px-6">
-                  <div class="flex items-center gap-2">
-                    <span class="w-6 h-6 rounded-full bg-[#FAF6F0] dark:bg-slate-800 border border-[#E5DFD5] dark:border-slate-700 text-[#1F1B16] dark:text-slate-300 flex items-center justify-center text-[10px] font-bold">
+                <td class="py-3.5 px-2.5 xl:px-3.5">
+                  <div class="flex items-center gap-2 min-w-0">
+                    <span class="hidden xl:flex w-6 h-6 rounded-full bg-[#FAF6F0] dark:bg-slate-800 border border-[#E5DFD5] dark:border-slate-700 text-[#1F1B16] dark:text-slate-300 items-center justify-center text-[10px] font-bold shrink-0">
                       {getAuthorInitials(post.author)}
                     </span>
-                    <span class="admin-meta text-[#1F1B16] dark:text-slate-200">{post.author}</span>
+                    <span class="admin-meta text-[#1F1B16] dark:text-slate-200 truncate max-w-[115px] xl:max-w-[140px]" title={post.author}>{post.author}</span>
                   </div>
                 </td>
 
                 <!-- Date & Reading Time -->
-                <td class="py-4 px-6 whitespace-nowrap">
-                  <div class="admin-meta text-[#1F1B16] dark:text-slate-200 tabular-nums">{formatPostDate(post.created_at)}</div>
-                  <div class="admin-micro text-[#78716A] dark:text-slate-400">{post.read_time || '5 MIN DE LECTURA'}</div>
+                <td class="py-3.5 px-2.5 xl:px-3.5 whitespace-nowrap">
+                  <div class="admin-date text-[#1F1B16] dark:text-slate-200">{formatPostDate(post.created_at)}</div>
+                  <div class="font-mono text-[10px] tabular-nums text-[#78716A] dark:text-slate-400">{post.read_time || '5 MIN DE LECTURA'}</div>
                 </td>
 
                 <!-- Status with Switch (si tiene permiso) or Editorial Approval Status -->
-                <td class="py-4 px-6 whitespace-nowrap">
-                  <div class="flex flex-col gap-1.5">
+                <td class="py-3.5 px-2.5 xl:px-3.5 whitespace-nowrap">
+                  <div class="flex flex-col gap-1">
                     {canPublish ? (
                       <>
-                        <div class="flex items-center gap-3">
+                        <div class="flex items-center gap-2">
                           <!-- Interactive Switch Button -->
                           <button 
                             type="button" 
@@ -423,7 +424,7 @@ function getRangeUrl(r: 'all' | '7' | '30') {
                           </button>
 
                           <!-- Status Badge Pill -->
-                          <span class={`status-pill inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full admin-status-pill border ${
+                          <span class={`status-pill inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full admin-status-pill border ${
                             isPublished 
                               ? 'bg-[#2F4B3A]/10 text-[#2F4B3A] dark:bg-emerald-500/10 dark:text-emerald-400 border-[#2F4B3A]/25 dark:border-emerald-500/20' 
                               : (isArchived
@@ -439,26 +440,28 @@ function getRangeUrl(r: 'all' | '7' | '30') {
                           </span>
                         </div>
 
-                        <span class="status-subtext admin-micro text-[#78716A] dark:text-slate-400">
-                          {isPublished ? 'Visible en landing pública' : (isArchived ? 'Archivado en el catálogo' : 'Oculto para el público')}
-                        </span>
+                        <div class="hidden xl:block">
+                          <span class="status-subtext admin-micro text-[#78716A] dark:text-slate-400">
+                            {isPublished ? 'Visible en landing pública' : (isArchived ? 'Archivado en el catálogo' : 'Oculto para el público')}
+                          </span>
+                        </div>
                       </>
                     ) : !isPublished && !isArchived ? (
                       <>
                         <div class="flex items-center">
-                          <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full admin-status-pill bg-amber-500/10 text-amber-400 border border-amber-500/20">
+                          <span class="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full admin-status-pill bg-amber-500/10 text-amber-400 border border-amber-500/20">
                             <span class="w-1.5 h-1.5 rounded-full bg-amber-400"></span>
-                            <span>En espera de aprobación</span>
+                            <span>En espera</span>
                           </span>
                         </div>
-                        <span class="admin-micro text-[#78716A] dark:text-slate-400">
-                          Pendiente de revisión editorial para publicar
+                        <span class="hidden xl:block admin-micro text-[#78716A] dark:text-slate-400">
+                          Pendiente de revisión editorial
                         </span>
                       </>
                     ) : (
                       <>
                         <div class="flex items-center">
-                          <span class={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full admin-status-pill border ${
+                          <span class={`inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full admin-status-pill border ${
                             isPublished 
                               ? 'bg-[#2F4B3A]/10 text-[#2F4B3A] dark:bg-emerald-500/10 dark:text-emerald-400 border-[#2F4B3A]/25 dark:border-emerald-500/20' 
                               : 'bg-slate-500/15 text-slate-700 dark:bg-slate-500/20 dark:text-slate-300 border-slate-500/30'
@@ -467,7 +470,7 @@ function getRangeUrl(r: 'all' | '7' | '30') {
                             <span>{isPublished ? 'Publicado' : 'Archivado'}</span>
                           </span>
                         </div>
-                        <span class="admin-micro text-[#78716A] dark:text-slate-400">
+                        <span class="hidden xl:block admin-micro text-[#78716A] dark:text-slate-400">
                           {isPublished ? 'Visible en landing pública' : 'Archivado en el catálogo'}
                         </span>
                       </>
@@ -476,11 +479,11 @@ function getRangeUrl(r: 'all' | '7' | '30') {
                 </td>
 
                 <!-- Actions -->
-                <td class="py-4 px-6 text-right whitespace-nowrap">
-                  <div class="inline-flex items-center gap-1.5">
+                <td class="py-3.5 px-3 xl:px-4 text-right whitespace-nowrap">
+                  <div class="inline-flex items-center gap-1">
                     <button 
                       type="button"
-                      class="view-post-btn p-2 rounded-xl text-[#78716A] dark:text-slate-400 hover:text-[#1F1B16] dark:hover:text-white hover:bg-[#FAF6F0] dark:hover:bg-slate-800 transition-colors cursor-pointer"
+                      class="view-post-btn p-1.5 xl:p-2 rounded-xl text-[#78716A] dark:text-slate-400 hover:text-[#1F1B16] dark:hover:text-white hover:bg-[#FAF6F0] dark:hover:bg-slate-800 transition-colors cursor-pointer"
                       title="Ver detalle y métricas del artículo"
                       data-id={post.id}
                       data-slug={post.slug}
@@ -500,7 +503,7 @@ function getRangeUrl(r: 'all' | '7' | '30') {
                     </button>
                     <button 
                       type="button" 
-                      class="p-2 rounded-xl text-[#78716A] dark:text-slate-400 hover:text-[#E4572E] dark:hover:text-amber-400 hover:bg-[#E4572E]/10 transition-colors edit-btn cursor-pointer"
+                      class="p-1.5 xl:p-2 rounded-xl text-[#78716A] dark:text-slate-400 hover:text-[#E4572E] dark:hover:text-amber-400 hover:bg-[#E4572E]/10 transition-colors edit-btn cursor-pointer"
                       title="Editar artículo en el Canvas Editorial"
                       data-slug={post.slug}
                       data-post-title={post.title}
@@ -512,7 +515,7 @@ function getRangeUrl(r: 'all' | '7' | '30') {
                     <!-- Botón Eliminar: Habilitado sólo si el artículo está en borrador -->
                     <button 
                       type="button" 
-                      class={`delete-post-btn-wrapper p-2 rounded-xl transition-colors ${
+                      class={`delete-post-btn-wrapper p-1.5 xl:p-2 rounded-xl transition-colors ${
                         isPublished 
                           ? 'text-neutral-300 dark:text-neutral-700 cursor-not-allowed opacity-40' 
                           : 'text-red-500 hover:text-red-700 dark:hover:text-red-400 hover:bg-red-500/10 cursor-pointer'

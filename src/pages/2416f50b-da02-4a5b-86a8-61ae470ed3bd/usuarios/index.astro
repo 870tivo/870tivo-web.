@@ -144,7 +144,7 @@ function getUserInitials(name?: string | null, email?: string | null): string {
     <div>
       <div class="flex items-center gap-2 mb-1 flex-wrap font-sans">
         <span class="admin-eyebrow text-[#E4572E]">Equipo & Accesos</span>
-        <span class="text-xs px-2.5 py-0.5 rounded-full bg-white dark:bg-[#181818] border border-[#E5DFD5] dark:border-[#282828] text-[#1F1B16] dark:text-neutral-300 font-semibold tabular-nums">{totalUsers} Usuarios Registrados</span>
+        <span class="text-xs px-2.5 py-0.5 rounded-full bg-white dark:bg-[#181818] border border-[#E5DFD5] dark:border-[#282828] text-[#1F1B16] dark:text-neutral-300 font-semibold"><span class="font-mono tabular-nums">{totalUsers}</span> Usuarios Registrados</span>
       </div>
       <h1 class="admin-page-title text-[#1F1B16] dark:text-white">
         Usuarios & Asignación de Roles
@@ -250,21 +250,21 @@ function getUserInitials(name?: string | null, email?: string | null): string {
         data-filter="all"
         class="user-tab-btn admin-tab active px-3.5 py-1.5 rounded-xl bg-[#E4572E]/15 border border-[#E4572E]/30 text-[#E4572E] whitespace-nowrap cursor-pointer transition-all"
       >
-        Todos (<span id="countAllUsers" class="tabular-nums">{totalUsers}</span>)
+        Todos (<span id="countAllUsers" class="font-mono tabular-nums">{totalUsers}</span>)
       </button>
       <button 
         type="button" 
         data-filter="with-role"
         class="user-tab-btn admin-tab px-3.5 py-1.5 rounded-xl border border-transparent text-[#78716A] dark:text-neutral-400 hover:text-[#1F1B16] dark:hover:text-white hover:bg-black/5 dark:hover:bg-white/5 whitespace-nowrap cursor-pointer transition-all"
       >
-        Con Rol (<span id="countWithRole" class="tabular-nums">{usersWithRole}</span>)
+        Con Rol (<span id="countWithRole" class="font-mono tabular-nums">{usersWithRole}</span>)
       </button>
       <button 
         type="button" 
         data-filter="without-role"
         class="user-tab-btn admin-tab px-3.5 py-1.5 rounded-xl border border-transparent text-[#78716A] dark:text-neutral-400 hover:text-[#1F1B16] dark:hover:text-white hover:bg-black/5 dark:hover:bg-white/5 whitespace-nowrap cursor-pointer transition-all"
       >
-        Sin Rol (<span id="countWithoutRole" class="tabular-nums">{usersWithoutRole}</span>)
+        Sin Rol (<span id="countWithoutRole" class="font-mono tabular-nums">{usersWithoutRole}</span>)
       </button>
     </div>
 
@@ -351,7 +351,7 @@ function getUserInitials(name?: string | null, email?: string | null): string {
 
                 <!-- Date -->
                 <td class="py-4 px-6 whitespace-nowrap">
-                  <span class="admin-meta text-[#1F1B16] dark:text-neutral-300 tabular-nums">{dateFormatted}</span>
+                  <span class="admin-date text-[#1F1B16] dark:text-neutral-300">{dateFormatted}</span>
                   <div class="admin-item-subtitle text-[#78716A] dark:text-neutral-500 mt-0.5">
                     {user.last_sign_in_at ? 'Conectado recientemente' : 'Sin inicio de sesión'}
                   </div>

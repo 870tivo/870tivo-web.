@@ -157,7 +157,7 @@ function formatDate(isoDate: string): string {
       <!-- Badge de Conteo -->
       <div class="flex items-center gap-2 self-start sm:self-center">
         <span class="text-xs text-[#78716A] dark:text-neutral-400 font-medium">Total de autores:</span>
-        <span class="px-2.5 py-0.5 rounded-full text-xs font-bold tabular-nums bg-[#FAF6F0] dark:bg-[#1A1A1A] text-[#1F1B16] dark:text-white border border-[#E5DFD5] dark:border-[#282828]">
+        <span class="px-2.5 py-0.5 rounded-full text-xs font-mono font-bold tabular-nums bg-[#FAF6F0] dark:bg-[#1A1A1A] text-[#1F1B16] dark:text-white border border-[#E5DFD5] dark:border-[#282828]">
           {totalAuthors}
         </span>
       </div>
@@ -296,17 +296,17 @@ function formatDate(isoDate: string): string {
 
                     <!-- Conteo de Artículos -->
                     <td class="py-3.5 px-4 sm:px-6 text-center">
-                      <span class={`inline-flex items-center px-2 py-0.5 rounded-full admin-status-pill tabular-nums ${
+                      <span class={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full admin-status-pill ${
                         author.post_count > 0 
                           ? 'bg-[#2F4B3A]/10 text-[#2F4B3A] dark:text-[#A7C7B3] border border-[#2F4B3A]/20'
                           : 'bg-neutral-100 dark:bg-neutral-800 text-neutral-500 dark:text-neutral-400'
                       }`}>
-                        {author.post_count} {author.post_count === 1 ? 'artículo' : 'artículos'}
+                        <span class="font-mono tabular-nums">{author.post_count}</span> {author.post_count === 1 ? 'artículo' : 'artículos'}
                       </span>
                     </td>
 
                     <!-- Fecha de Registro -->
-                    <td class="py-3.5 px-4 sm:px-6 admin-meta tabular-nums text-[#78716A] dark:text-neutral-400">
+                    <td class="py-3.5 px-4 sm:px-6 admin-date text-[#78716A] dark:text-neutral-400">
                       {formatDate(author.created_at)}
                     </td>
 

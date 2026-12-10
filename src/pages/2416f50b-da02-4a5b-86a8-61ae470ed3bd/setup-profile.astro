@@ -1,13 +1,17 @@
 ---
+import '@fontsource-variable/host-grotesk/wght.css';
+import '@fontsource-variable/host-grotesk/wght-italic.css';
+import '@fontsource/ibm-plex-mono/400.css';
+import '@fontsource/ibm-plex-mono/500.css';
+import '@fontsource/ibm-plex-mono/600.css';
 import '../../styles/global.css';
 import ThemeToggle from '../../components/common/ThemeToggle';
-import { FONTS_URL } from '../../config/fonts';
 
 const title = 'Bienvenido — Completa tu Perfil | Galería 870';
 ---
 
 <!doctype html>
-<html lang="es" class="dark" data-theme="dark">
+<html lang="es" class="admin-root dark" data-theme="dark">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
@@ -15,11 +19,6 @@ const title = 'Bienvenido — Completa tu Perfil | Galería 870';
     <meta name="description" content="Bienvenido al equipo de Galería 870. Completa tu perfil y activa tu cuenta." />
     <meta name="robots" content="noindex, nofollow" />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
-
-    <!-- Google Fonts -->
-    <link rel="preconnect" href="https://fonts.googleapis.com" />
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <link href={FONTS_URL} rel="stylesheet" />
 
     <script is:inline>
       const theme = (() => {

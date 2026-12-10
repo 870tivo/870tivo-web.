@@ -1,7 +1,11 @@
 ---
+import '@fontsource-variable/host-grotesk/wght.css';
+import '@fontsource-variable/host-grotesk/wght-italic.css';
+import '@fontsource/ibm-plex-mono/400.css';
+import '@fontsource/ibm-plex-mono/500.css';
+import '@fontsource/ibm-plex-mono/600.css';
 import '../../styles/global.css';
 import ThemeToggle from '../../components/common/ThemeToggle';
-import { FONTS_URL } from '../../config/fonts';
 
 // If user already has a valid server session in middleware, middleware will redirect.
 // Here we configure the page metadata.
@@ -9,7 +13,7 @@ const title = 'Iniciar Sesión | Galería 870 - Administración';
 ---
 
 <!doctype html>
-<html lang="es" class="dark" data-theme="dark">
+<html lang="es" class="admin-root dark" data-theme="dark">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
@@ -17,11 +21,6 @@ const title = 'Iniciar Sesión | Galería 870 - Administración';
     <meta name="description" content="Acceso privado al panel administrativo de Galería 870" />
     <meta name="robots" content="noindex, nofollow" />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
-    
-    <!-- Google Fonts -->
-    <link rel="preconnect" href="https://fonts.googleapis.com" />
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <link href={FONTS_URL} rel="stylesheet" />
 
     <script is:inline>
       const theme = (() => {
@@ -77,7 +76,7 @@ const title = 'Iniciar Sesión | Galería 870 - Administración';
                 class="w-16 h-16 object-cover rounded-xl shadow-md mx-auto border border-brand-ink/10 dark:border-white/10"
               />
             </div>
-            <h1 class="font-serif text-2xl sm:text-3xl font-bold tracking-tight text-brand-ink dark:text-brand-darkInk">
+            <h1 class="admin-page-title text-brand-ink dark:text-brand-darkInk">
               Galería 870
             </h1>
             <p class="text-xs uppercase tracking-widest text-brand-orange dark:text-brand-bg font-semibold mt-1">

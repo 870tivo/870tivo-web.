@@ -1,4 +1,11 @@
 ---
+import '@fontsource-variable/host-grotesk/wght.css';
+import '@fontsource-variable/host-grotesk/wght-italic.css';
+import '@fontsource-variable/newsreader/wght.css';
+import '@fontsource-variable/newsreader/wght-italic.css';
+import '@fontsource/ibm-plex-mono/400.css';
+import '@fontsource/ibm-plex-mono/500.css';
+import '@fontsource/ibm-plex-mono/600.css';
 import '../styles/global.css';
 import AdminSidebar from '../components/admin/AdminSidebar.astro';
 import AdminHeader from '../components/admin/AdminHeader.astro';
@@ -6,7 +13,6 @@ import AdminSessionGuard from '../components/admin/AdminSessionGuard.astro';
 import AdminConfirmDialog from '../components/admin/AdminConfirmDialog.astro';
 import DraftRecoveryBanner from '../components/admin/DraftRecoveryBanner.astro';
 import AdminToastHost from '../components/admin/AdminToastHost.astro';
-import { FONTS_URL } from '../config/fonts';
 
 interface Props {
   title?: string;
@@ -35,7 +41,7 @@ const userFullName = Astro.locals.userFullName || '';
 ---
 
 <!doctype html>
-<html lang="es" class="dark" data-theme="dark">
+<html lang="es" class="admin-root dark" data-theme="dark">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
@@ -43,11 +49,6 @@ const userFullName = Astro.locals.userFullName || '';
     <meta name="description" content="Panel privado de administración de Galería 870tivo" />
     <meta name="robots" content="noindex, nofollow" />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
-
-    <!-- Google Fonts -->
-    <link rel="preconnect" href="https://fonts.googleapis.com" />
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <link href={FONTS_URL} rel="stylesheet" />
 
     <!-- Anti-flicker Theme & Sidebar State Script -->
     <script is:inline>

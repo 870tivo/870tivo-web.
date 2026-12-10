@@ -114,14 +114,14 @@ const kpiRange: 7 | 30 = Astro.url.searchParams.get('range') === '7' ? 7 : 30;
             <a
               href={`?range=${r}`}
               aria-current={kpiRange === r ? 'true' : undefined}
-              class={`admin-tab px-3 py-1 rounded-lg transition-colors ${kpiRange === r ? 'bg-[#E4572E]/15 text-[#E4572E]' : 'text-zinc-400 hover:text-white'}`}
+              class={`admin-tab px-3 py-1 rounded-lg transition-all duration-200 ${kpiRange === r ? 'bg-[#E4572E]/15 text-[#E4572E]' : 'text-zinc-400 hover:text-white'}`}
             >
               {r} días
             </a>
           ))}
         </div>
         <!-- Timestamp de última actualización -->
-        <span class="font-sans text-[11px] text-zinc-500 font-medium">
+        <span class="admin-date text-[11px] text-zinc-500 font-medium">
           Actualizado: {new Date().toLocaleString('es-CO', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' })}
         </span>
       </div>

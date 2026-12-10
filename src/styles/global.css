@@ -2,52 +2,49 @@
  * SISTEMA TIPOGRÁFICO — 870tivo
  * ============================================================
  *
- *  font-sans  → Inter            → UI, cuerpo, nav, botones, labels, datos, admin
- *  font-serif → Playfair Display → Títulos editoriales: h1, h2, h3 de sección y modales
+ *  1. Panel Administrativo (html.admin-root — Fontsource local, 0 externas):
+ *     --font-sans  → "Host Grotesk Variable"  → UI, formularios, nav, botones, títulos de módulo/sección/modal
+ *     --font-serif → "Newsreader Variable"    → Exclusivo para Vista Previa editorial del Blog (con cursiva real)
+ *     --font-mono  → "IBM Plex Mono"          → KPIs, fechas, contadores, paginación y registros de auditoría
  *
- *  Pesos cargados (definidos en src/config/fonts.ts):
- *    Inter:            400 | 500 | 600 | 700 | 800
- *    Playfair Display: 400 | 400 italic | 600 | 700
+ *  2. Portal Público (:root — vigente hasta migración pública):
+ *     --font-sans  → Inter                    → UI, cuerpo, nav, botones
+ *     --font-serif → Playfair Display         → Títulos editoriales: h1, h2, h3
+ *     --font-mono  → ui-monospace             → Sistema
  *
- *  Escala de uso (Portal público):
- *    Display XL  → font-serif font-bold     text-7xl   tracking-tighter
- *    Display L   → font-serif font-bold     text-5xl   tracking-tighter
- *    Heading     → font-serif font-semibold text-3xl   tracking-tight
- *    Subheading  → font-sans  font-semibold text-xl
- *    Body        → font-sans  font-normal   text-base  leading-relaxed
- *    Label UI    → font-sans  font-medium   text-sm
- *    Caption     → font-sans  font-normal   text-xs    text-brand-muted
- *    Overline    → font-sans  font-bold     text-xs    uppercase tracking-widest
- *
- *  Escala compartida de módulos admin (Referencia: Publicaciones):
- *    .admin-eyebrow       → font-sans  font-bold     text-xs             uppercase tracking-widest
- *    .admin-page-title    → font-serif font-bold     text-2xl sm:text-3xl tracking-tight leading-tight
+ *  Escala compartida de módulos admin (100% Host Grotesk + IBM Plex Mono en datos):
+ *    .admin-eyebrow       → font-sans  font-bold     text-xs             uppercase tracking-wider
+ *    .admin-page-title    → font-sans  font-bold     text-2xl sm:text-3xl tracking-tight leading-tight
  *    .admin-page-subtitle → font-sans                text-xs  sm:text-sm  leading-relaxed
- *    .admin-section-title → font-serif font-bold     text-base           tracking-tight leading-snug
- *    .admin-modal-title   → font-serif font-bold     text-xl  sm:text-2xl tracking-tight leading-snug
+ *    .admin-section-title → font-sans  font-semibold text-base           tracking-tight leading-snug
+ *    .admin-modal-title   → font-sans  font-bold     text-xl  sm:text-2xl tracking-tight leading-snug
  *    .admin-kpi-label     → font-sans  font-bold     text-[11px]         uppercase tracking-wider
- *    .admin-kpi-value     → font-sans  font-bold     text-2xl            tracking-tight leading-none tabular-nums
- *    .admin-table-head    → font-sans  font-bold     text-[11px]         uppercase tracking-wider
+ *    .admin-kpi-value     → font-mono  font-bold     text-2xl            tracking-tight leading-none tabular-nums
+ *    .admin-table-head    → font-sans  font-bold     text-xs             uppercase tracking-wider
  *    .admin-item-title    → font-sans  font-semibold text-sm             leading-snug
  *    .admin-item-subtitle → font-sans                text-[11px]         leading-relaxed
  *    .admin-meta          → font-sans  font-medium   text-xs
  *    .admin-micro         → font-sans  font-medium   text-[10px]
+ *    .admin-data          → font-mono  font-medium   text-xs             tabular-nums
+ *    .admin-date          → font-mono                text-xs             tabular-nums
  *    .admin-label         → font-sans  font-bold     text-xs             uppercase tracking-wider
  *    .admin-badge         → font-sans  font-semibold text-[10px]
  *    .admin-status-pill   → font-sans  font-semibold text-[11px]
- *    .admin-tab               → font-sans  font-semibold text-xs
+ *    .admin-tab               → font-sans  font-semibold text-xs         transition-all duration-200
  *    .admin-empty-title       → font-sans  font-bold     text-sm
- *    .admin-empty-description → font-sans                text-xs             leading-relaxed
- *    .admin-input             → font-sans                text-xs             leading-normal placeholder:text-[#A8A29E]
- *    .admin-helper-text       → font-sans                text-[11px]         leading-relaxed
- *    .admin-error-text        → font-sans  font-medium   text-xs             leading-relaxed
+ *    .admin-empty-description → font-sans                text-xs         leading-relaxed
+ *    .admin-input             → font-sans                text-xs         leading-normal placeholder:text-[#A8A29E]
+ *    .admin-helper-text       → font-sans                text-[11px]     leading-relaxed
+ *    .admin-error-text        → font-sans  font-medium   text-xs         leading-relaxed
  *    .admin-toast             → font-sans  font-medium   text-xs
  *
- *  Regla para nuevos módulos admin:
+ *  Regla para módulos admin:
  *    Usa SIEMPRE estas clases `.admin-*` en lugar de clases tipográficas sueltas
  *    (`font-serif`, `font-sans`, `text-*`, `font-*`, `tracking-*`) para mantener
  *    la escala unificada del panel.
- *  Regla de oro: ¿Título principal de módulo, sección o modal? → font-serif. ¿Todo lo demás? → font-sans
+ *  Regla de oro (Admin): Interfaz 100% Host Grotesk (`font-sans`); datos numéricos,
+ *    KPIs, fechas y auditoría en IBM Plex Mono (`font-mono tabular-nums`); Newsreader
+ *    (`font-serif`) reservado exclusivamente para la Vista Previa editorial del Blog.
  * ============================================================ */
 
 @import "tailwindcss/base";
@@ -56,6 +53,11 @@
 
 @layer base {
   :root {
+    /* Tokens tipográficos globales (Portal público — vigente) */
+    --font-sans: "Inter", ui-sans-serif, system-ui, sans-serif;
+    --font-serif: "Playfair Display", Georgia, Cambria, "Times New Roman", serif;
+    --font-mono: ui-monospace, SFMono-Regular, Menlo, monospace;
+
     --color-bg: #FAF6F0;
     --color-ink: #1F1B16;
     --color-card: #FFFFFF;
@@ -88,6 +90,13 @@
     --admin-duration-base: 180ms;
     --admin-duration-slow: 300ms;
     --admin-ease: cubic-bezier(0.16, 1, 0.3, 1);
+  }
+
+  /* Tokens tipográficos locales del Panel Administrativo (Fontsource) */
+  html.admin-root {
+    --font-sans: "Host Grotesk Variable", ui-sans-serif, system-ui, sans-serif;
+    --font-serif: "Newsreader Variable", Georgia, Cambria, "Times New Roman", serif;
+    --font-mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
   }
 
   html.dark, html[data-theme="dark"] {
@@ -123,11 +132,11 @@
 
 @layer components {
   .admin-eyebrow {
-    @apply font-sans text-xs font-bold uppercase tracking-widest;
+    @apply font-sans text-xs font-bold uppercase tracking-wider;
   }
 
   .admin-page-title {
-    @apply font-serif text-2xl sm:text-3xl font-bold tracking-tight leading-tight;
+    @apply font-sans text-2xl sm:text-3xl font-bold tracking-tight leading-tight;
     text-wrap: balance;
   }
 
@@ -137,12 +146,12 @@
   }
 
   .admin-section-title {
-    @apply font-serif text-base font-bold tracking-tight leading-snug;
+    @apply font-sans text-base font-semibold tracking-tight leading-snug;
     text-wrap: balance;
   }
 
   .admin-modal-title {
-    @apply font-serif text-xl sm:text-2xl font-bold tracking-tight leading-snug;
+    @apply font-sans text-xl sm:text-2xl font-bold tracking-tight leading-snug;
     text-wrap: balance;
   }
 
@@ -151,11 +160,11 @@
   }
 
   .admin-kpi-value {
-    @apply font-sans text-2xl font-bold tracking-tight leading-none tabular-nums;
+    @apply font-mono text-2xl font-bold tracking-tight leading-none tabular-nums;
   }
 
   .admin-table-head {
-    @apply font-sans text-[11px] font-bold uppercase tracking-wider;
+    @apply font-sans text-xs font-bold uppercase tracking-wider;
   }
 
   .admin-item-title {
@@ -174,6 +183,14 @@
     @apply font-sans text-[10px] font-medium;
   }
 
+  .admin-data {
+    @apply font-mono text-xs font-medium tabular-nums;
+  }
+
+  .admin-date {
+    @apply font-mono text-xs tabular-nums;
+  }
+
   .admin-label {
     @apply font-sans text-xs font-bold uppercase tracking-wider;
   }
@@ -187,7 +204,7 @@
   }
 
   .admin-tab {
-    @apply font-sans text-xs font-semibold;
+    @apply font-sans text-xs font-semibold transition-all duration-200;
   }
 
   .admin-empty-title {
@@ -424,6 +441,10 @@
     font-weight: 600;
     font-variant-numeric: tabular-nums;
     color: var(--admin-muted);
+  }
+
+  html.admin-root .post-carousel-counter {
+    font-family: var(--font-mono);
   }
 
   /* ── Bloque de Audio editorial en publicaciones (Modo Claro / Oscuro) ── */
@@ -729,7 +750,7 @@
     background-color: var(--admin-bg);
     border: 1px solid var(--admin-border-strong);
     color: var(--admin-text-primary);
-    font-family: 'Inter', system-ui, -apple-system, sans-serif;
+    font-family: var(--font-sans);
     font-size: 0.875rem;
     line-height: 1.25rem;
     text-align: left;
@@ -833,7 +854,7 @@
     background: transparent;
     border: 0;
     color: var(--admin-text-primary);
-    font-family: 'Inter', system-ui, -apple-system, sans-serif;
+    font-family: var(--font-sans);
     font-size: 0.875rem;
     line-height: 1.25rem;
     text-align: left;
@@ -889,7 +910,7 @@
   .admin-select-empty {
     padding: 0.625rem 0.75rem;
     color: var(--admin-text-muted);
-    font-family: 'Inter', system-ui, -apple-system, sans-serif;
+    font-family: var(--font-sans);
     font-size: 0.8125rem;
     text-align: center;
   }

@@ -198,8 +198,8 @@ function getRolePerms(p: unknown): PermsMap {
                   {isSuperAdmin && (
                     <span class="admin-badge px-1.5 py-px rounded bg-[#F2B134]/15 text-[#966B0D] dark:text-editorial-accent border border-[#F2B134]/30">Sistema</span>
                   )}
-                  <span class="admin-badge px-1.5 py-px rounded bg-[#FAF6F0] dark:bg-[#181818] text-neutral-600 dark:text-slate-400 border border-[#E5DFD5] dark:border-[#282828] tabular-nums">
-                    {r.user_count || 0} usuario(s)
+                  <span class="admin-badge px-1.5 py-px rounded bg-[#FAF6F0] dark:bg-[#181818] text-neutral-600 dark:text-slate-400 border border-[#E5DFD5] dark:border-[#282828]">
+                    <span class="font-mono tabular-nums">{r.user_count || 0}</span> usuario(s)
                   </span>
                 </div>
                 <p class="admin-meta text-neutral-500 dark:text-slate-400 truncate">

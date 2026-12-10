@@ -2305,7 +2305,7 @@ const editorCategories = categories.length > 0 ? categories : ['EDITORIAL'];
       : '';
 
     const bodyHtml = formattedBody
-      ? `<div class="${EDITORIAL_PROSE_CLASSES}">${formattedBody}</div>`
+      ? `<div class="${EDITORIAL_PROSE_CLASSES} prose-headings:tracking-tight prose-blockquote:italic">${formattedBody}</div>`
       : '<p class="font-sans text-zinc-500 text-sm italic text-center py-12">Aún no has redactado contenido para este ensayo.</p>';
 
     const socialBtnHtml = socialInfo
@@ -2337,9 +2337,9 @@ const editorCategories = categories.length > 0 ? categories : ['EDITORIAL'];
             <div class="flex flex-wrap items-center gap-x-4 gap-y-2 text-xs font-sans text-zinc-400 uppercase tracking-widest pt-1">
               <span class="text-[#E4572E] font-bold text-sm normal-case tracking-normal">por ${safeAuthor}</span>
               <span class="text-zinc-700">·</span>
-              <span>${safeDate}</span>
+              <span class="font-mono tabular-nums">${safeDate}</span>
               <span class="text-zinc-700">·</span>
-              <span>${safeReadTime}</span>
+              <span class="font-mono tabular-nums">${safeReadTime}</span>
             </div>
 
             <div class="mt-6 w-16 h-[2px] bg-[#E4572E] rounded-full"></div>

@@ -160,8 +160,8 @@ function formatDate(dateStr: string) {
         <div>
           <div class="flex items-center gap-2 mb-1.5 font-sans">
             <span class="admin-eyebrow text-[#E4572E]">Curaduría & Obras</span>
-            <span class="text-xs px-2.5 py-0.5 rounded-full bg-white dark:bg-slate-800 border border-[#E5DFD5] dark:border-slate-700/60 text-[#1F1B16] dark:text-slate-300 font-semibold tabular-nums">
-              {totalCount} Obras Registradas
+            <span class="text-xs px-2.5 py-0.5 rounded-full bg-white dark:bg-slate-800 border border-[#E5DFD5] dark:border-slate-700/60 text-[#1F1B16] dark:text-slate-300 font-semibold">
+              <span class="font-mono tabular-nums">{totalCount}</span> Obras Registradas
             </span>
             <span class="text-xs px-2 py-0.5 rounded-full bg-[#E4572E]/10 border border-[#E4572E]/20 text-[#E4572E] font-medium font-mono">
               Bucket: gallery-media
@@ -395,7 +395,7 @@ function formatDate(dateStr: string) {
               </div>
 
               {itemImages.length > 1 && (
-                <span class="absolute bottom-2.5 right-2.5 px-2 py-0.5 rounded-md bg-black/75 border border-white/15 text-white admin-badge tabular-nums pointer-events-none">
+                <span class="absolute bottom-2.5 right-2.5 px-2 py-0.5 rounded-md bg-black/75 border border-white/15 text-white admin-badge font-mono tabular-nums pointer-events-none">
                   1/{itemImages.length}
                 </span>
               )}
@@ -428,7 +428,7 @@ function formatDate(dateStr: string) {
 
               {/* Barra inferior: Fecha y Acciones */}
               <div class="pt-3 mt-3 border-t border-[#E5DFD5] dark:border-slate-800/80 flex items-center justify-between gap-2">
-                <span class="text-[11px] text-[#78716A] dark:text-slate-500 font-medium tabular-nums">
+                <span class="font-mono text-[11px] text-[#78716A] dark:text-slate-500 font-medium tabular-nums">
                   {formatDate(item.created_at)}
                 </span>
 
@@ -590,7 +590,7 @@ function formatDate(dateStr: string) {
       <div class="mt-4 text-center space-y-1">
         <div class="flex items-center justify-center gap-2">
           <h4 id="lightboxTitle" class="admin-section-title text-lg text-white"></h4>
-          <span id="lightboxCounter" class="hidden px-2 py-0.5 rounded-full bg-white/10 text-slate-200 admin-badge tabular-nums"></span>
+          <span id="lightboxCounter" class="hidden px-2 py-0.5 rounded-full bg-white/10 text-slate-200 admin-badge font-mono tabular-nums"></span>
         </div>
         <a 
           id="lightboxExternalLink" 
