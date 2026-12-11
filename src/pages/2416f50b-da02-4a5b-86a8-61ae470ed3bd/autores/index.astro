@@ -10,33 +10,24 @@ import Card from '../../../components/common/Card.astro';
 import Button from '../../../components/common/Button.astro';
 import SearchInput from '../../../components/common/SearchInput.astro';
 import { supabaseAdmin } from '../../../lib/supabase';
+import { hasPermission } from '../../../lib/auth';
 import { getSpecialtiesList } from '../../../lib/specialties';
 
-// 1. Verificar sesión de usuario SSR
+// 1. Verificar sesión de usuario SSR y permiso de lectura
 const user = Astro.locals.user;
 if (!user?.id) {
   return Astro.redirect('/2416f50b-da02-4a5b-86a8-61ae470ed3bd/login?redirect=/2416f50b-da02-4a5b-86a8-61ae470ed3bd/autores');
 }
 
-// 2. Parámetros de búsqueda
-const searchQuery = (Astro.url.searchParams.get('search') || Astro.url.searchParams.get('q') || '').trim();
+const isSuperAdmin = Boolean(Astro.locals.isSuperAdmin);
+const canRead =
+  isSuperAdmin || (await hasPermission(user.id, 'publicaciones', 'read'));
 
-// 3. Obtener posts para calcular cuántos artículos tiene cada autor
-const { data: postsData } = await supabaseAdmin
-  .from('posts')
-  .select('author');
+// 2. Parámetros de búsqueda sanitizados contra inyección de filtros PostgREST
+const searchQuery = (Astro.url.searchParams.get('search') || Astro.url.searchParams.get('q') || '').trim();
+const safeSearch = searchQuery.replace(/[,()%*_]/g, '').trim();
 
 const authorPostCounts = new Map<string, number>();
-if (postsData) {
-  for (const post of postsData) {
-    const aName = post.author?.trim();
-    if (aName) {
-      authorPostCounts.set(aName.toLowerCase(), (authorPostCounts.get(aName.toLowerCase()) || 0) + 1);
-    }
-  }
-}
-
-// 4. Intentar consultar desde la tabla `authors`
 let authorsList: Array<{
   id: string;
   name: string;
@@ -49,43 +40,61 @@ let authorsList: Array<{
   created_at: string;
   post_count: number;
 }> = [];
+let specialtiesList: Awaited<ReturnType<typeof getSpecialtiesList>> = [];
 
-try {
-  let query = supabaseAdmin
-    .from('authors')
-    .select('*')
-    .order('name', { ascending: true });
+if (canRead) {
+  // 3. Obtener posts para calcular cuántos artículos tiene cada autor
+  const { data: postsData } = await supabaseAdmin
+    .from('posts')
+    .select('author');
 
-  if (searchQuery) {
-    query = query.or(`name.ilike.%${searchQuery}%,social_url.ilike.%${searchQuery}%,bio.ilike.%${searchQuery}%`);
+  if (postsData) {
+    for (const post of postsData) {
+      const aName = post.author?.trim();
+      if (aName) {
+        authorPostCounts.set(aName.toLowerCase(), (authorPostCounts.get(aName.toLowerCase()) || 0) + 1);
+      }
+    }
   }
 
-  const { data, error } = await query;
+  // 4. Consultar desde la tabla `authors`
+  try {
+    let query = supabaseAdmin
+      .from('authors')
+      .select('*')
+      .order('name', { ascending: true });
 
-  if (error) {
-    console.error('Error al consultar tabla authors:', error);
-  } else if (data) {
-    authorsList = data.map((a: any) => ({
-      id: a.id,
-      name: a.name,
-      slug: a.slug || '',
-      specialty: a.specialty || null,
-      bio: a.bio || null,
-      avatar_url: a.avatar_url || null,
-      social_url: a.social_url || null,
-      social_links: a.social_links || null,
-      created_at: a.created_at || new Date().toISOString(),
-      post_count: authorPostCounts.get(a.name.toLowerCase()) || 0,
-    }));
+    if (safeSearch) {
+      query = query.or(`name.ilike.%${safeSearch}%,social_url.ilike.%${safeSearch}%,bio.ilike.%${safeSearch}%`);
+    }
+
+    const { data, error } = await query;
+
+    if (error) {
+      console.error('Error al consultar tabla authors:', error);
+    } else if (data) {
+      authorsList = data.map((a: any) => ({
+        id: a.id,
+        name: a.name,
+        slug: a.slug || '',
+        specialty: a.specialty || null,
+        bio: a.bio || null,
+        avatar_url: a.avatar_url || null,
+        social_url: a.social_url || null,
+        social_links: a.social_links || null,
+        created_at: a.created_at || new Date().toISOString(),
+        post_count: authorPostCounts.get(a.name.toLowerCase()) || 0,
+      }));
+    }
+  } catch (e) {
+    console.error('Error al obtener autores:', e);
   }
-} catch (e) {
-  console.error('Error al obtener autores:', e);
+
+  // 5. Consultar catálogo oficial de especialidades desde `public.specialties`
+  specialtiesList = await getSpecialtiesList();
 }
 
 const totalAuthors = authorsList.length;
-
-// 5. Consultar catálogo oficial de especialidades desde `public.specialties`
-const specialtiesList = await getSpecialtiesList();
 
 function getInitials(name: string): string {
   const parts = name.trim().split(/\s+/);
@@ -109,7 +118,30 @@ function formatDate(isoDate: string): string {
 ---
 
 <AdminLayout title="Gestión de Autores | 870tivo Control Studio" headerTitle="Autores & Redacción" activeModule="autores">
-  
+  {!canRead ? (
+    <div class="rounded-3xl bg-white dark:bg-[#181818] border border-red-500/30 p-8 text-center max-w-xl mx-auto my-12 shadow-sm">
+      <div class="w-14 h-14 mx-auto rounded-2xl bg-red-500/10 border border-red-500/20 flex items-center justify-center text-red-500 dark:text-red-400 mb-4">
+        <svg class="w-7 h-7" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z" />
+        </svg>
+      </div>
+      <h3 class="admin-modal-title text-[#1F1B16] dark:text-white mb-2">Acceso Restringido</h3>
+      <p class="admin-page-subtitle text-[#78716A] dark:text-neutral-400 mb-6">
+        No tienes los permisos necesarios para consultar el directorio editorial de autores. Contacta a un administrador para solicitar el permiso{' '}
+        <code class="admin-data text-[#E4572E] dark:text-amber-400 bg-[#FAF6F0] dark:bg-neutral-800 px-1.5 py-0.5 rounded">
+          publicaciones.read
+        </code>
+        .
+      </p>
+      <a
+        href="/2416f50b-da02-4a5b-86a8-61ae470ed3bd/dashboard"
+        class="admin-tab inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-[#1F1B16] dark:bg-neutral-800 hover:bg-[#E4572E] dark:hover:bg-neutral-700 text-white"
+      >
+        Volver al Panel Principal
+      </a>
+    </div>
+  ) : (
+  <>
   <div class="space-y-6 sm:space-y-8 max-w-7xl mx-auto">
     
     <!-- HEADER EDITORIAL -->
@@ -396,6 +428,8 @@ function formatDate(isoDate: string): string {
     <span class="w-2.5 h-2.5 rounded-full bg-[#2F4B3A]"></span>
     <span id="toastMessage" class="admin-toast text-neutral-200">Operación exitosa</span>
   </div>
+  </>
+  )}
 
 </AdminLayout>
 

@@ -2,13 +2,14 @@
 /**
  * DashComments.astro
  * Columna Izquierda del Bloque Inferior del Dashboard:
- * Moderación de Comentarios Recientes con acciones rápidas (Aprobar, Responder, Eliminar).
- * 
+ * Moderación de Comentarios Recientes con acciones reales persistidas (ver en artículo y eliminar con RBAC).
+ *
  * - Consulta SSR a la tabla `comments` con JOIN a `posts(title, slug)`.
- * - Acciones interactivas en vivo (fetch a `/api/admin/comments/[id]`).
+ * - Eliminación real vía DELETE `/api/admin/comments/[id]` con confirmación `confirmAdminDialog` y `showAdminToast`.
  */
 
 import { supabaseAdmin } from '../../../lib/supabase';
+import { hasPermission } from '../../../lib/auth';
 
 interface CommentWithPost {
   id: string;
@@ -21,6 +22,11 @@ interface CommentWithPost {
     slug: string;
   } | null;
 }
+
+const currentUser = Astro.locals.user;
+const canDeleteComments =
+  Boolean(Astro.locals.isSuperAdmin) ||
+  (currentUser?.id ? await hasPermission(currentUser.id, 'publicaciones', 'delete') : false);
 
 let commentsList: CommentWithPost[] = [];
 
@@ -69,15 +75,15 @@ function timeAgo(dateStr: string): string {
         <h3 class="admin-section-title text-slate-100">
           Moderación de Comentarios
         </h3>
-        <p class="text-[11px] text-slate-400 mt-1">
+        <p class="admin-helper-text text-slate-400 mt-1">
           Últimas opiniones y aportes de la comunidad lectora
         </p>
       </div>
     </div>
 
     <!-- Contador de comentarios -->
-    <span class="px-2.5 py-1 rounded-lg bg-zinc-900 border border-zinc-800 text-[11px] font-sans text-slate-300 font-semibold">
-      <span class="font-mono tabular-nums">{commentsList.length}</span> pendientes
+    <span class="admin-meta px-2.5 py-1 rounded-lg bg-zinc-900 border border-zinc-800 text-slate-300 font-semibold">
+      <span id="dashCommentsCount" class="font-mono tabular-nums">{commentsList.length}</span> recientes
     </span>
   </div>
 
@@ -91,7 +97,7 @@ function timeAgo(dateStr: string): string {
           </svg>
         </div>
         <p class="admin-empty-title text-slate-300">Bandeja de moderación limpia</p>
-        <p class="admin-empty-description text-slate-500 mt-0.5">No hay comentarios nuevos pendientes de revisión.</p>
+        <p class="admin-empty-description text-slate-500 mt-0.5">No hay comentarios recientes registrados.</p>
       </div>
     ) : (
       commentsList.map((comm) => {
@@ -135,64 +141,36 @@ function timeAgo(dateStr: string): string {
               «{comm.content}»
             </div>
 
-            <!-- Acciones Rápidas en Línea -->
+            <!-- Acciones Reales Persistidas -->
             <div class="flex items-center justify-between gap-2">
-              <div class="inline-flex items-center gap-1.5">
-                <!-- Aprobar -->
+              {postSlug ? (
+                <a
+                  href={`/blog/${postSlug}`}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  class="admin-helper-text text-slate-400 hover:text-[#F2B134] transition-colors inline-flex items-center gap-1"
+                >
+                  <span>Ver en artículo</span>
+                  <span aria-hidden="true">↗</span>
+                </a>
+              ) : (
+                <span class="admin-helper-text text-slate-500">Comentario registrado</span>
+              )}
+
+              {canDeleteComments && (
                 <button
                   type="button"
-                  class="btn-approve-comm px-2.5 py-1 rounded-lg bg-emerald-500/10 hover:bg-emerald-500/20 text-emerald-400 border border-emerald-500/25 text-[11px] font-semibold transition-all inline-flex items-center gap-1 cursor-pointer"
+                  class="btn-delete-comm inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-slate-400 hover:text-red-400 hover:bg-red-500/10 border border-transparent hover:border-red-500/20 text-[11px] font-medium transition-colors cursor-pointer"
                   data-id={comm.id}
-                  title="Aprobar comentario para que sea visible públicamente"
+                  data-author={comm.author_name}
+                  title="Eliminar este comentario permanentemente"
                 >
-                  <svg class="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M5 13l4 4L19 7" />
+                  <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
                   </svg>
-                  <span>Aprobar</span>
+                  <span>Eliminar</span>
                 </button>
-
-                <!-- Responder -->
-                <button
-                  type="button"
-                  class="btn-reply-toggle px-2.5 py-1 rounded-lg bg-zinc-800 hover:bg-zinc-700 text-slate-300 hover:text-white border border-zinc-700/60 text-[11px] font-medium transition-all inline-flex items-center gap-1 cursor-pointer"
-                  data-target={`reply-box-${comm.id}`}
-                >
-                  <svg class="w-3 h-3 text-[#F2B134]" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 10h10a8 8 0 018 8v2M3 10l6 6m-6-6l6-6" />
-                  </svg>
-                  <span>Responder</span>
-                </button>
-              </div>
-
-              <!-- Eliminar -->
-              <button
-                type="button"
-                class="btn-delete-comm p-1.5 rounded-lg text-slate-500 hover:text-red-400 hover:bg-red-500/10 transition-colors cursor-pointer"
-                data-id={comm.id}
-                title="Eliminar este comentario permanentemente"
-              >
-                <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                  <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
-                </svg>
-              </button>
-            </div>
-
-            <!-- Mini caja de respuesta rápida desplegable -->
-            <div id={`reply-box-${comm.id}`} class="reply-box hidden mt-2.5 pt-2 border-t border-zinc-800/80">
-              <div class="flex items-center gap-2">
-                <input
-                  type="text"
-                  placeholder={`Responder a ${comm.author_name}...`}
-                  class="reply-input flex-1 bg-zinc-900 border border-zinc-700/80 rounded-xl px-3 py-1.5 admin-input text-slate-200 focus:outline-none focus:border-[#E4572E]"
-                />
-                <button
-                  type="button"
-                  class="btn-send-reply px-3 py-1.5 rounded-xl bg-[#E4572E] hover:bg-[#cf4821] text-white text-xs font-semibold shadow-xs transition-all cursor-pointer"
-                  data-comment-id={comm.id}
-                >
-                  Enviar
-                </button>
-              </div>
+              )}
             </div>
           </div>
         );
@@ -204,33 +182,44 @@ function timeAgo(dateStr: string): string {
   <div class="p-3 bg-zinc-900/30 border-t border-zinc-800 flex items-center justify-between text-xs text-slate-400">
     <div class="flex items-center gap-1.5 text-[11px]">
       <span class="w-1.5 h-1.5 rounded-full bg-emerald-400"></span>
-      <span>Filtro antispam activo</span>
+      <span>Moderación conectada a Supabase</span>
     </div>
-    <span class="text-[11px] text-zinc-500 font-sans">Supabase Realtime</span>
+    <span class="text-[11px] text-zinc-500 font-mono">comments</span>
   </div>
 </div>
 
 <script>
+  import { confirmAdminDialog } from '../../../lib/adminConfirm';
+  import { showAdminToast } from '../../../lib/adminToast';
+
   function setupCommentsModeration() {
     const card = document.getElementById('dashCommentsCard');
     if (!card) return;
 
-    // 1. Eliminar comentario
+    const countEl = document.getElementById('dashCommentsCount');
     const deleteBtns = card.querySelectorAll<HTMLButtonElement>('.btn-delete-comm');
+
     deleteBtns.forEach((btn) => {
       btn.addEventListener('click', async () => {
         const id = btn.dataset.id;
+        const author = btn.dataset.author || 'este lector';
         if (!id) return;
 
-        if (!confirm('¿Seguro que deseas eliminar este comentario? Esta acción es irreversible.')) {
-          return;
-        }
+        const confirmed = await confirmAdminDialog({
+          title: '¿Eliminar comentario?',
+          message: `Se eliminará permanentemente el comentario de ${author}. Esta acción es irreversible.`,
+          confirmText: 'Sí, eliminar',
+          cancelText: 'Cancelar',
+          variant: 'danger',
+        });
+
+        if (!confirmed) return;
 
         btn.disabled = true;
         btn.classList.add('opacity-50');
 
         try {
-          const res = await fetch(`/api/admin/comments/${id}`, {
+          const res = await fetch(`/api/admin/comments/${encodeURIComponent(id)}`, {
             method: 'DELETE',
           });
 
@@ -238,83 +227,33 @@ function timeAgo(dateStr: string): string {
           if (res.ok && result.success) {
             const item = btn.closest('.comment-item') as HTMLElement | null;
             if (item) {
-              item.style.transition = 'all 0.3s ease';
+              item.style.transition = 'all 0.25s ease';
               item.style.opacity = '0';
-              item.style.transform = 'translateX(20px)';
+              item.style.transform = 'translateX(16px)';
               setTimeout(() => {
                 item.remove();
-              }, 300);
+                if (countEl) {
+                  const remaining = card.querySelectorAll('.comment-item').length;
+                  countEl.textContent = String(remaining);
+                }
+              }, 250);
             }
+            showAdminToast('Comentario eliminado correctamente.', 'success');
           } else {
-            alert(result.message || 'Error al eliminar el comentario.');
+            showAdminToast(result.message || 'No se pudo eliminar el comentario.', 'error');
             btn.disabled = false;
             btn.classList.remove('opacity-50');
           }
         } catch (e) {
           console.error('Error deleting comment:', e);
-          alert('Error de conexión al eliminar.');
+          showAdminToast('Error de conexión al eliminar el comentario.', 'error');
           btn.disabled = false;
           btn.classList.remove('opacity-50');
         }
       });
     });
-
-    // 2. Aprobar comentario (feedback visual inmediato)
-    const approveBtns = card.querySelectorAll<HTMLButtonElement>('.btn-approve-comm');
-    approveBtns.forEach((btn) => {
-      btn.addEventListener('click', () => {
-        btn.classList.remove('bg-emerald-500/10', 'text-emerald-400');
-        btn.classList.add('bg-emerald-500', 'text-white');
-        btn.innerHTML = `
-          <svg class="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M5 13l4 4L19 7" />
-          </svg>
-          <span>Aprobado</span>
-        `;
-        btn.disabled = true;
-      });
-    });
-
-    // 3. Desplegar caja de respuesta
-    const replyToggleBtns = card.querySelectorAll<HTMLButtonElement>('.btn-reply-toggle');
-    replyToggleBtns.forEach((btn) => {
-      btn.addEventListener('click', () => {
-        const targetId = btn.dataset.target;
-        if (!targetId) return;
-        const targetEl = document.getElementById(targetId);
-        if (targetEl) {
-          targetEl.classList.toggle('hidden');
-          const input = targetEl.querySelector<HTMLInputElement>('.reply-input');
-          if (!targetEl.classList.contains('hidden') && input) {
-            input.focus();
-          }
-        }
-      });
-    });
-
-    // 4. Enviar respuesta rápida
-    const sendReplyBtns = card.querySelectorAll<HTMLButtonElement>('.btn-send-reply');
-    sendReplyBtns.forEach((btn) => {
-      btn.addEventListener('click', () => {
-        const row = btn.closest('.comment-item');
-        const input = row?.querySelector<HTMLInputElement>('.reply-input');
-        if (!input || !input.value.trim()) return;
-
-        btn.disabled = true;
-        btn.textContent = 'Enviado ✓';
-        input.value = '';
-        setTimeout(() => {
-          const replyBox = btn.closest('.reply-box');
-          replyBox?.classList.add('hidden');
-          btn.disabled = false;
-          btn.textContent = 'Enviar';
-        }, 1200);
-      });
-    });
   }
 
   setupCommentsModeration();
-  document.addEventListener('astro:page-load', setupCommentsModeration);
   document.addEventListener('astro:after-swap', setupCommentsModeration);
 </script>
-

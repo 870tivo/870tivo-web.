@@ -25,97 +25,114 @@ if (!user?.id) {
   return Astro.redirect('/2416f50b-da02-4a5b-86a8-61ae470ed3bd/login?redirect=/2416f50b-da02-4a5b-86a8-61ae470ed3bd/blog');
 }
 
+const isSuperAdmin = Boolean(Astro.locals.isSuperAdmin);
+const canRead =
+  isSuperAdmin || (await hasPermission(user.id, 'publicaciones', 'read'));
 const canPublish =
-  Boolean(Astro.locals.isSuperAdmin) ||
-  (await hasPermission(user.id, 'publicaciones', 'toggle_visibility'));
+  isSuperAdmin || (await hasPermission(user.id, 'publicaciones', 'toggle_visibility'));
 
 // 2. Parámetros de paginación y búsqueda Server-Side
 const PAGE_SIZE = 5;
 const pageParam = Math.max(1, parseInt(Astro.url.searchParams.get('page') || '1', 10));
 const searchQuery = (Astro.url.searchParams.get('search') || Astro.url.searchParams.get('q') || '').trim();
+const safeSearch = searchQuery.replace(/[,()%*_]/g, '').trim();
 const statusFilter = (Astro.url.searchParams.get('status') || 'all').trim(); // 'all', 'published', 'draft'
 const categoryFilter = (Astro.url.searchParams.get('category') || 'all').trim();
 const rangeParamRaw = (Astro.url.searchParams.get('range') || 'all').trim();
 const rangeFilter: 'all' | '7' | '30' = rangeParamRaw === '7' || rangeParamRaw === '30' ? rangeParamRaw : 'all';
 
-// 2.1 Categorías distintas existentes en public.posts
-const { data: categoryRows } = await supabaseAdmin
-  .from('posts')
-  .select('category');
+let dynamicCategories: string[] = [];
+let filterCategories: string[] = [];
+let totalPosts = 0;
+let publishedCount = 0;
+let draftCount = 0;
+let archivedCount = 0;
+let posts: SupabasePost[] = [];
+let totalFiltered = 0;
+let postsError: { message?: string } | null = null;
 
-const dynamicCategories = extractDistinctCategories(categoryRows);
-const filterCategories =
-  categoryFilter &&
-  categoryFilter.toLowerCase() !== 'all' &&
-  !dynamicCategories.some((cat) => cat.toLowerCase() === categoryFilter.toLowerCase())
-    ? [...dynamicCategories, categoryFilter].sort((a, b) =>
-        a.localeCompare(b, 'es', { sensitivity: 'base' })
-      )
-    : dynamicCategories;
+if (canRead) {
+  // 2.1 Categorías distintas existentes en public.posts
+  const { data: categoryRows } = await supabaseAdmin
+    .from('posts')
+    .select('category');
 
-// 3. Conteos globales para métricas rápidas
-const { count: totalPostsRaw } = await supabaseAdmin
-  .from('posts')
-  .select('*', { count: 'exact', head: true });
+  dynamicCategories = extractDistinctCategories(categoryRows);
+  filterCategories =
+    categoryFilter &&
+    categoryFilter.toLowerCase() !== 'all' &&
+    !dynamicCategories.some((cat) => cat.toLowerCase() === categoryFilter.toLowerCase())
+      ? [...dynamicCategories, categoryFilter].sort((a, b) =>
+          a.localeCompare(b, 'es', { sensitivity: 'base' })
+        )
+      : dynamicCategories;
 
-const { count: publishedPostsRaw } = await supabaseAdmin
-  .from('posts')
-  .select('*', { count: 'exact', head: true })
-  .eq('status', 'publicado');
+  // 3. Conteos globales para métricas rápidas
+  const { count: totalPostsRaw } = await supabaseAdmin
+    .from('posts')
+    .select('*', { count: 'exact', head: true });
 
-const { count: draftPostsRaw } = await supabaseAdmin
-  .from('posts')
-  .select('*', { count: 'exact', head: true })
-  .eq('status', 'borrador');
+  const { count: publishedPostsRaw } = await supabaseAdmin
+    .from('posts')
+    .select('*', { count: 'exact', head: true })
+    .eq('status', 'publicado');
 
-const { count: archivedPostsRaw } = await supabaseAdmin
-  .from('posts')
-  .select('*', { count: 'exact', head: true })
-  .eq('status', 'archivado');
+  const { count: draftPostsRaw } = await supabaseAdmin
+    .from('posts')
+    .select('*', { count: 'exact', head: true })
+    .eq('status', 'borrador');
 
-const totalPosts = totalPostsRaw || 0;
-const publishedCount = publishedPostsRaw || 0;
-const draftCount = draftPostsRaw || 0;
-const archivedCount = archivedPostsRaw || 0;
+  const { count: archivedPostsRaw } = await supabaseAdmin
+    .from('posts')
+    .select('*', { count: 'exact', head: true })
+    .eq('status', 'archivado');
 
-// 4. Query paginada y filtrada en Supabase
-let query = supabaseAdmin
-  .from('posts')
-  .select('*', { count: 'exact' });
+  totalPosts = totalPostsRaw || 0;
+  publishedCount = publishedPostsRaw || 0;
+  draftCount = draftPostsRaw || 0;
+  archivedCount = archivedPostsRaw || 0;
 
-if (searchQuery) {
-  // Búsqueda server-side directamente en Supabase con ilike
-  query = query.or(`title.ilike.%${searchQuery}%,author.ilike.%${searchQuery}%,category.ilike.%${searchQuery}%`);
+  // 4. Query paginada y filtrada en Supabase
+  let query = supabaseAdmin
+    .from('posts')
+    .select('*', { count: 'exact' });
+
+  if (safeSearch) {
+    // Búsqueda server-side sanitizada directamente en Supabase con ilike
+    query = query.or(`title.ilike.%${safeSearch}%,author.ilike.%${safeSearch}%,category.ilike.%${safeSearch}%`);
+  }
+
+  if (statusFilter === 'published' || statusFilter === 'publicado') {
+    query = query.eq('status', 'publicado');
+  } else if (statusFilter === 'draft' || statusFilter === 'borrador') {
+    query = query.eq('status', 'borrador');
+  } else if (statusFilter === 'archived' || statusFilter === 'archivado') {
+    query = query.eq('status', 'archivado');
+  }
+
+  if (categoryFilter && categoryFilter.toLowerCase() !== 'all') {
+    query = query.ilike('category', categoryFilter);
+  }
+
+  // Calcular rango de 5 registros
+  const from = (pageParam - 1) * PAGE_SIZE;
+  const to = from + PAGE_SIZE - 1;
+
+  // Filtro temporal por fecha de creación (7 / 30 días)
+  if (rangeFilter !== 'all') {
+    const since = new Date(Date.now() - Number(rangeFilter) * 24 * 60 * 60 * 1000).toISOString();
+    query = query.gte('created_at', since);
+  }
+
+  const { data: postsData, count: filteredCount, error: queryError } = await query
+    .order('created_at', { ascending: false })
+    .range(from, to);
+
+  postsError = queryError;
+  posts = (postsData as SupabasePost[]) || [];
+  totalFiltered = filteredCount || 0;
 }
 
-if (statusFilter === 'published' || statusFilter === 'publicado') {
-  query = query.eq('status', 'publicado');
-} else if (statusFilter === 'draft' || statusFilter === 'borrador') {
-  query = query.eq('status', 'borrador');
-} else if (statusFilter === 'archived' || statusFilter === 'archivado') {
-  query = query.eq('status', 'archivado');
-}
-
-if (categoryFilter && categoryFilter.toLowerCase() !== 'all') {
-  query = query.ilike('category', categoryFilter);
-}
-
-// Calcular rango de 5 registros
-const from = (pageParam - 1) * PAGE_SIZE;
-const to = from + PAGE_SIZE - 1;
-
-// Filtro temporal por fecha de creación (7 / 30 días)
-if (rangeFilter !== 'all') {
-  const since = new Date(Date.now() - Number(rangeFilter) * 24 * 60 * 60 * 1000).toISOString();
-  query = query.gte('created_at', since);
-}
-
-const { data: postsData, count: filteredCount, error: postsError } = await query
-  .order('created_at', { ascending: false })
-  .range(from, to);
-
-const posts: SupabasePost[] = (postsData as SupabasePost[]) || [];
-const totalFiltered = filteredCount || 0;
 const totalPages = Math.max(1, Math.ceil(totalFiltered / PAGE_SIZE));
 const currentPage = Math.min(pageParam, totalPages);
 
@@ -147,6 +164,30 @@ function getRangeUrl(r: 'all' | '7' | '30') {
   headerTitle="Blog"
   activeModule="blog"
 >
+  {!canRead ? (
+    <div class="rounded-3xl bg-white dark:bg-[#181818] border border-red-500/30 p-8 text-center max-w-xl mx-auto my-12 shadow-sm">
+      <div class="w-14 h-14 mx-auto rounded-2xl bg-red-500/10 border border-red-500/20 flex items-center justify-center text-red-500 dark:text-red-400 mb-4">
+        <svg class="w-7 h-7" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z" />
+        </svg>
+      </div>
+      <h3 class="admin-modal-title text-[#1F1B16] dark:text-white mb-2">Acceso Restringido</h3>
+      <p class="admin-page-subtitle text-[#78716A] dark:text-neutral-400 mb-6">
+        No tienes los permisos necesarios para visualizar las publicaciones del Blog. Contacta a un administrador para solicitar el permiso{' '}
+        <code class="admin-data text-[#E4572E] dark:text-amber-400 bg-[#FAF6F0] dark:bg-neutral-800 px-1.5 py-0.5 rounded">
+          publicaciones.read
+        </code>
+        .
+      </p>
+      <a
+        href="/2416f50b-da02-4a5b-86a8-61ae470ed3bd/dashboard"
+        class="admin-tab inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-[#1F1B16] dark:bg-neutral-800 hover:bg-[#E4572E] dark:hover:bg-neutral-700 text-white"
+      >
+        Volver al Panel Principal
+      </a>
+    </div>
+  ) : (
+    <>
   <!-- Header with Actions -->
   <div class="flex flex-col md:flex-row md:items-center justify-between gap-4 mb-6">
     <div>
@@ -697,6 +738,8 @@ function getRangeUrl(r: 'all' | '7' | '30') {
 
   <!-- BOTÓN FLOTANTE CIRCULAR AL HACER SCROLL -->
   <AdminFloatingAction targetId="toggleCreateModalBtn" label="Nuevo Artículo" />
+    </>
+  )}
 
 </AdminLayout>
 

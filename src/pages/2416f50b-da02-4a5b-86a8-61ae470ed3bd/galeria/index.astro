@@ -570,9 +570,8 @@ function formatDate(dateStr: string) {
 
         <img 
           id="lightboxImage" 
-          src="" 
           alt="Obra ampliada" 
-          class="max-w-full max-h-[72vh] object-contain rounded-2xl shadow-2xl border border-slate-800"
+          class="hidden max-w-full max-h-[72vh] object-contain rounded-2xl shadow-2xl border border-slate-800"
         />
 
         <button
@@ -903,7 +902,8 @@ function formatDate(dateStr: string) {
     const activeUrl = lightboxImages[lightboxIndex] || '';
     if (!activeUrl) return;
 
-    lightboxImage.src = activeUrl;
+    lightboxImage.setAttribute('src', activeUrl);
+    lightboxImage.classList.remove('hidden');
     lightboxExternalLink.href = activeUrl;
 
     const hasMultiple = lightboxImages.length > 1;
@@ -970,7 +970,8 @@ function formatDate(dateStr: string) {
   function closeLightbox() {
     lightboxModal.classList.add('opacity-0', 'pointer-events-none');
     lightboxModal.classList.remove('opacity-100');
-    lightboxImage.src = '';
+    lightboxImage.removeAttribute('src');
+    lightboxImage.classList.add('hidden');
     lightboxImages = [];
     lightboxIndex = 0;
   }

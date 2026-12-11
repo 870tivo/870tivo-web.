@@ -1,6 +1,6 @@
 import { supabaseAdmin, supabase as defaultSupabase } from './supabase';
+import { validateImageUpload } from './uploadValidation';
 import {
-  ALLOWED_MIME_TYPES,
   GALLERY_BUCKET,
   MAX_FILE_SIZE_BYTES,
 } from '../types/gallery';
@@ -49,14 +49,14 @@ export async function getGalleryAuthenticatedUser(context: { locals: any; cookie
               maxAge: refreshData.session.expires_in,
               sameSite: 'lax',
               secure: import.meta.env.PROD,
-              httpOnly: false,
+              httpOnly: true,
             });
             context.cookies.set('sb-refresh-token', refreshData.session.refresh_token, {
               path: '/',
               maxAge: 60 * 60 * 24 * 7,
               sameSite: 'lax',
               secure: import.meta.env.PROD,
-              httpOnly: false,
+              httpOnly: true,
             });
           }
           return refreshData.user;
@@ -105,35 +105,46 @@ export async function validateAndUploadGalleryFiles(
     );
   }
 
-  for (const file of files) {
-    if (!ALLOWED_MIME_TYPES.includes(file.type as any)) {
-      throw new GalleryUploadError(
-        `Formato de archivo no permitido (${file.type || file.name}). Usa: JPG, PNG, WEBP, GIF o AVIF.`,
-        400
-      );
-    }
+  const preparedFiles: Array<{
+    file: File;
+    buffer: ArrayBuffer;
+    mimeType: string;
+    extension: string;
+  }> = [];
 
+  for (const file of files) {
     if (file.size > MAX_FILE_SIZE_BYTES) {
       throw new GalleryUploadError(
         `El archivo "${file.name}" excede el peso máximo permitido (${(MAX_FILE_SIZE_BYTES / (1024 * 1024)).toFixed(0)}MB).`,
         400
       );
     }
+
+    const buffer = await file.arrayBuffer();
+    const validated = validateImageUpload(file.type, buffer);
+    if (!validated.valid) {
+      throw new GalleryUploadError(validated.error, 400);
+    }
+
+    preparedFiles.push({
+      file,
+      buffer,
+      mimeType: validated.mimeType,
+      extension: validated.extension,
+    });
   }
 
   const urls: string[] = [];
   const storagePaths: string[] = [];
 
-  for (const file of files) {
-    const fileExtension = file.name.split('.').pop()?.toLowerCase() || 'jpg';
-    const uniqueFileName = `${Date.now()}-${crypto.randomUUID().slice(0, 8)}.${fileExtension}`;
+  for (const item of preparedFiles) {
+    const uniqueFileName = `${Date.now()}-${crypto.randomUUID().slice(0, 8)}.${item.extension}`;
     const storagePath = `uploads/${uniqueFileName}`;
-    const fileBuffer = await file.arrayBuffer();
 
     const { error: uploadError } = await supabaseAdmin.storage
       .from(GALLERY_BUCKET)
-      .upload(storagePath, fileBuffer, {
-        contentType: file.type,
+      .upload(storagePath, item.buffer, {
+        contentType: item.mimeType,
         cacheControl: '3600',
         upsert: false,
       });
@@ -142,7 +153,7 @@ export async function validateAndUploadGalleryFiles(
       if (storagePaths.length > 0) {
         await supabaseAdmin.storage.from(GALLERY_BUCKET).remove(storagePaths);
       }
-      throw new GalleryUploadError(`Error al subir la imagen "${file.name}": ${uploadError.message}`, 500);
+      throw new GalleryUploadError(`Error al subir la imagen "${item.file.name}": ${uploadError.message}`, 500);
     }
 
     const { data: urlData } = supabaseAdmin.storage

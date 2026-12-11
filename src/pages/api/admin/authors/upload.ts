@@ -1,16 +1,10 @@
 import type { APIRoute } from 'astro';
 import { supabaseAdmin } from '../../../../lib/supabase';
 import { hasPermission } from '../../../../lib/auth';
+import { validateImageUpload } from '../../../../lib/uploadValidation';
 
 export const prerender = false;
 
-const ALLOWED_MIME_TYPES = [
-  'image/jpeg',
-  'image/png',
-  'image/webp',
-  'image/gif',
-  'image/avif',
-];
 const MAX_FILE_SIZE_BYTES = 5 * 1024 * 1024; // 5MB
 
 async function ensureAvatarsBucket() {
@@ -70,16 +64,6 @@ export const POST: APIRoute = async ({ request, locals }) => {
       );
     }
 
-    if (!ALLOWED_MIME_TYPES.includes(file.type)) {
-      return new Response(
-        JSON.stringify({
-          success: false,
-          message: `Formato de imagen no permitido (${file.type}). Formatos aceptados: JPG, PNG, WEBP, GIF, AVIF.`,
-        }),
-        { status: 400, headers: { 'Content-Type': 'application/json' } }
-      );
-    }
-
     if (file.size > MAX_FILE_SIZE_BYTES) {
       return new Response(
         JSON.stringify({
@@ -90,20 +74,31 @@ export const POST: APIRoute = async ({ request, locals }) => {
       );
     }
 
+    const arrayBuffer = await file.arrayBuffer();
+    const validated = validateImageUpload(file.type, arrayBuffer);
+    if (!validated.valid) {
+      return new Response(
+        JSON.stringify({
+          success: false,
+          message: validated.error,
+        }),
+        { status: 400, headers: { 'Content-Type': 'application/json' } }
+      );
+    }
+
     // Asegurar que el bucket 'avatars' exista y sea público
     await ensureAvatarsBucket();
 
-    const ext = file.name.split('.').pop()?.toLowerCase() || 'webp';
-    const fileName = `author-${Date.now()}-${Math.random().toString(36).substring(2, 8)}.${ext}`;
+    const fileName = `author-${Date.now()}-${crypto.randomUUID().slice(0, 8)}.${validated.extension}`;
     const filePath = `avatars/${fileName}`;
 
-    const buffer = Buffer.from(await file.arrayBuffer());
+    const buffer = Buffer.from(arrayBuffer);
 
     // Subir obligatoriamente al bucket 'avatars'
     const { error: uploadError } = await supabaseAdmin.storage
       .from('avatars')
       .upload(filePath, buffer, {
-        contentType: file.type,
+        contentType: validated.mimeType,
         upsert: true,
       });
 

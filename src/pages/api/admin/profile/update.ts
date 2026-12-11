@@ -44,6 +44,30 @@ export const POST: APIRoute = async ({ request, locals, cookies }) => {
 
     const cleanAvatarUrl = typeof avatar_url === 'string' && avatar_url.trim() ? avatar_url.trim() : null;
 
+    if (cleanAvatarUrl !== null) {
+      let validAvatarUrl = false;
+      if (cleanAvatarUrl.startsWith('/') && !cleanAvatarUrl.startsWith('//')) {
+        validAvatarUrl = true;
+      } else {
+        try {
+          const parsedUrl = new URL(cleanAvatarUrl);
+          validAvatarUrl = parsedUrl.protocol === 'https:';
+        } catch {
+          validAvatarUrl = false;
+        }
+      }
+
+      if (!validAvatarUrl) {
+        return new Response(
+          JSON.stringify({
+            success: false,
+            message: 'La URL del avatar no es válida. Usa una URL https:// o una ruta interna válida.',
+          }),
+          { status: 400, headers: { 'Content-Type': 'application/json' } }
+        );
+      }
+    }
+
     // Validar que al menos un campo se esté actualizando
     if (trimmedFirstName === null && trimmedLastName === null && cleanAvatarUrl === null) {
       return new Response(

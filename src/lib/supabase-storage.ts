@@ -12,6 +12,7 @@
  */
 
 import { supabase, supabaseAdmin } from './supabase';
+import { validateImageUpload } from './uploadValidation';
 import type { SupabaseClient } from '@supabase/supabase-js';
 
 /**
@@ -28,7 +29,6 @@ export const ALLOWED_IMAGE_MIME_TYPES = [
   'image/webp',
   'image/avif',
   'image/gif',
-  'image/svg+xml',
 ] as const;
 
 export type AllowedImageMimeType = (typeof ALLOWED_IMAGE_MIME_TYPES)[number];
@@ -113,8 +113,6 @@ export function getExtensionFromMimeType(mime: string): string {
       return 'avif';
     case 'image/gif':
       return 'gif';
-    case 'image/svg+xml':
-      return 'svg';
     default:
       return 'jpg';
   }
@@ -163,10 +161,11 @@ export function validateActivityCover(
   }
 
   const allowed = options?.allowedMimeTypes ?? ALLOWED_IMAGE_MIME_TYPES;
-  if (file.type && !allowed.includes(file.type as AllowedImageMimeType)) {
+  const normalizedMime = (file.type || '').toLowerCase().trim();
+  if (!normalizedMime || !allowed.includes(normalizedMime as AllowedImageMimeType)) {
     return {
       valid: false,
-      error: `Formato de imagen no permitido (${file.type}). Se aceptan: JPG, PNG, WEBP, AVIF, GIF y SVG.`,
+      error: `Formato de imagen no permitido (${normalizedMime || 'vacío'}). Se aceptan únicamente: JPG, PNG, WEBP, AVIF y GIF.`,
     };
   }
 
@@ -176,6 +175,7 @@ export function validateActivityCover(
 /**
  * Genera una ruta única y estructurada dentro del bucket de actividades
  * Ejemplo: covers/ciclo-cine-akira-1731110000000-a1b2c3d4.webp
+ * La extensión se deriva estrictamente del tipo MIME validado (nunca de file.name).
  */
 export function generateActivityStoragePath(options: {
   slug?: string;
@@ -191,15 +191,7 @@ export function generateActivityStoragePath(options: {
       ? crypto.randomUUID().slice(0, 8)
       : Math.random().toString(36).substring(2, 10);
 
-  let ext = 'jpg';
-  if (options.originalFileName && options.originalFileName.includes('.')) {
-    const rawExt = options.originalFileName.split('.').pop()?.toLowerCase();
-    if (rawExt && /^[a-z0-9]+$/.test(rawExt)) {
-      ext = rawExt;
-    }
-  } else if (options.fileType) {
-    ext = getExtensionFromMimeType(options.fileType);
-  }
+  const ext = getExtensionFromMimeType(options.fileType || 'image/jpeg');
 
   return `${folder}/${baseSlug}-${timestamp}-${randomSuffix}.${ext}`;
 }
@@ -258,7 +250,7 @@ export function getActivityCoverPublicUrl(
 export async function uploadActivityCover(
   options: ActivityStorageUploadOptions
 ): Promise<ActivityStorageUploadResult> {
-  const { file, slug, fileName, folder = 'covers', client, upsert = false } = options;
+  const { file, slug, folder = 'covers', client, upsert = false } = options;
 
   // 1. Validación defensiva de formato y peso
   const validation = validateActivityCover(file);
@@ -275,21 +267,31 @@ export async function uploadActivityCover(
   try {
     const sb = resolveClient(client);
 
-    // 2. Resolver nombre original y generar ruta única
-    const originalName = fileName || (file instanceof File ? file.name : undefined);
+    // 2. Validar magic bytes y derivar MIME/extensión estrictos desde el buffer
+    const fileBuffer = await file.arrayBuffer();
+    const binaryCheck = validateImageUpload(file.type, fileBuffer);
+    if (!binaryCheck.valid) {
+      return {
+        success: false,
+        publicUrl: '',
+        storagePath: '',
+        bucket: ACTIVITIES_STORAGE_BUCKET,
+        error: binaryCheck.error,
+      };
+    }
+
     const storagePath = generateActivityStoragePath({
       slug,
-      originalFileName: originalName,
       folder,
-      fileType: file.type,
+      fileType: binaryCheck.mimeType,
     });
 
-    const contentType = file.type || 'image/jpeg';
+    const contentType = binaryCheck.mimeType;
 
     // 3. Subir archivo a Supabase Storage
     const { error: uploadError } = await sb.storage
       .from(ACTIVITIES_STORAGE_BUCKET)
-      .upload(storagePath, file, {
+      .upload(storagePath, fileBuffer, {
         contentType,
         cacheControl: '3600',
         upsert,

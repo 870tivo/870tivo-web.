@@ -693,7 +693,7 @@ const title = 'Bienvenido — Completa tu Perfil | Galería 870';
         if (session) {
           hasValidSession = true;
           invalidSessionAlert?.classList.add('hidden');
-          setAuthCookies(session);
+          await setAuthCookies(session);
           if (session.user?.email) showAccountEmail(session.user.email);
           prefillFromMeta(session.user?.user_metadata as Record<string, string> | undefined);
         }
@@ -709,7 +709,7 @@ const title = 'Bienvenido — Completa tu Perfil | Galería 870';
         if (session) {
           hasValidSession = true;
           invalidSessionAlert?.classList.add('hidden');
-          setAuthCookies(session);
+          await setAuthCookies(session);
           if (session.user?.email) showAccountEmail(session.user.email);
           prefillFromMeta(session.user?.user_metadata as Record<string, string> | undefined);
         } else if (hasHashParams || hasCodeParam) {
@@ -806,7 +806,7 @@ const title = 'Bienvenido — Completa tu Perfil | Galería 870';
           // 2. Sincronizar sesión y cookies
           const { data: sessionData } = await supabase.auth.getSession();
           const currentSession = sessionData?.session;
-          if (currentSession) setAuthCookies(currentSession);
+          if (currentSession) await setAuthCookies(currentSession);
           const accessToken = currentSession?.access_token || '';
 
           // 3. Actualizar public.profiles via endpoint (Service Role, bypasses RLS)

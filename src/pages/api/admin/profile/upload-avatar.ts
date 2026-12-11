@@ -1,15 +1,9 @@
 import type { APIRoute } from 'astro';
 import { supabaseAdmin, supabase } from '../../../../lib/supabase';
+import { validateImageUpload } from '../../../../lib/uploadValidation';
 
 export const prerender = false;
 
-const ALLOWED_MIME_TYPES = [
-  'image/jpeg',
-  'image/png',
-  'image/webp',
-  'image/gif',
-  'image/avif',
-];
 const MAX_FILE_SIZE_BYTES = 5 * 1024 * 1024; // 5MB
 
 export const AVATARS_BUCKET = 'avatars';
@@ -65,16 +59,6 @@ export const POST: APIRoute = async ({ request, locals, cookies }) => {
       );
     }
 
-    if (!ALLOWED_MIME_TYPES.includes(file.type)) {
-      return new Response(
-        JSON.stringify({
-          success: false,
-          message: `Formato de imagen no permitido (${file.type}). Formatos aceptados: JPG, PNG, WEBP, GIF, AVIF.`,
-        }),
-        { status: 400, headers: { 'Content-Type': 'application/json' } }
-      );
-    }
-
     if (file.size > MAX_FILE_SIZE_BYTES) {
       return new Response(
         JSON.stringify({
@@ -85,19 +69,29 @@ export const POST: APIRoute = async ({ request, locals, cookies }) => {
       );
     }
 
+    const arrayBuffer = await file.arrayBuffer();
+    const validated = validateImageUpload(file.type, arrayBuffer);
+    if (!validated.valid) {
+      return new Response(
+        JSON.stringify({
+          success: false,
+          message: validated.error,
+        }),
+        { status: 400, headers: { 'Content-Type': 'application/json' } }
+      );
+    }
+
     await ensureBucket(AVATARS_BUCKET);
 
-    const ext = file.name.split('.').pop()?.toLowerCase() || 'webp';
-    const filePath = `${currentUser.id}/avatar-${Date.now()}.${ext}`;
-
-    const buffer = Buffer.from(await file.arrayBuffer());
+    const filePath = `${currentUser.id}/avatar-${Date.now()}.${validated.extension}`;
+    const buffer = Buffer.from(arrayBuffer);
 
     // Intentar subir a 'avatars', con fallback a 'blog-media'
     let targetBucket = AVATARS_BUCKET;
     let uploadRes = await supabaseAdmin.storage
       .from(AVATARS_BUCKET)
       .upload(filePath, buffer, {
-        contentType: file.type,
+        contentType: validated.mimeType,
         upsert: true,
       });
 
@@ -107,7 +101,7 @@ export const POST: APIRoute = async ({ request, locals, cookies }) => {
       uploadRes = await supabaseAdmin.storage
         .from(FALLBACK_BUCKET)
         .upload(filePath, buffer, {
-          contentType: file.type,
+          contentType: validated.mimeType,
           upsert: true,
         });
     }

@@ -1,88 +1,15 @@
 import type { APIRoute } from 'astro';
 import { supabaseAdmin } from '../../../../lib/supabase';
 import { hasPermission } from '../../../../lib/auth';
+import { validateBlogMediaUpload } from '../../../../lib/uploadValidation';
 
 export const prerender = false;
 
 const JSON_HEADERS = { 'Content-Type': 'application/json' };
 
-const ALLOWED_IMAGE_MIME_TYPES = [
-  'image/jpeg',
-  'image/png',
-  'image/webp',
-  'image/gif',
-  'image/avif',
-  'image/svg+xml',
-];
-
-const ALLOWED_AUDIO_MIME_TYPES = [
-  'audio/mpeg',
-  'audio/mp3',
-  'audio/ogg',
-  'audio/wav',
-  'audio/x-wav',
-  'audio/wave',
-  'audio/mp4',
-  'audio/x-m4a',
-  'audio/m4a',
-  'audio/aac',
-];
-
-const EXTENSION_MIME_MAP: Record<string, string> = {
-  jpg: 'image/jpeg',
-  jpeg: 'image/jpeg',
-  png: 'image/png',
-  webp: 'image/webp',
-  gif: 'image/gif',
-  avif: 'image/avif',
-  svg: 'image/svg+xml',
-  mp3: 'audio/mpeg',
-  ogg: 'audio/ogg',
-  wav: 'audio/wav',
-  m4a: 'audio/mp4',
-  aac: 'audio/aac',
-};
-
-const CANONICAL_AUDIO_MIME_MAP: Record<string, string> = {
-  'audio/mp3': 'audio/mpeg',
-  'audio/mpeg': 'audio/mpeg',
-  'audio/ogg': 'audio/ogg',
-  'audio/wav': 'audio/wav',
-  'audio/x-wav': 'audio/wav',
-  'audio/wave': 'audio/wav',
-  'audio/mp4': 'audio/mp4',
-  'audio/x-m4a': 'audio/mp4',
-  'audio/m4a': 'audio/mp4',
-  'audio/aac': 'audio/aac',
-};
-
 const MAX_IMAGE_SIZE_BYTES = 12 * 1024 * 1024; // 12 MB
 const MAX_AUDIO_SIZE_BYTES = 25 * 1024 * 1024; // 25 MB
 export const BLOG_BUCKET = 'blog-media';
-
-function resolveMediaType(file: File): {
-  mediaType: 'image' | 'audio' | null;
-  mimeType: string;
-  extension: string;
-} {
-  const ext = file.name.split('.').pop()?.toLowerCase() || '';
-  let rawMime = (file.type || '').toLowerCase().trim();
-
-  if (!rawMime || rawMime === 'application/octet-stream') {
-    rawMime = EXTENSION_MIME_MAP[ext] || '';
-  }
-
-  if (ALLOWED_IMAGE_MIME_TYPES.includes(rawMime)) {
-    return { mediaType: 'image', mimeType: rawMime, extension: ext || 'jpg' };
-  }
-
-  if (ALLOWED_AUDIO_MIME_TYPES.includes(rawMime)) {
-    const canonical = CANONICAL_AUDIO_MIME_MAP[rawMime] || rawMime;
-    return { mediaType: 'audio', mimeType: canonical, extension: ext || 'mp3' };
-  }
-
-  return { mediaType: null, mimeType: rawMime, extension: ext };
-}
 
 /**
  * Asegura que el bucket 'blog-media' exista en Supabase Storage con soporte para imágenes y audio.
@@ -114,7 +41,8 @@ async function ensureBlogBucketExists() {
 
 /**
  * POST /api/admin/posts/upload
- * Sube una imagen (portada/carrusel/secundaria) o archivo de audio al bucket 'blog-media' de Supabase Storage.
+ * Sube una imagen (JPG/PNG/WEBP/GIF/AVIF) o archivo de audio (MP3/WAV/OGG/M4A/AAC/WEBM)
+ * al bucket 'blog-media' tras validar MIME estricto, magic bytes y tamaño máximo.
  */
 export const POST: APIRoute = async ({ request, locals }) => {
   try {
@@ -152,18 +80,31 @@ export const POST: APIRoute = async ({ request, locals }) => {
       );
     }
 
-    const { mediaType, mimeType, extension } = resolveMediaType(file);
-
-    if (!mediaType) {
+    // Límite duro preventivo antes de leer el buffer en memoria
+    if (file.size > MAX_AUDIO_SIZE_BYTES) {
       return new Response(
         JSON.stringify({
           success: false,
-          message: `Formato de archivo no permitido (${file.type || extension || 'desconocido'}). Imágenes: JPG, PNG, WEBP, GIF, AVIF, SVG. Audio: MP3, OGG, WAV, M4A.`,
+          message: `El archivo supera el tamaño máximo permitido (${(MAX_AUDIO_SIZE_BYTES / (1024 * 1024)).toFixed(0)} MB).`,
         }),
         { status: 400, headers: JSON_HEADERS }
       );
     }
 
+    const fileBuffer = await file.arrayBuffer();
+    const validated = validateBlogMediaUpload(file.type, fileBuffer);
+
+    if (!validated.valid) {
+      return new Response(
+        JSON.stringify({
+          success: false,
+          message: validated.error,
+        }),
+        { status: 400, headers: JSON_HEADERS }
+      );
+    }
+
+    const { mediaType, mimeType, extension } = validated;
     const maxBytes = mediaType === 'audio' ? MAX_AUDIO_SIZE_BYTES : MAX_IMAGE_SIZE_BYTES;
     if (file.size > maxBytes) {
       return new Response(
@@ -175,7 +116,6 @@ export const POST: APIRoute = async ({ request, locals }) => {
       );
     }
 
-    // Verificar / crear bucket si es necesario
     await ensureBlogBucketExists();
 
     const sanitizedName = file.name
@@ -188,7 +128,6 @@ export const POST: APIRoute = async ({ request, locals }) => {
     const folder = mediaType === 'audio' ? 'blog/audio' : 'blog';
     const defaultName = mediaType === 'audio' ? 'audio' : 'img';
     const storagePath = `${folder}/${Date.now()}-${sanitizedName || defaultName}-${uniqueId}.${extension}`;
-    const fileBuffer = await file.arrayBuffer();
 
     const { error: uploadError } = await supabaseAdmin.storage
       .from(BLOG_BUCKET)

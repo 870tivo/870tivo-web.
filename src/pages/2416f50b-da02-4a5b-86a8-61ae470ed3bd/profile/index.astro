@@ -427,6 +427,35 @@ const createdAtFormatted = currentUser.created_at
           </div>
 
           <form id="changePasswordForm" class="space-y-4">
+            <!-- Current Password Input -->
+            <div>
+              <label for="currentPasswordInput" class="block admin-label text-neutral-700 dark:text-neutral-300 mb-1.5">
+                Contraseña Actual <span class="text-[#2F4B3A]">*</span>
+              </label>
+              <div class="relative">
+                <div class="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-neutral-400 dark:text-neutral-500">
+                  <Lock class="w-4 h-4" />
+                </div>
+                <input 
+                  type="password" 
+                  id="currentPasswordInput" 
+                  name="currentPassword" 
+                  required
+                  autocomplete="current-password"
+                  placeholder="Ingresa tu contraseña actual" 
+                  class="w-full pl-10 pr-14 py-3 rounded-xl bg-white dark:bg-[#111111] border border-[#E5DFD5] dark:border-[#282828] text-[#1F1B16] dark:text-white admin-input focus:outline-none focus:border-[#2F4B3A] focus:ring-1 focus:ring-[#2F4B3A] transition-all"
+                />
+                <button 
+                  type="button" 
+                  id="toggleCurrentPasswordVisibilityBtn" 
+                  class="absolute inset-y-0 right-0 pr-3.5 flex items-center text-neutral-400 hover:text-neutral-600 dark:text-neutral-500 dark:hover:text-neutral-300 transition-colors cursor-pointer"
+                  aria-label="Ver u ocultar contraseña actual"
+                >
+                  <span class="text-[10px] uppercase font-bold tracking-wider">Ver</span>
+                </button>
+              </div>
+            </div>
+
             <!-- New Password Input -->
             <div>
               <label for="newPasswordInput" class="block admin-label text-neutral-700 dark:text-neutral-300 mb-1.5">
@@ -441,15 +470,16 @@ const createdAtFormatted = currentUser.created_at
                   id="newPasswordInput" 
                   name="password" 
                   required
-                  minlength="6"
-                  placeholder="Mínimo 6 caracteres seguros" 
-                  class="w-full pl-10 pr-10 py-3 rounded-xl bg-white dark:bg-[#111111] border border-[#E5DFD5] dark:border-[#282828] text-[#1F1B16] dark:text-white admin-input focus:outline-none focus:border-[#2F4B3A] focus:ring-1 focus:ring-[#2F4B3A] transition-all"
+                  minlength="10"
+                  autocomplete="new-password"
+                  placeholder="Mínimo 10 caracteres seguros" 
+                  class="w-full pl-10 pr-14 py-3 rounded-xl bg-white dark:bg-[#111111] border border-[#E5DFD5] dark:border-[#282828] text-[#1F1B16] dark:text-white admin-input focus:outline-none focus:border-[#2F4B3A] focus:ring-1 focus:ring-[#2F4B3A] transition-all"
                 />
                 <button 
                   type="button" 
                   id="togglePasswordVisibilityBtn1" 
-                  class="absolute inset-y-0 right-0 pr-3.5 flex items-center text-neutral-400 hover:text-neutral-600 dark:text-neutral-500 dark:hover:text-neutral-300 transition-colors"
-                  aria-label="Ver u ocultar contraseña"
+                  class="absolute inset-y-0 right-0 pr-3.5 flex items-center text-neutral-400 hover:text-neutral-600 dark:text-neutral-500 dark:hover:text-neutral-300 transition-colors cursor-pointer"
+                  aria-label="Ver u ocultar nueva contraseña"
                 >
                   <span class="text-[10px] uppercase font-bold tracking-wider">Ver</span>
                 </button>
@@ -470,15 +500,16 @@ const createdAtFormatted = currentUser.created_at
                   id="confirmPasswordInput" 
                   name="confirmPassword" 
                   required
-                  minlength="6"
+                  minlength="10"
+                  autocomplete="new-password"
                   placeholder="Repite la nueva contraseña" 
-                  class="w-full pl-10 pr-10 py-3 rounded-xl bg-white dark:bg-[#111111] border border-[#E5DFD5] dark:border-[#282828] text-[#1F1B16] dark:text-white admin-input focus:outline-none focus:border-[#2F4B3A] focus:ring-1 focus:ring-[#2F4B3A] transition-all"
+                  class="w-full pl-10 pr-14 py-3 rounded-xl bg-white dark:bg-[#111111] border border-[#E5DFD5] dark:border-[#282828] text-[#1F1B16] dark:text-white admin-input focus:outline-none focus:border-[#2F4B3A] focus:ring-1 focus:ring-[#2F4B3A] transition-all"
                 />
                 <button 
                   type="button" 
                   id="togglePasswordVisibilityBtn2" 
-                  class="absolute inset-y-0 right-0 pr-3.5 flex items-center text-neutral-400 hover:text-neutral-600 dark:text-neutral-500 dark:hover:text-neutral-300 transition-colors"
-                  aria-label="Ver u ocultar contraseña"
+                  class="absolute inset-y-0 right-0 pr-3.5 flex items-center text-neutral-400 hover:text-neutral-600 dark:text-neutral-500 dark:hover:text-neutral-300 transition-colors cursor-pointer"
+                  aria-label="Ver u ocultar confirmación"
                 >
                   <span class="text-[10px] uppercase font-bold tracking-wider">Ver</span>
                 </button>
@@ -498,10 +529,14 @@ const createdAtFormatted = currentUser.created_at
 
             <!-- Password Requirements Pill List -->
             <div class="p-3 rounded-xl bg-[#FAF6F0] dark:bg-[#111111] border border-[#E5DFD5] dark:border-[#282828] text-[11px] text-neutral-600 dark:text-neutral-400 space-y-1">
-              <span class="font-semibold text-neutral-700 dark:text-neutral-300 block mb-1">Recomendaciones de seguridad:</span>
+              <span class="font-semibold text-neutral-700 dark:text-neutral-300 block mb-1">Requisitos de seguridad:</span>
               <div class="flex items-center gap-1.5">
                 <span class="w-1.5 h-1.5 rounded-full bg-[#2F4B3A]"></span>
-                <span>Longitud mínima de 6 caracteres (recomendado 8 o más).</span>
+                <span>Longitud mínima obligatoria de 10 caracteres.</span>
+              </div>
+              <div class="flex items-center gap-1.5">
+                <span class="w-1.5 h-1.5 rounded-full bg-[#2F4B3A]"></span>
+                <span>Debes confirmar tu contraseña actual antes de guardar cambios.</span>
               </div>
               <div class="flex items-center gap-1.5">
                 <span class="w-1.5 h-1.5 rounded-full bg-[#2F4B3A]"></span>
@@ -786,6 +821,7 @@ const createdAtFormatted = currentUser.created_at
   // 3. SEGURIDAD & CONTRASEÑA
   // ==========================================
   const changePasswordForm = document.getElementById('changePasswordForm') as HTMLFormElement | null;
+  const currentPasswordInput = document.getElementById('currentPasswordInput') as HTMLInputElement | null;
   const newPasswordInput = document.getElementById('newPasswordInput') as HTMLInputElement | null;
   const confirmPasswordInput = document.getElementById('confirmPasswordInput') as HTMLInputElement | null;
   const changePasswordBtn = document.getElementById('changePasswordBtn') as HTMLButtonElement | null;
@@ -793,6 +829,7 @@ const createdAtFormatted = currentUser.created_at
   const matchSuccess = document.getElementById('passwordMatchSuccess');
 
   // Toggle visibilidad de contraseña
+  const toggleCurrentBtn = document.getElementById('toggleCurrentPasswordVisibilityBtn');
   const toggleBtn1 = document.getElementById('togglePasswordVisibilityBtn1');
   const toggleBtn2 = document.getElementById('togglePasswordVisibilityBtn2');
 
@@ -807,6 +844,7 @@ const createdAtFormatted = currentUser.created_at
     }
   }
 
+  toggleCurrentBtn?.addEventListener('click', () => toggleInputType(currentPasswordInput, toggleCurrentBtn));
   toggleBtn1?.addEventListener('click', () => toggleInputType(newPasswordInput, toggleBtn1));
   toggleBtn2?.addEventListener('click', () => toggleInputType(confirmPasswordInput, toggleBtn2));
 
@@ -836,16 +874,31 @@ const createdAtFormatted = currentUser.created_at
   // Envío del cambio de contraseña
   changePasswordForm?.addEventListener('submit', async (e) => {
     e.preventDefault();
+    const currentPassword = currentPasswordInput?.value || '';
     const p1 = newPasswordInput?.value || '';
     const p2 = confirmPasswordInput?.value || '';
 
-    if (!p1 || p1.length < 6) {
-      showToast('La nueva contraseña debe tener al menos 6 caracteres.', true);
+    if (!currentPassword) {
+      showToast('Debes ingresar tu contraseña actual para confirmar el cambio.', true);
+      currentPasswordInput?.focus();
+      return;
+    }
+
+    if (!p1 || p1.length < 10) {
+      showToast('La nueva contraseña debe tener al menos 10 caracteres.', true);
+      newPasswordInput?.focus();
       return;
     }
 
     if (p1 !== p2) {
       showToast('Las contraseñas no coinciden.', true);
+      confirmPasswordInput?.focus();
+      return;
+    }
+
+    if (currentPassword === p1) {
+      showToast('La nueva contraseña debe ser diferente de la actual.', true);
+      newPasswordInput?.focus();
       return;
     }
 
@@ -855,11 +908,11 @@ const createdAtFormatted = currentUser.created_at
         changePasswordBtn.classList.add('opacity-60', 'pointer-events-none');
       }
 
-      // Invocar actualización de contraseña mediante el endpoint requerido
+      // Invocar actualización de contraseña con verificación de contraseña actual en backend
       const res = await fetch('/api/admin/profile/change-password', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ password: p1, confirmPassword: p2 }),
+        body: JSON.stringify({ currentPassword, password: p1, confirmPassword: p2 }),
       });
 
       const json = await res.json();

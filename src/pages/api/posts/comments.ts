@@ -3,19 +3,54 @@ import { supabaseAdmin } from '../../../lib/supabase';
 
 export const prerender = false;
 
+const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const JSON_HEADERS = {
+  'Content-Type': 'application/json',
+  'Cache-Control': 'no-store',
+};
+
 /**
  * GET /api/posts/comments?postId=UUID
- * Devuelve los comentarios públicos de una publicación, ordenados del más reciente al más antiguo.
- * No requiere autenticación (RLS permite SELECT público en public.comments).
+ * Devuelve los comentarios públicos de una publicación activa (`status = 'publicado'`),
+ * validando formato UUID para evitar errores SQL 500.
  */
 export const GET: APIRoute = async ({ url }) => {
   try {
-    const postId = url.searchParams.get('postId');
+    const postId = (url.searchParams.get('postId') || '').trim();
 
     if (!postId) {
       return new Response(
         JSON.stringify({ success: false, message: 'Se requiere el parámetro postId.' }),
-        { status: 400, headers: { 'Content-Type': 'application/json' } }
+        { status: 400, headers: JSON_HEADERS }
+      );
+    }
+
+    if (!UUID_REGEX.test(postId)) {
+      return new Response(
+        JSON.stringify({ success: false, message: 'El parámetro postId no tiene un formato UUID válido.' }),
+        { status: 400, headers: JSON_HEADERS }
+      );
+    }
+
+    // Verificar que el post exista y esté publicado antes de exponer comentarios
+    const { data: postCheck, error: postError } = await supabaseAdmin
+      .from('posts')
+      .select('id, status')
+      .eq('id', postId)
+      .maybeSingle();
+
+    if (postError) {
+      console.error('Error al verificar publicación en GET /api/posts/comments:', postError);
+      return new Response(
+        JSON.stringify({ success: false, message: 'No se pudieron consultar los comentarios.' }),
+        { status: 500, headers: JSON_HEADERS }
+      );
+    }
+
+    if (!postCheck || postCheck.status !== 'publicado') {
+      return new Response(
+        JSON.stringify({ success: false, message: 'La publicación solicitada no está disponible.' }),
+        { status: 404, headers: JSON_HEADERS }
       );
     }
 
@@ -28,27 +63,20 @@ export const GET: APIRoute = async ({ url }) => {
     if (error) {
       console.error('Error al obtener comentarios públicos:', error);
       return new Response(
-        JSON.stringify({ success: false, message: error.message }),
-        { status: 500, headers: { 'Content-Type': 'application/json' } }
+        JSON.stringify({ success: false, message: 'No se pudieron cargar los comentarios en este momento.' }),
+        { status: 500, headers: JSON_HEADERS }
       );
     }
 
     return new Response(
       JSON.stringify({ success: true, comments: comments || [] }),
-      {
-        status: 200,
-        headers: {
-          'Content-Type': 'application/json',
-          'Cache-Control': 'no-store',
-        },
-      }
+      { status: 200, headers: JSON_HEADERS }
     );
-  } catch (err: any) {
+  } catch (err) {
     console.error('Error no controlado en GET /api/posts/comments:', err);
     return new Response(
-      JSON.stringify({ success: false, message: err?.message || 'Error del servidor.' }),
-      { status: 500, headers: { 'Content-Type': 'application/json' } }
+      JSON.stringify({ success: false, message: 'Error interno al consultar comentarios.' }),
+      { status: 500, headers: JSON_HEADERS }
     );
   }
 };
-

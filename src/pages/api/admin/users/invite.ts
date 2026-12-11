@@ -5,6 +5,7 @@ import {
   isReservedAdminRoleName,
   isSuperAdminRole,
 } from '../../../../lib/auth';
+import { getSiteUrl } from '../../../../lib/mailer';
 import { recordAuditLog } from '../../../../lib/auditLog';
 
 export const prerender = false;
@@ -199,17 +200,8 @@ export const POST: APIRoute = async ({ request, locals }) => {
       }
     }
 
-    // 6. Configurar la URL de redirección hacia la ruta secreta de activación
-    const siteUrl = (import.meta.env.PUBLIC_SITE_URL as string) || 'https://870tivo-web.vercel.app';
-    const forwardedHost = request.headers.get('x-forwarded-host') || request.headers.get('host');
-    const forwardedProto = request.headers.get('x-forwarded-proto') || 'https';
-    let origin = forwardedHost ? `${forwardedProto}://${forwardedHost}` : new URL(request.url).origin;
-    if (import.meta.env.PROD && (origin.includes('localhost') || origin.startsWith('http://'))) {
-      origin = siteUrl;
-    }
-    const redirectTo = import.meta.env.PROD 
-      ? 'https://870tivo-web.vercel.app/2416f50b-da02-4a5b-86a8-61ae470ed3bd/setup-profile' 
-      : `${origin}/2416f50b-da02-4a5b-86a8-61ae470ed3bd/setup-profile`;
+    // 6. Configurar la URL de redirección usando getSiteUrl() / PUBLIC_SITE_URL (sin confiar en x-forwarded-host)
+    const redirectTo = `${getSiteUrl()}/2416f50b-da02-4a5b-86a8-61ae470ed3bd/setup-profile`;
 
     // 7. Enviar la invitación con Supabase Auth Admin
     const { data: authData, error: authError } = await supabaseAdmin.auth.admin.inviteUserByEmail(
