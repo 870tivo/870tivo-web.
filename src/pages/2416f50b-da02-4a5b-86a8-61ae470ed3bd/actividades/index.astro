@@ -1,225 +1,297 @@
 ---
 /**
  * src/pages/2416f50b-da02-4a5b-86a8-61ae470ed3bd/actividades/index.astro
- * (src/pages/admin/actividades/index.astro)
- * 
  * Módulo de Administración de Actividades y Eventos Culturales (870tivo Control Studio).
- * 
- * Características:
- * - Sistema de pestañas/toggles interactivos para las 4 categorías oficiales:
- *   Ciclos de Cine, Club de Lectura, Talleres y Encuentros (+ opción Todas).
- * - Sincronización fluida con query params de la URL (?categoria=...).
- * - Métricas y KPIs editoriales en tiempo real.
- * - Doble visualización: Tabla editorial responsiva y Grilla de afiches en proporción 16:10.
- * - Acciones rápidas: Editar, Eliminar (con modal de confirmación), Toggle de publicación y Enlace al portal público.
- * - Búsqueda server-side y filtrado client-side reactivo sin recarga obligatoria.
+ *
+ * Homologado con el estándar de Blog y Roles:
+ * - Guía Editorial, barra unificada de filtros (categorías sin emojis, AdminSelect estado, SearchInput).
+ * - Paginación server-side (10 por página con Pagination.astro) y vista dual Tabla / Grilla 16:10.
+ * - Flujo Borrador primero, estado Archivado, interruptor accesible role="switch" con confirmación.
+ * - Kit global: AdminSelect, AdminConfirmDialog, AdminToastHost (z-[110]), AdminFloatingAction y DraftRecoveryBanner.
+ * - Formateo explícito en zona horaria Colombia (America/Bogota) e hidratación completa de datos en edición.
  */
 
 import AdminLayout from '../../../layouts/AdminLayout.astro';
-import Button from '../../../components/common/Button.astro';
+import AdminFloatingAction from '../../../components/admin/AdminFloatingAction.astro';
 import ActivityEditorModal from '../../../components/admin/ActivityEditorModal.astro';
+import Card from '../../../components/common/Card.astro';
+import Button from '../../../components/common/Button.astro';
+import Pagination from '../../../components/common/Pagination.astro';
+import SearchInput from '../../../components/common/SearchInput.astro';
 import { supabaseAdmin } from '../../../lib/supabase';
 import { hasPermission } from '../../../lib/auth';
-import type { ActivityRow } from '../../../types/database';
+import type { ActivityCategory, ActivityRow } from '../../../types/database';
 import { ACTIVITY_CATEGORIES } from '../../../types/database';
 
 export const prerender = false;
 
-// 1. Verificación de sesión de usuario en SSR
+const ADMIN_BASE = '/2416f50b-da02-4a5b-86a8-61ae470ed3bd';
+const PAGE_SIZE = 10;
+
+// 1. Verificación de sesión SSR
 const user = Astro.locals.user;
 if (!user?.id) {
-  return Astro.redirect('/2416f50b-da02-4a5b-86a8-61ae470ed3bd/login?redirect=/2416f50b-da02-4a5b-86a8-61ae470ed3bd/actividades');
+  return Astro.redirect(`${ADMIN_BASE}/login?redirect=${ADMIN_BASE}/actividades`);
 }
 
-// 2. Verificación de permisos del módulo
+// 2. Verificación RBAC granular del módulo
 const isSuperAdmin = Boolean(Astro.locals.isSuperAdmin);
 const canRead = isSuperAdmin || (await hasPermission(user.id, 'actividades', 'read'));
 const canCreate = isSuperAdmin || (await hasPermission(user.id, 'actividades', 'create'));
 const canUpdate = isSuperAdmin || (await hasPermission(user.id, 'actividades', 'update'));
 const canDelete = isSuperAdmin || (await hasPermission(user.id, 'actividades', 'delete'));
-const canToggleVisibility = isSuperAdmin || (await hasPermission(user.id, 'actividades', 'toggle_visibility'));
+const canToggleVisibility =
+  isSuperAdmin || (await hasPermission(user.id, 'actividades', 'toggle_visibility'));
 
-// 3. Parámetros de URL para SSR
-const activeCategoryParam = (Astro.url.searchParams.get('categoria') || Astro.url.searchParams.get('category') || 'todas').toLowerCase();
-const searchQuery = (Astro.url.searchParams.get('search') || Astro.url.searchParams.get('q') || '').trim();
-const statusFilter = (Astro.url.searchParams.get('status') || 'all').trim().toLowerCase();
+// 3. Parámetros de URL para SSR (filtros, búsqueda, paginación y deep-links desde Dashboard)
+const validCategories = new Set<string>(['todas', 'ciclos-cine', 'club-lectura', 'talleres', 'encuentros']);
+const rawCategory = (
+  Astro.url.searchParams.get('categoria') ||
+  Astro.url.searchParams.get('category') ||
+  'todas'
+)
+  .trim()
+  .toLowerCase();
+const activeCategoryParam = validCategories.has(rawCategory) ? rawCategory : 'todas';
 
-// 4. Semillas de respaldo (Fallback) en caso de que la tabla aún esté en proceso de migración o vacía
-const FALLBACK_ACTIVITIES: ActivityRow[] = [
-  {
-    id: 'seed-cine-1',
-    slug: 'ciclo-cine-la-vendedora-de-rosas',
-    title: 'Ciclo de Cine Colombiano: La Vendedora de Rosas',
-    category: 'ciclos-cine',
-    description: 'Proyección especial y conversatorio alrededor de la obra icónica de Víctor Gaviria y el neorrealismo urbano.',
-    content: 'En este encuentro nos sumergiremos en las calles de Medellín a través de la mirada descarnada y poética de Víctor Gaviria.',
-    event_date: new Date(Date.now() + 5 * 24 * 60 * 60 * 1000).toISOString(),
-    location: 'Sala Audiovisual 870tivo',
-    cover_url: '/assets/logo/870.jpeg',
-    status: 'publicado',
-    is_published: true,
-    tags: ['Cine', 'Colombia', 'Neorrealismo', 'Víctor Gaviria'],
-    metadata: {
-      director: 'Víctor Gaviria',
-      release_year: 1998,
-      duration_min: 120,
-      country: 'Colombia',
-      trailer_url: 'https://youtube.com',
-    },
-    created_at: new Date(Date.now() - 3 * 24 * 60 * 60 * 1000).toISOString(),
-    updated_at: new Date(Date.now() - 3 * 24 * 60 * 60 * 1000).toISOString(),
-  },
-  {
-    id: 'seed-club-1',
-    slug: 'club-lectura-voces-memoria',
-    title: 'Club de Lectura: Voces de la Memoria y la Ficción',
-    category: 'club-lectura',
-    description: 'Lecturas y diálogos literarios en torno a relatos contemporáneos y narrativas territoriales.',
-    content: 'Una tarde dedicada a desmenuzar las páginas de la literatura latinoamericana reciente.',
-    event_date: new Date(Date.now() + 10 * 24 * 60 * 60 * 1000).toISOString(),
-    location: 'Biblioteca Comunitaria 870',
-    cover_url: '/assets/logo/870.jpeg',
-    status: 'publicado',
-    is_published: true,
-    tags: ['Literatura', 'Memoria', 'Crónica', 'Latinoamérica'],
-    metadata: {
-      book_title: 'Relato de un Náufrago / Crónicas Urbanas',
-      book_author: 'Varios Autores',
-      assigned_readings: 'Capítulos 1 a 4 y ensayo introductorio',
-    },
-    created_at: new Date(Date.now() - 6 * 24 * 60 * 60 * 1000).toISOString(),
-    updated_at: new Date(Date.now() - 6 * 24 * 60 * 60 * 1000).toISOString(),
-  },
-  {
-    id: 'seed-taller-1',
-    slug: 'taller-serigrafia-cartelismo',
-    title: 'Taller Práctico: Serigrafía y Cartelismo Popular',
-    category: 'talleres',
-    description: 'Formación creativa y técnica en artes gráficas, grabado artesanal e intervención visual urbana.',
-    content: 'Aprende los fundamentos de la serigrafía tradicional, desde el tensado y preparación de mallas.',
-    event_date: new Date(Date.now() + 14 * 24 * 60 * 60 * 1000).toISOString(),
-    location: 'Taller de Artes Gráficas 870',
-    cover_url: '/assets/logo/870.jpeg',
-    status: 'borrador',
-    is_published: false,
-    tags: ['Serigrafía', 'Grabado', 'Gráfica Popular', 'Técnica'],
-    metadata: {
-      facilitator: 'Colectivo Gráfico 870',
-      level: 'Principiante',
-      materials: 'Mallas serigráficas, tintas al agua y papel 220g incluidos',
-      capacity: 15,
-    },
-    created_at: new Date(Date.now() - 8 * 24 * 60 * 60 * 1000).toISOString(),
-    updated_at: new Date(Date.now() - 8 * 24 * 60 * 60 * 1000).toISOString(),
-  },
-  {
-    id: 'seed-encuentro-1',
-    slug: 'encuentro-dialogos-inmateriales',
-    title: 'Encuentro Abierto: Diálogos Inmateriales y Noche Acústica',
-    category: 'encuentros',
-    description: 'Jornada interdisciplinar con fanzines independientes, lecturas poéticas y música en vivo.',
-    content: 'Un espacio de intercambio libre para artistas, creadores y público general.',
-    event_date: new Date(Date.now() + 21 * 24 * 60 * 60 * 1000).toISOString(),
-    location: 'Patio Central 870tivo',
-    cover_url: '/assets/logo/870.jpeg',
-    status: 'publicado',
-    is_published: true,
-    tags: ['Fanzine', 'Poesía', 'Música Acústica', 'Feria'],
-    metadata: {
-      guests: 'Editores independientes invitados y cantautores locales',
-      event_format: 'Feria de autoedición, micrófono abierto y concierto acústico',
-    },
-    created_at: new Date(Date.now() - 12 * 24 * 60 * 60 * 1000).toISOString(),
-    updated_at: new Date(Date.now() - 12 * 24 * 60 * 60 * 1000).toISOString(),
-  },
-];
+const searchQuery = (
+  Astro.url.searchParams.get('search') ||
+  Astro.url.searchParams.get('q') ||
+  ''
+).trim();
 
-// 5. Consulta principal a Supabase
+const rawStatus = (Astro.url.searchParams.get('status') || 'all').trim().toLowerCase();
+const statusFilter: 'all' | 'publicado' | 'borrador' | 'archivado' =
+  rawStatus === 'publicado' || rawStatus === 'borrador' || rawStatus === 'archivado'
+    ? rawStatus
+    : 'all';
+
+const viewParam = Astro.url.searchParams.get('view') === 'grid' ? 'grid' : 'table';
+const pageParam = Math.max(1, parseInt(Astro.url.searchParams.get('page') || '1', 10) || 1);
+const shouldAutoOpenNew = Astro.url.searchParams.get('new') === '1' && canCreate;
+const editSlugParam = (Astro.url.searchParams.get('edit') || '').trim();
+
+// 4. Consultas reales a Supabase (sin FALLBACK_ACTIVITIES)
 let activities: ActivityRow[] = [];
-let allActivities: ActivityRow[] = [];
+let totalFiltered = 0;
+let dbErrorMessage = '';
+let initialEditActivity: ActivityRow | null = null;
+
+const counts = {
+  todas: 0,
+  'ciclos-cine': 0,
+  'club-lectura': 0,
+  talleres: 0,
+  encuentros: 0,
+  publicadas: 0,
+  borradores: 0,
+  archivadas: 0,
+};
 
 if (canRead) {
   try {
-    // Consulta de todos los registros para estadísticas y conteos exactos por pestaña
-    const { data: allData, error: allError } = await supabaseAdmin
+    // 4.1 Conteos globales por categoría y estado
+    const { data: metaRows, error: metaErr } = await supabaseAdmin
       .from('activities')
-      .select('*')
-      .order('event_date', { ascending: true });
+      .select('category, status, is_published');
 
-    if (allError) {
-      console.warn('Aviso al consultar activities en Supabase:', allError.message);
-      allActivities = FALLBACK_ACTIVITIES;
-    } else if (allData && allData.length > 0) {
-      allActivities = allData as ActivityRow[];
-    } else {
-      allActivities = FALLBACK_ACTIVITIES;
+    if (metaErr) {
+      dbErrorMessage = metaErr.message;
+    } else if (metaRows) {
+      counts.todas = metaRows.length;
+      for (const row of metaRows) {
+        if (row.category in counts) {
+          counts[row.category as ActivityCategory] += 1;
+        }
+        if (row.status === 'publicado' && row.is_published) {
+          counts.publicadas += 1;
+        } else if (row.status === 'archivado') {
+          counts.archivadas += 1;
+        } else {
+          counts.borradores += 1;
+        }
+      }
     }
 
-    // Filtrado inicial para SSR
-    activities = allActivities.filter((act) => {
-      // Filtro por categoría
-      if (activeCategoryParam !== 'todas' && act.category !== activeCategoryParam) {
-        return false;
-      }
-      // Filtro por búsqueda
-      if (searchQuery) {
-        const q = searchQuery.toLowerCase();
-        const matchTitle = act.title.toLowerCase().includes(q);
-        const matchLoc = act.location.toLowerCase().includes(q);
-        const matchSlug = act.slug.toLowerCase().includes(q);
-        if (!matchTitle && !matchLoc && !matchSlug) return false;
-      }
-      // Filtro por estado
-      if (statusFilter === 'publicado' && act.status !== 'publicado') return false;
-      if (statusFilter === 'borrador' && act.status !== 'borrador') return false;
-      if (statusFilter === 'archivado' && act.status !== 'archivado') return false;
+    // 4.2 Consulta filtrada y paginada server-side (10 por página)
+    let query = supabaseAdmin.from('activities').select('*', { count: 'exact' });
 
-      return true;
-    });
+    if (activeCategoryParam !== 'todas') {
+      query = query.eq('category', activeCategoryParam);
+    }
 
+    if (statusFilter === 'publicado') {
+      query = query.eq('status', 'publicado').eq('is_published', true);
+    } else if (statusFilter === 'borrador') {
+      query = query.eq('status', 'borrador');
+    } else if (statusFilter === 'archivado') {
+      query = query.eq('status', 'archivado');
+    }
+
+    if (searchQuery) {
+      const safeSearch = searchQuery.replace(/[%_,]/g, '');
+      if (safeSearch) {
+        query = query.or(
+          `title.ilike.%${safeSearch}%,location.ilike.%${safeSearch}%,slug.ilike.%${safeSearch}%`
+        );
+      }
+    }
+
+    const from = (pageParam - 1) * PAGE_SIZE;
+    const to = from + PAGE_SIZE - 1;
+
+    const { data: pageRows, count: filteredCount, error: pageErr } = await query
+      .order('event_date', { ascending: false })
+      .range(from, to);
+
+    if (pageErr) {
+      dbErrorMessage = pageErr.message;
+    } else {
+      activities = (pageRows as ActivityRow[]) || [];
+      totalFiltered = filteredCount ?? activities.length;
+    }
+
+    // 4.3 Deep-link ?edit=<slug> desde el Dashboard
+    if (editSlugParam && canUpdate) {
+      const inPage = activities.find((a) => a.slug === editSlugParam);
+      if (inPage) {
+        initialEditActivity = inPage;
+      } else {
+        const { data: targetRow } = await supabaseAdmin
+          .from('activities')
+          .select('*')
+          .eq('slug', editSlugParam)
+          .maybeSingle();
+        if (targetRow) {
+          initialEditActivity = targetRow as ActivityRow;
+        }
+      }
+    }
   } catch (err: any) {
-    console.error('Excepción al conectar con Supabase en /admin/actividades:', err);
-    allActivities = FALLBACK_ACTIVITIES;
-    activities = FALLBACK_ACTIVITIES;
+    console.error('Excepción al consultar activities en /actividades:', err);
+    dbErrorMessage = err?.message || 'Error de conexión con Supabase.';
   }
 }
 
-// 6. Conteo por categorías para los badges de las pestañas
-const counts = {
-  todas: allActivities.length,
-  'ciclos-cine': allActivities.filter((a) => a.category === 'ciclos-cine').length,
-  'club-lectura': allActivities.filter((a) => a.category === 'club-lectura').length,
-  talleres: allActivities.filter((a) => a.category === 'talleres').length,
-  encuentros: allActivities.filter((a) => a.category === 'encuentros').length,
-  publicadas: allActivities.filter((a) => a.is_published || a.status === 'publicado').length,
-  borradores: allActivities.filter((a) => !a.is_published || a.status === 'borrador').length,
-};
+const totalPages = Math.max(1, Math.ceil(totalFiltered / PAGE_SIZE));
+const currentPage = Math.min(pageParam, totalPages);
 
-// 7. Formateador de fecha y hora en español
-function formatDateTime(dateStr: string) {
+// 5. Helpers de URL preservando filtros
+function buildFilterUrl(overrides: {
+  categoria?: string;
+  status?: string;
+  search?: string;
+  page?: number;
+  view?: 'table' | 'grid';
+}): string {
+  const params = new URLSearchParams();
+  const nextCat = overrides.categoria ?? activeCategoryParam;
+  const nextStatus = overrides.status ?? statusFilter;
+  const nextSearch = overrides.search ?? searchQuery;
+  const nextPage = overrides.page ?? 1;
+  const nextView = overrides.view ?? viewParam;
+
+  if (nextCat && nextCat !== 'todas') params.set('categoria', nextCat);
+  if (nextStatus && nextStatus !== 'all') params.set('status', nextStatus);
+  if (nextSearch) params.set('search', nextSearch);
+  if (nextView === 'grid') params.set('view', 'grid');
+  if (nextPage > 1) params.set('page', String(nextPage));
+
+  const qs = params.toString();
+  return qs ? `?${qs}` : `${ADMIN_BASE}/actividades`;
+}
+
+function getPageUrl(p: number): string {
+  return buildFilterUrl({ page: p });
+}
+
+// 6. Formateo explícito en zona horaria Colombia (America/Bogota)
+function formatDateTimeColombia(dateStr: string): { date: string; time: string } {
   try {
     const d = new Date(dateStr);
-    return new Intl.DateTimeFormat('es-CO', {
+    if (isNaN(d.getTime())) return { date: dateStr, time: '' };
+    const date = new Intl.DateTimeFormat('es-CO', {
+      timeZone: 'America/Bogota',
       day: '2-digit',
       month: 'short',
       year: 'numeric',
+    }).format(d);
+    const time = new Intl.DateTimeFormat('es-CO', {
+      timeZone: 'America/Bogota',
       hour: '2-digit',
       minute: '2-digit',
       hour12: true,
     }).format(d);
+    return { date, time };
   } catch {
-    return dateStr;
+    return { date: dateStr, time: '' };
   }
 }
 
-// Determinar si una fecha ya pasó
-function isPastEvent(dateStr: string) {
+function isPastEvent(dateStr: string): boolean {
   try {
     return new Date(dateStr).getTime() < Date.now();
   } catch {
     return false;
   }
 }
+
+// 7. Tabs de categorías (sin emojis, con indicador cromático sobrio del sistema de diseño)
+const CATEGORY_TABS: Array<{
+  id: 'todas' | ActivityCategory;
+  label: string;
+  dotClass: string;
+  activeClass: string;
+  count: number;
+}> = [
+  {
+    id: 'todas',
+    label: 'Todas',
+    dotClass: 'bg-[#E4572E]',
+    activeClass: 'bg-[#E4572E]/15 border-[#E4572E]/35 text-[#E4572E] shadow-xs',
+    count: counts.todas,
+  },
+  {
+    id: 'ciclos-cine',
+    label: 'Ciclos de Cine',
+    dotClass: 'bg-[#E4572E]',
+    activeClass: 'bg-[#E4572E]/15 border-[#E4572E]/35 text-[#E4572E] shadow-xs',
+    count: counts['ciclos-cine'],
+  },
+  {
+    id: 'club-lectura',
+    label: 'Club de Lectura',
+    dotClass: 'bg-[#2F4B3A] dark:bg-[#A7C7B3]',
+    activeClass: 'bg-[#2F4B3A]/15 border-[#2F4B3A]/35 text-[#2F4B3A] dark:text-[#A7C7B3] shadow-xs',
+    count: counts['club-lectura'],
+  },
+  {
+    id: 'talleres',
+    label: 'Talleres',
+    dotClass: 'bg-[#F2B134]',
+    activeClass: 'bg-[#F2B134]/20 border-[#F2B134]/40 text-[#966B0D] dark:text-[#F2B134] shadow-xs',
+    count: counts.talleres,
+  },
+  {
+    id: 'encuentros',
+    label: 'Encuentros',
+    dotClass: 'bg-neutral-400',
+    activeClass:
+      'bg-[#1F1B16]/10 dark:bg-white/15 border-[#1F1B16]/25 dark:border-white/25 text-[#1F1B16] dark:text-white shadow-xs',
+    count: counts.encuentros,
+  },
+];
+
+// Serializar actividades de forma segura para hidratación completa al editar (sin riesgo XSS)
+const serializedPayload = JSON.stringify({
+  activities,
+  initialEditActivity,
+  autoOpenNew: shouldAutoOpenNew,
+  activeCategory: activeCategoryParam,
+}).replace(/</g, '\\u003c');
+
+const hasActiveFilters =
+  activeCategoryParam !== 'todas' || statusFilter !== 'all' || Boolean(searchQuery);
 ---
 
 <AdminLayout
@@ -236,243 +308,155 @@ function isPastEvent(dateStr: string) {
       </div>
       <h3 class="admin-modal-title text-[#1F1B16] dark:text-white mb-2">Acceso Restringido</h3>
       <p class="admin-page-subtitle text-[#78716A] dark:text-neutral-400 mb-6">
-        No tienes los permisos necesarios para visualizar la agenda de actividades culturales. Contacta a un administrador para solicitar el permiso <code class="text-[#E4572E] dark:text-amber-400 bg-[#FAF6F0] dark:bg-neutral-800 px-1.5 py-0.5 rounded">actividades.read</code>.
+        No tienes los permisos necesarios para visualizar la agenda de actividades culturales. Contacta a un administrador para solicitar el permiso{' '}
+        <code class="admin-data text-[#E4572E] dark:text-amber-400 bg-[#FAF6F0] dark:bg-neutral-800 px-1.5 py-0.5 rounded">
+          actividades.read
+        </code>
+        .
       </p>
       <a
-        href="/2416f50b-da02-4a5b-86a8-61ae470ed3bd/dashboard"
-        class="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-[#1F1B16] dark:bg-neutral-800 hover:bg-[#E4572E] dark:hover:bg-neutral-700 text-white text-xs font-semibold transition-colors"
+        href={`${ADMIN_BASE}/dashboard`}
+        class="admin-tab inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-[#1F1B16] dark:bg-neutral-800 hover:bg-[#E4572E] dark:hover:bg-neutral-700 text-white"
       >
         Volver al Panel Principal
       </a>
     </div>
   ) : (
-  <div class="space-y-6">
+    <div class="space-y-6">
+      <!-- ── CABECERA PRINCIPAL & ACCIONES ── -->
+      <div class="flex flex-col md:flex-row md:items-center justify-between gap-4">
+        <div>
+          <div class="flex flex-wrap items-center gap-2 mb-1.5">
+            <span class="admin-eyebrow text-[#E4572E]">Agenda & Programación Cultural</span>
+            <span class="admin-meta px-2.5 py-0.5 rounded-full bg-white dark:bg-[#181818] border border-[#E5DFD5] dark:border-[#282828] text-[#1F1B16] dark:text-neutral-300">
+              <span class="font-mono tabular-nums font-semibold">{counts.todas}</span> actividades registradas
+            </span>
+          </div>
 
-    <!-- ── CABECERA PRINCIPAL & ACCIONES ── -->
-    <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
-      <div>
-        <div class="flex flex-wrap items-center gap-2 mb-2 font-sans">
-          <span class="admin-eyebrow text-[#E4572E]">
-            Agenda & Programación Cultural
-          </span>
-          <span class="text-xs px-2.5 py-0.5 rounded-full bg-white dark:bg-[#1E1E1E] border border-[#E5DFD5] dark:border-[#282828] text-[#1F1B16] dark:text-[#FAF6F0] font-semibold">
-            <span class="font-mono tabular-nums">{allActivities.length}</span> Eventos en Base
-          </span>
-          <span class="text-xs px-2.5 py-0.5 rounded-full bg-[#2F4B3A]/10 dark:bg-[#2F4B3A]/25 border border-[#2F4B3A]/30 text-[#2F4B3A] dark:text-[#A7C7B3] font-medium font-mono">
-            Storage: activities (16:10)
-          </span>
+          <h1 class="admin-page-title text-[#1F1B16] dark:text-white">
+            Actividades & Eventos
+          </h1>
+          <p class="admin-page-subtitle text-[#78716A] dark:text-neutral-300 mt-1 max-w-2xl">
+            Programa ciclos de cine, sesiones de lectura, talleres prácticos y encuentros comunitarios, y controla su visibilidad en la agenda pública de 870tivo.
+          </p>
         </div>
 
-        <h1 class="admin-page-title text-[#1F1B16] dark:text-white">
-          Gestión de Actividades Culturales
-        </h1>
-        <p class="admin-page-subtitle text-[#78716A] dark:text-neutral-400 mt-1 max-w-3xl">
-          Programa y administra proyecciones, sesiones de lectura, talleres prácticos y encuentros comunitarios. Carga afiches con relación de aspecto 16:10 y sincroniza la visibilidad en el portal público de 870tivo.
-        </p>
-      </div>
-
-      <!-- Acciones de Cabecera -->
-      <div class="flex flex-wrap items-center gap-2.5 shrink-0">
-        <!-- Ver Portal Público -->
-        <a
-          href="/actividades"
-          target="_blank"
-          rel="noopener noreferrer"
-          class="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl bg-white dark:bg-[#181818] hover:bg-[#FAF6F0] dark:hover:bg-[#222222] text-[#1F1B16] dark:text-[#FAF6F0] hover:text-[#E4572E] border border-[#E5DFD5] dark:border-[#282828] text-xs font-semibold transition-all shadow-xs"
-        >
-          <span>Ver Agenda Pública</span>
-          <svg class="w-3.5 h-3.5 text-[#78716A] dark:text-neutral-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10 6H6a2 2 0 00-2 2v10a2 2 0 002 2h10a2 2 0 002-2v-4M14 4h6m0 0v6m0-6L10 14" />
-          </svg>
-        </a>
-
-        <!-- Botón Nueva Actividad -->
-        {canCreate && (
-          <Button
-            variant="primary"
-            id="openCreateActivityBtn"
-            size="md"
-            class="shadow-sm"
+        <div class="flex flex-wrap items-center gap-2.5 shrink-0">
+          <a
+            href="/actividades"
+            target="_blank"
+            rel="noopener noreferrer"
+            class="admin-tab inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-white dark:bg-[#181818] hover:bg-[#FAF6F0] dark:hover:bg-[#222222] text-[#1F1B16] dark:text-[#FAF6F0] hover:text-[#E4572E] border border-[#E5DFD5] dark:border-[#282828] shadow-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#E4572E]"
           >
-            <svg class="w-4 h-4 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M12 4v16m8-8H4" />
+            <span>Ver Agenda Pública</span>
+            <svg class="w-3.5 h-3.5 text-[#78716A] dark:text-neutral-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10 6H6a2 2 0 00-2 2v10a2 2 0 002 2h10a2 2 0 002-2v-4M14 4h6m0 0v6m0-6L10 14" />
             </svg>
-            <span id="createBtnText">Nueva Actividad</span>
-          </Button>
-        )}
-      </div>
-    </div>
+          </a>
 
-    <!-- ── MÉTRICAS Y KPIS EDITORIALES ── -->
-    <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
-      <!-- Total -->
-      <div class="bg-white dark:bg-[#181818] p-3.5 rounded-2xl border border-[#E5DFD5] dark:border-[#282828] shadow-xs">
-        <span class="admin-kpi-label text-[#78716A] dark:text-neutral-400 block">Total</span>
-        <div class="flex items-baseline justify-between mt-1.5">
-          <span class="admin-kpi-value text-[#1F1B16] dark:text-white">{counts.todas}</span>
-          <span class="text-[10px] px-1.5 py-0.5 rounded bg-neutral-100 dark:bg-neutral-800 text-neutral-600 dark:text-neutral-300 font-mono font-medium tabular-nums">100%</span>
+          {canCreate && (
+            <Button variant="primary" id="openCreateActivityBtn" size="md">
+              <svg class="w-4 h-4 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M12 4v16m8-8H4" />
+              </svg>
+              <span id="createBtnText">Nueva Actividad</span>
+            </Button>
+          )}
         </div>
       </div>
 
-      <!-- Ciclos Cine -->
-      <div class="bg-white dark:bg-[#181818] p-3.5 rounded-2xl border border-[#E5DFD5] dark:border-[#282828] shadow-xs">
-        <span class="admin-kpi-label text-[#E4572E] block">🎬 Cine</span>
-        <div class="flex items-baseline justify-between mt-1.5">
-          <span class="admin-kpi-value text-[#1F1B16] dark:text-white">{counts['ciclos-cine']}</span>
-          <span class="w-2 h-2 rounded-full bg-[#E4572E]"></span>
+      <!-- ── BANNER DE GUÍA EDITORIAL ── -->
+      <Card
+        variant="default"
+        padding="sm"
+        class="flex flex-col xl:flex-row xl:items-center justify-between gap-4"
+      >
+        <div class="flex items-start sm:items-center gap-3.5">
+          <div class="p-2.5 rounded-xl bg-[#E4572E]/10 border border-[#E4572E]/25 text-[#E4572E] shrink-0">
+            <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z" />
+            </svg>
+          </div>
+          <div>
+            <div class="flex items-center gap-2 flex-wrap">
+              <h2 class="admin-label text-[#1F1B16] dark:text-white">
+                Guía Editorial de Programación
+              </h2>
+              <span class="admin-badge px-2 py-0.5 rounded-full bg-[#2F4B3A]/10 text-[#2F4B3A] dark:bg-[#2F4B3A]/25 dark:text-[#A7C7B3] border border-[#2F4B3A]/30">
+                Borrador primero
+              </span>
+            </div>
+            <p class="admin-helper-text text-[#78716A] dark:text-neutral-300 mt-1">
+              Crea cada evento en <strong class="text-[#1F1B16] dark:text-white">Borrador</strong> verificando fecha (hora Colombia), ubicación, afiche 16:10 y ficha técnica. Usa el interruptor para pasar a{' '}
+              <span class="text-[#2F4B3A] dark:text-[#A7C7B3] font-semibold">Publicado</span>, y mueve encuentros pasados a{' '}
+              <strong class="text-[#1F1B16] dark:text-white">Archivado</strong> sin perder su registro.
+            </p>
+          </div>
         </div>
-      </div>
 
-      <!-- Club Lectura -->
-      <div class="bg-white dark:bg-[#181818] p-3.5 rounded-2xl border border-[#E5DFD5] dark:border-[#282828] shadow-xs">
-        <span class="admin-kpi-label text-[#2F4B3A] dark:text-[#A7C7B3] block">📚 Lectura</span>
-        <div class="flex items-baseline justify-between mt-1.5">
-          <span class="admin-kpi-value text-[#1F1B16] dark:text-white">{counts['club-lectura']}</span>
-          <span class="w-2 h-2 rounded-full bg-[#2F4B3A]"></span>
-        </div>
-      </div>
-
-      <!-- Talleres -->
-      <div class="bg-white dark:bg-[#181818] p-3.5 rounded-2xl border border-[#E5DFD5] dark:border-[#282828] shadow-xs">
-        <span class="admin-kpi-label text-[#F2B134] block">🛠️ Talleres</span>
-        <div class="flex items-baseline justify-between mt-1.5">
-          <span class="admin-kpi-value text-[#1F1B16] dark:text-white">{counts.talleres}</span>
+        <div class="hidden xl:flex items-center gap-2.5 shrink-0 bg-[#FAF6F0] dark:bg-[#141414] px-3.5 py-2 rounded-xl border border-[#E5DFD5] dark:border-[#282828]">
           <span class="w-2 h-2 rounded-full bg-[#F2B134]"></span>
-        </div>
-      </div>
-
-      <!-- Encuentros -->
-      <div class="bg-white dark:bg-[#181818] p-3.5 rounded-2xl border border-[#E5DFD5] dark:border-[#282828] shadow-xs">
-        <span class="admin-kpi-label text-[#78716A] dark:text-neutral-300 block">🗣️ Encuentros</span>
-        <div class="flex items-baseline justify-between mt-1.5">
-          <span class="admin-kpi-value text-[#1F1B16] dark:text-white">{counts.encuentros}</span>
-          <span class="w-2 h-2 rounded-full bg-neutral-400"></span>
-        </div>
-      </div>
-
-      <!-- Estado: Publicadas -->
-      <div class="bg-white dark:bg-[#181818] p-3.5 rounded-2xl border border-[#E5DFD5] dark:border-[#282828] shadow-xs">
-        <span class="admin-kpi-label text-emerald-600 dark:text-emerald-400 block">Publicadas</span>
-        <div class="flex items-baseline justify-between mt-1.5">
-          <span class="admin-kpi-value text-emerald-600 dark:text-emerald-400">{counts.publicadas}</span>
-          <span class="admin-micro text-[#78716A] dark:text-neutral-400">
-            <span class="font-mono tabular-nums">{counts.borradores}</span> borrador
+          <span class="admin-micro text-[#1F1B16] dark:text-neutral-300">
+            Borrador (<span class="font-mono tabular-nums">{counts.borradores}</span>)
+          </span>
+          <span class="text-[#A8A29E] dark:text-neutral-600">&bull;</span>
+          <span class="w-2 h-2 rounded-full bg-[#2F4B3A] dark:bg-emerald-400"></span>
+          <span class="admin-micro text-[#1F1B16] dark:text-neutral-300">
+            Publicado (<span class="font-mono tabular-nums">{counts.publicadas}</span>)
+          </span>
+          <span class="text-[#A8A29E] dark:text-neutral-600">&bull;</span>
+          <span class="w-2 h-2 rounded-full bg-slate-400"></span>
+          <span class="admin-micro text-[#1F1B16] dark:text-neutral-300">
+            Archivado (<span class="font-mono tabular-nums">{counts.archivadas}</span>)
           </span>
         </div>
-      </div>
-    </div>
+      </Card>
 
-    <!-- ── SISTEMA DE TOGGLES / PESTAÑAS POR CATEGORÍA ── -->
-    <div class="bg-white dark:bg-[#181818] rounded-2xl border border-[#E5DFD5] dark:border-[#282828] p-2.5 sm:p-3 shadow-xs">
-      <div class="flex flex-col md:flex-row md:items-center justify-between gap-3">
-
-        <!-- Tabs de Categoría -->
-        <div 
-          class="flex items-center gap-1.5 overflow-x-auto no-scrollbar py-0.5" 
-          id="activityCategoryTabs" 
-          role="tablist"
-          aria-label="Filtrar actividades por categoría"
-        >
-          <!-- Tab: Todas -->
-          <button
-            type="button"
-            role="tab"
-            data-tab="todas"
-            aria-selected={activeCategoryParam === 'todas' ? 'true' : 'false'}
-            class={`category-tab-btn admin-tab flex items-center gap-2 px-3.5 py-2 rounded-xl transition-all cursor-pointer select-none shrink-0 border ${
-              activeCategoryParam === 'todas'
-                ? 'bg-[#1F1B16] text-white border-[#1F1B16] dark:bg-white dark:text-[#141414] dark:border-white shadow-xs'
-                : 'bg-[#FAF6F0] dark:bg-[#1E1E1E] text-[#78716A] dark:text-neutral-400 border-transparent hover:text-[#1F1B16] dark:hover:text-white hover:border-[#E5DFD5] dark:hover:border-[#333333]'
-            }`}
+      <!-- ── BARRA UNIFICADA DE FILTROS, CATEGORÍAS, BÚSQUEDA Y VISTA ── -->
+      <Card variant="subtle" padding="sm" class="space-y-3">
+        <!-- Fila 1: Tabs de categoría + Switch Tabla / Grilla 16:10 -->
+        <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+          <div
+            class="flex flex-wrap items-center gap-1.5"
+            role="tablist"
+            aria-label="Filtrar actividades por categoría"
           >
-            <span>Todas</span>
-            <span class="text-[10px] px-1.5 py-0.2 rounded-full bg-black/10 dark:bg-black/20 font-mono font-semibold tabular-nums">
-              {counts.todas}
-            </span>
-          </button>
+            {CATEGORY_TABS.map((tab) => {
+              const isSelected = activeCategoryParam === tab.id;
+              return (
+                <a
+                  href={buildFilterUrl({ categoria: tab.id, page: 1 })}
+                  role="tab"
+                  aria-selected={isSelected ? 'true' : 'false'}
+                  class={`admin-tab inline-flex items-center gap-2 px-3 py-1.5 rounded-xl whitespace-nowrap border focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#E4572E] ${
+                    isSelected
+                      ? tab.activeClass
+                      : 'border-transparent text-[#78716A] dark:text-neutral-400 hover:text-[#1F1B16] dark:hover:text-white hover:bg-black/5 dark:hover:bg-white/5'
+                  }`}
+                >
+                  <span class={`w-1.5 h-1.5 rounded-full ${tab.dotClass}`}></span>
+                  <span>{tab.label}</span>
+                  <span class="font-mono text-[11px] tabular-nums opacity-80">({tab.count})</span>
+                </a>
+              );
+            })}
+          </div>
 
-          <!-- Tab: Ciclos de Cine -->
-          <button
-            type="button"
-            role="tab"
-            data-tab="ciclos-cine"
-            aria-selected={activeCategoryParam === 'ciclos-cine' ? 'true' : 'false'}
-            class={`category-tab-btn admin-tab flex items-center gap-2 px-3.5 py-2 rounded-xl transition-all cursor-pointer select-none shrink-0 border ${
-              activeCategoryParam === 'ciclos-cine'
-                ? 'bg-[#E4572E] text-white border-[#E4572E] shadow-xs'
-                : 'bg-[#FAF6F0] dark:bg-[#1E1E1E] text-[#78716A] dark:text-neutral-400 border-transparent hover:text-[#E4572E] hover:border-[#E4572E]/30'
-            }`}
+          <!-- Switch Tabla / Grilla 16:10 -->
+          <div
+            class="inline-flex items-center p-1 rounded-xl bg-white dark:bg-[#181818] border border-[#E5DFD5] dark:border-[#282828] shrink-0 self-start lg:self-auto"
+            role="group"
+            aria-label="Cambiar modo de visualización"
           >
-            <span>🎬 Ciclos de Cine</span>
-            <span class="text-[10px] px-1.5 py-0.2 rounded-full bg-black/10 dark:bg-black/20 font-mono font-semibold tabular-nums">
-              {counts['ciclos-cine']}
-            </span>
-          </button>
-
-          <!-- Tab: Club de Lectura -->
-          <button
-            type="button"
-            role="tab"
-            data-tab="club-lectura"
-            aria-selected={activeCategoryParam === 'club-lectura' ? 'true' : 'false'}
-            class={`category-tab-btn admin-tab flex items-center gap-2 px-3.5 py-2 rounded-xl transition-all cursor-pointer select-none shrink-0 border ${
-              activeCategoryParam === 'club-lectura'
-                ? 'bg-[#2F4B3A] text-white border-[#2F4B3A] shadow-xs'
-                : 'bg-[#FAF6F0] dark:bg-[#1E1E1E] text-[#78716A] dark:text-neutral-400 border-transparent hover:text-[#2F4B3A] dark:hover:text-[#A7C7B3] hover:border-[#2F4B3A]/30'
-            }`}
-          >
-            <span>📚 Club de Lectura</span>
-            <span class="text-[10px] px-1.5 py-0.2 rounded-full bg-black/10 dark:bg-black/20 font-mono font-semibold tabular-nums">
-              {counts['club-lectura']}
-            </span>
-          </button>
-
-          <!-- Tab: Talleres -->
-          <button
-            type="button"
-            role="tab"
-            data-tab="talleres"
-            aria-selected={activeCategoryParam === 'talleres' ? 'true' : 'false'}
-            class={`category-tab-btn admin-tab flex items-center gap-2 px-3.5 py-2 rounded-xl transition-all cursor-pointer select-none shrink-0 border ${
-              activeCategoryParam === 'talleres'
-                ? 'bg-[#F2B134] text-[#1F1B16] border-[#F2B134] shadow-xs'
-                : 'bg-[#FAF6F0] dark:bg-[#1E1E1E] text-[#78716A] dark:text-neutral-400 border-transparent hover:text-[#F2B134] hover:border-[#F2B134]/30'
-            }`}
-          >
-            <span>🛠️ Talleres</span>
-            <span class="text-[10px] px-1.5 py-0.2 rounded-full bg-black/10 dark:bg-black/20 font-mono font-semibold tabular-nums">
-              {counts.talleres}
-            </span>
-          </button>
-
-          <!-- Tab: Encuentros -->
-          <button
-            type="button"
-            role="tab"
-            data-tab="encuentros"
-            aria-selected={activeCategoryParam === 'encuentros' ? 'true' : 'false'}
-            class={`category-tab-btn admin-tab flex items-center gap-2 px-3.5 py-2 rounded-xl transition-all cursor-pointer select-none shrink-0 border ${
-              activeCategoryParam === 'encuentros'
-                ? 'bg-[#1F1B16] text-white border-[#1F1B16] dark:bg-white dark:text-[#141414] dark:border-white shadow-xs'
-                : 'bg-[#FAF6F0] dark:bg-[#1E1E1E] text-[#78716A] dark:text-neutral-400 border-transparent hover:text-[#1F1B16] dark:hover:text-white hover:border-[#E5DFD5] dark:hover:border-[#333333]'
-            }`}
-          >
-            <span>🗣️ Encuentros</span>
-            <span class="text-[10px] px-1.5 py-0.2 rounded-full bg-black/10 dark:bg-black/20 font-mono font-semibold tabular-nums">
-              {counts.encuentros}
-            </span>
-          </button>
-        </div>
-
-        <!-- Selector de Vista (Tabla vs Cuadrícula 16:10) -->
-        <div class="flex items-center gap-1.5 shrink-0 border-t md:border-t-0 pt-2 md:pt-0 border-[#E5DFD5] dark:border-[#282828]">
-          <span class="text-[11px] text-[#78716A] dark:text-neutral-400 font-medium hidden sm:inline">Vista:</span>
-          <div class="inline-flex p-1 rounded-xl bg-[#FAF6F0] dark:bg-[#141414] border border-[#E5DFD5] dark:border-[#282828]">
             <button
               type="button"
               id="viewTableBtn"
-              class="px-2.5 py-1 rounded-lg text-xs font-semibold transition-all cursor-pointer bg-white dark:bg-[#202020] text-[#1F1B16] dark:text-white shadow-xs flex items-center gap-1.5"
-              title="Vista de Tabla Editorial"
+              aria-pressed={viewParam === 'table' ? 'true' : 'false'}
+              class={`admin-tab px-3 py-1 rounded-lg cursor-pointer inline-flex items-center gap-1.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#E4572E] ${
+                viewParam === 'table'
+                  ? 'bg-[#FAF6F0] dark:bg-[#282828] text-[#1F1B16] dark:text-white shadow-xs'
+                  : 'text-[#78716A] dark:text-neutral-400 hover:text-[#1F1B16] dark:hover:text-white'
+              }`}
             >
               <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                 <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6h16M4 10h16M4 14h16M4 18h16" />
@@ -482,8 +466,12 @@ function isPastEvent(dateStr: string) {
             <button
               type="button"
               id="viewGridBtn"
-              class="px-2.5 py-1 rounded-lg text-xs font-medium transition-all cursor-pointer text-[#78716A] dark:text-neutral-400 hover:text-[#1F1B16] dark:hover:text-white flex items-center gap-1.5"
-              title="Vista en Grilla de Afiches (16:10)"
+              aria-pressed={viewParam === 'grid' ? 'true' : 'false'}
+              class={`admin-tab px-3 py-1 rounded-lg cursor-pointer inline-flex items-center gap-1.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#E4572E] ${
+                viewParam === 'grid'
+                  ? 'bg-[#FAF6F0] dark:bg-[#282828] text-[#1F1B16] dark:text-white shadow-xs'
+                  : 'text-[#78716A] dark:text-neutral-400 hover:text-[#1F1B16] dark:hover:text-white'
+              }`}
             >
               <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                 <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2H6a2 2 0 01-2-2V6zM14 6a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2h-2a2 2 0 01-2-2V6zM4 16a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2H6a2 2 0 01-2-2v-2zM14 16a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2h-2a2 2 0 01-2-2v-2z" />
@@ -492,897 +480,783 @@ function isPastEvent(dateStr: string) {
             </button>
           </div>
         </div>
-      </div>
-    </div>
 
-    <!-- ── BARRA DE BÚSQUEDA Y FILTRO DE ESTADO ── -->
-    <div class="flex flex-col sm:flex-row items-center justify-between gap-3">
-      <!-- Buscador dinámico -->
-      <div class="w-full sm:max-w-md">
-        <div class="relative">
-          <input
-            type="text"
-            id="activitySearchInput"
-            value={searchQuery}
-            placeholder="Buscar por título, lugar o slug..."
-            class="w-full pl-9 pr-4 py-2 admin-input bg-white dark:bg-[#181818] border border-[#E5DFD5] dark:border-[#282828] rounded-xl text-[#1F1B16] dark:text-white focus:outline-none focus:border-[#E4572E] transition-colors"
-          />
-          <svg class="w-4 h-4 text-[#78716A] dark:text-neutral-400 absolute left-3 top-2.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
-          </svg>
+        <!-- Fila 2: AdminSelect de Estado + SearchInput -->
+        <div class="flex flex-col sm:flex-row sm:items-center gap-3 pt-3 border-t border-[#E5DFD5]/70 dark:border-[#282828]">
+          <div class="relative w-full sm:w-56 shrink-0">
+            <select
+              id="activityStatusSelect"
+              data-admin-select
+              aria-label="Filtrar actividades por estado"
+              class="w-full pl-3.5 pr-9 py-2 bg-white dark:bg-[#141414] border border-[#E5DFD5] dark:border-[#282828] rounded-xl admin-input text-[#1F1B16] dark:text-neutral-200 focus:outline-none focus:border-[#E4572E] cursor-pointer appearance-none transition-colors"
+            >
+              <option value="all" selected={statusFilter === 'all'}>Todos los estados</option>
+              <option value="publicado" selected={statusFilter === 'publicado'}>Publicados</option>
+              <option value="borrador" selected={statusFilter === 'borrador'}>Borradores</option>
+              <option value="archivado" selected={statusFilter === 'archivado'}>Archivados</option>
+            </select>
+            <svg
+              data-admin-select-native-chevron
+              class="w-3.5 h-3.5 text-[#78716A] dark:text-neutral-400 absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none"
+              fill="none"
+              stroke="currentColor"
+              viewBox="0 0 24 24"
+            >
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7" />
+            </svg>
+          </div>
+
+          <form id="activitySearchForm" class="flex-1 min-w-0">
+            <SearchInput
+              id="activitySearchInput"
+              name="search"
+              value={searchQuery}
+              placeholder="Buscar por título, ubicación o slug..."
+              showSubmitButton={true}
+              submitText="Buscar"
+            />
+          </form>
         </div>
-      </div>
+      </Card>
 
-      <!-- Filtro por Estado (Publicado / Borrador / Todos) -->
-      <div class="flex items-center gap-2 w-full sm:w-auto justify-end">
-        <span class="admin-meta text-[#78716A] dark:text-neutral-400">Estado:</span>
-        <select
-          id="activityStatusSelect"
-          class="px-3 py-1.5 admin-input bg-white dark:bg-[#181818] border border-[#E5DFD5] dark:border-[#282828] rounded-xl text-[#1F1B16] dark:text-white focus:outline-none focus:border-[#E4572E] transition-colors cursor-pointer"
-        >
-          <option value="all" selected={statusFilter === 'all'}>Todos los estados</option>
-          <option value="publicado" selected={statusFilter === 'publicado'}>Solo Publicados</option>
-          <option value="borrador" selected={statusFilter === 'borrador'}>Solo Borradores</option>
-        </select>
+      <!-- Banner de Error Supabase -->
+      {dbErrorMessage && (
+        <div class="p-4 rounded-2xl bg-red-500/10 border border-red-500/30 text-red-600 dark:text-red-300 admin-error-text">
+          Error al consultar Supabase: {dbErrorMessage}
+        </div>
+      )}
 
-        <span id="resultsCounter" class="text-xs font-semibold text-[#78716A] dark:text-neutral-400 ml-2">
-          {activities.length} resultado(s)
-        </span>
-      </div>
-    </div>
+      <!-- ── LISTADO PRINCIPAL (CON EMPTY STATE REAL Y PAGINACIÓN 10/PÁG) ── -->
+      {activities.length === 0 ? (
+        <Card variant="default" padding="lg" class="text-center py-14">
+          <div class="w-14 h-14 mx-auto rounded-2xl bg-[#E4572E]/10 border border-[#E4572E]/20 flex items-center justify-center text-[#E4572E] mb-4">
+            <svg class="w-7 h-7" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z" />
+            </svg>
+          </div>
+          <h3 class="admin-empty-title text-[#1F1B16] dark:text-white mb-1">
+            {hasActiveFilters ? 'No se encontraron actividades' : 'Aún no hay actividades programadas'}
+          </h3>
+          <p class="admin-empty-description text-[#78716A] dark:text-neutral-400 max-w-md mx-auto mb-5">
+            {hasActiveFilters
+              ? 'No hay registros que coincidan con la categoría, el estado o el término de búsqueda seleccionado.'
+              : 'Crea tu primera actividad cultural en borrador para empezar a construir la agenda pública de 870tivo.'}
+          </p>
+          <div class="flex flex-wrap items-center justify-center gap-3">
+            {hasActiveFilters && (
+              <a
+                href={`${ADMIN_BASE}/actividades`}
+                class="admin-tab inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-white dark:bg-[#181818] hover:bg-[#FAF6F0] dark:hover:bg-[#222222] text-[#E4572E] border border-[#E5DFD5] dark:border-[#282828]"
+              >
+                Restablecer filtros
+              </a>
+            )}
+            {canCreate && (
+              <Button variant="primary" id="emptyCreateBtn" size="md">
+                <svg class="w-4 h-4 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M12 4v16m8-8H4" />
+                </svg>
+                <span>Crear Primera Actividad</span>
+              </Button>
+            )}
+          </div>
+        </Card>
+      ) : (
+        <div class="space-y-4">
+          <!-- VISTA TABLA -->
+          <div id="activitiesTableView" class={viewParam === 'grid' ? 'hidden' : ''}>
+            <Card padding="none" variant="default" class="overflow-hidden">
+              <div class="overflow-x-auto custom-scrollbar">
+                <table class="w-full text-left border-collapse font-sans text-xs">
+                  <thead>
+                    <tr class="border-b border-[#E5DFD5] dark:border-[#282828] bg-[#FAF6F0] dark:bg-[#141414] text-[#78716A] dark:text-neutral-400 admin-table-head">
+                      <th scope="col" class="py-3.5 px-3 xl:px-4">Actividad</th>
+                      <th scope="col" class="py-3.5 px-2.5 xl:px-3.5 whitespace-nowrap">Categoría</th>
+                      <th scope="col" class="py-3.5 px-2.5 xl:px-3.5 whitespace-nowrap">Fecha & Lugar</th>
+                      <th scope="col" class="py-3.5 px-2.5 xl:px-3.5 whitespace-nowrap">Estado & Visibilidad</th>
+                      <th scope="col" class="py-3.5 px-3 xl:px-4 text-right whitespace-nowrap">Acciones</th>
+                    </tr>
+                  </thead>
+                  <tbody id="activityTableBody" class="divide-y divide-[#E5DFD5]/70 dark:divide-[#282828]">
+                    {activities.map((act) => {
+                      const meta = ACTIVITY_CATEGORIES[act.category] || ACTIVITY_CATEGORIES['ciclos-cine'];
+                      const isPast = isPastEvent(act.event_date);
+                      const isPublished = act.is_published && act.status === 'publicado';
+                      const isArchived = act.status === 'archivado';
+                      const dt = formatDateTimeColombia(act.event_date);
 
-    <!-- ── LISTADO PRINCIPAL: VISTA TABLA (POR DEFECTO) ── -->
-    <div id="activitiesTableView" class="space-y-4">
-      <div class="bg-white dark:bg-[#181818] rounded-2xl border border-[#E5DFD5] dark:border-[#282828] overflow-hidden shadow-xs">
-        <div class="overflow-x-auto custom-scrollbar">
-          <table class="w-full text-left border-collapse font-sans text-xs">
-            <thead>
-              <tr class="border-b border-[#E5DFD5] dark:border-[#282828] bg-[#FAF6F0]/70 dark:bg-[#141414]/70 text-[#78716A] dark:text-neutral-400 admin-table-head">
-                <th scope="col" class="py-3 px-4 w-28">Afiche (16:10)</th>
-                <th scope="col" class="py-3 px-4">Actividad & Detalles</th>
-                <th scope="col" class="py-3 px-4 w-36">Categoría</th>
-                <th scope="col" class="py-3 px-4 w-44">Fecha & Ubicación</th>
-                <th scope="col" class="py-3 px-4 w-32 text-center">Estado</th>
-                <th scope="col" class="py-3 px-4 w-36 text-right">Acciones</th>
-              </tr>
-            </thead>
-            <tbody id="activityTableBody" class="divide-y divide-[#E5DFD5]/60 dark:divide-[#282828]">
+                      return (
+                        <tr
+                          class="activity-row admin-row-hover group"
+                          data-id={act.id}
+                          data-slug={act.slug}
+                          data-status={act.status}
+                          data-published={isPublished ? 'true' : 'false'}
+                        >
+                          <!-- Portada compacta 16:10 + Título + Slug -->
+                          <td class="py-3.5 px-3 xl:px-4 min-w-[220px] max-w-[320px] xl:max-w-[380px]">
+                            <div class="flex items-center gap-3">
+                              <div class="relative w-16 xl:w-20 aspect-[16/10] rounded-lg overflow-hidden bg-neutral-100 dark:bg-[#141414] border border-[#E5DFD5] dark:border-[#282828] shrink-0 group-hover:border-[#E4572E]/50 transition-all duration-200">
+                                <img
+                                  src={act.cover_url || '/assets/logo/870.jpeg'}
+                                  alt={act.title}
+                                  loading="lazy"
+                                  class="activity-cover-img w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
+                                />
+                              </div>
+                              <div class="min-w-0 space-y-0.5">
+                                <div class="flex items-center gap-2">
+                                  <a
+                                    href={`/actividades/${act.slug}`}
+                                    target="_blank"
+                                    rel="noopener noreferrer"
+                                    class="admin-item-title text-[#1F1B16] dark:text-white group-hover:text-[#E4572E] dark:group-hover:text-[#F2B134] transition-colors line-clamp-1"
+                                    title={act.title}
+                                  >
+                                    {act.title}
+                                  </a>
+                                  {isPast && (
+                                    <span class="admin-badge px-1.5 py-0.5 rounded bg-neutral-100 dark:bg-neutral-800 text-neutral-500 dark:text-neutral-400 border border-neutral-200 dark:border-neutral-700 shrink-0">
+                                      Pasado
+                                    </span>
+                                  )}
+                                </div>
+                                <div class="admin-data text-[#78716A] dark:text-neutral-400 truncate">
+                                  /{act.slug}
+                                </div>
+                              </div>
+                            </div>
+                          </td>
+
+                          <!-- Categoría -->
+                          <td class="py-3.5 px-2.5 xl:px-3.5 whitespace-nowrap">
+                            <span class={`inline-flex items-center px-2.5 py-0.5 rounded-full admin-badge border ${meta.badgeClass}`}>
+                              {meta.label}
+                            </span>
+                          </td>
+
+                          <!-- Fecha (America/Bogota) & Ubicación -->
+                          <td class="py-3.5 px-2.5 xl:px-3.5">
+                            <div class="space-y-0.5 whitespace-nowrap">
+                              <div class="admin-date text-[#1F1B16] dark:text-neutral-200">
+                                {dt.date}
+                                {dt.time && (
+                                  <span class="text-[#78716A] dark:text-neutral-400"> · {dt.time}</span>
+                                )}
+                              </div>
+                              <div class="admin-item-subtitle text-[#78716A] dark:text-neutral-400 truncate max-w-[160px] xl:max-w-[210px]" title={act.location}>
+                                {act.location}
+                              </div>
+                            </div>
+                          </td>
+
+                          <!-- Estado & Visibilidad (homologado con Blog) -->
+                          <td class="py-3.5 px-2.5 xl:px-3.5 whitespace-nowrap">
+                            <div class="flex flex-col gap-1">
+                              {canToggleVisibility ? (
+                                <div class="flex items-center gap-2">
+                                  <button
+                                    type="button"
+                                    role="switch"
+                                    aria-checked={isPublished ? 'true' : 'false'}
+                                    data-id={act.id}
+                                    data-title={act.title}
+                                    data-status={act.status}
+                                    data-published={isPublished ? 'true' : 'false'}
+                                    class={`toggle-status-btn relative inline-flex h-6 w-11 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-all duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#F2B134]/60 ${
+                                      isPublished
+                                        ? 'bg-[#2F4B3A] shadow-sm shadow-[#2F4B3A]/40'
+                                        : 'bg-neutral-300 dark:bg-neutral-700'
+                                    }`}
+                                    title={isPublished ? 'Pasar a Borrador (ocultar de la agenda)' : 'Aprobar y publicar en la agenda web'}
+                                  >
+                                    <span class="sr-only">Cambiar visibilidad de {act.title}</span>
+                                    <span
+                                      aria-hidden="true"
+                                      class={`toggle-knob pointer-events-none inline-block h-5 w-5 transform rounded-full bg-white shadow-md transition duration-200 ${
+                                        isPublished ? 'translate-x-5' : 'translate-x-0'
+                                      }`}
+                                    ></span>
+                                  </button>
+
+                                  <span
+                                    class={`status-pill inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full admin-status-pill border ${
+                                      isPublished
+                                        ? 'bg-[#2F4B3A]/10 text-[#2F4B3A] dark:bg-emerald-500/10 dark:text-emerald-400 border-[#2F4B3A]/25 dark:border-emerald-500/20'
+                                        : isArchived
+                                          ? 'bg-slate-500/15 text-slate-700 dark:bg-slate-500/20 dark:text-slate-300 border-slate-500/30'
+                                          : 'bg-[#F2B134]/15 text-[#966B0D] dark:bg-amber-500/10 dark:text-amber-400 border-[#F2B134]/30 dark:border-amber-500/20'
+                                    }`}
+                                  >
+                                    <span
+                                      class={`status-dot w-1.5 h-1.5 rounded-full ${
+                                        isPublished
+                                          ? 'bg-[#2F4B3A] dark:bg-emerald-400 animate-pulse'
+                                          : isArchived
+                                            ? 'bg-slate-500'
+                                            : 'bg-[#F2B134]'
+                                      }`}
+                                    ></span>
+                                    <span class="status-text">
+                                      {isPublished ? 'Publicado' : isArchived ? 'Archivado' : 'Borrador'}
+                                    </span>
+                                  </span>
+                                </div>
+                              ) : (
+                                <span
+                                  class={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full admin-status-pill border w-fit ${
+                                    isPublished
+                                      ? 'bg-[#2F4B3A]/10 text-[#2F4B3A] dark:bg-emerald-500/10 dark:text-emerald-400 border-[#2F4B3A]/25 dark:border-emerald-500/20'
+                                      : isArchived
+                                        ? 'bg-slate-500/15 text-slate-700 dark:bg-slate-500/20 dark:text-slate-300 border-slate-500/30'
+                                        : 'bg-[#F2B134]/15 text-[#966B0D] dark:bg-amber-500/10 dark:text-amber-400 border-[#F2B134]/30 dark:border-amber-500/20'
+                                  }`}
+                                >
+                                  <span
+                                    class={`w-1.5 h-1.5 rounded-full ${
+                                      isPublished
+                                        ? 'bg-[#2F4B3A] dark:bg-emerald-400'
+                                        : isArchived
+                                          ? 'bg-slate-500'
+                                          : 'bg-[#F2B134]'
+                                    }`}
+                                  ></span>
+                                  <span>
+                                    {isPublished ? 'Publicado' : isArchived ? 'Archivado' : 'En espera de aprobación'}
+                                  </span>
+                                </span>
+                              )}
+                            </div>
+                          </td>
+
+                          <!-- Acciones -->
+                          <td class="py-3.5 px-3 xl:px-4 text-right whitespace-nowrap">
+                            <div class="inline-flex items-center gap-1">
+                              <a
+                                href={`/actividades/${act.slug}`}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                class="p-1.5 xl:p-2 rounded-xl text-[#78716A] dark:text-neutral-400 hover:text-[#1F1B16] dark:hover:text-white hover:bg-[#FAF6F0] dark:hover:bg-neutral-800 transition-all duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#E4572E]"
+                                title="Ver en portal público"
+                                aria-label={`Ver ${act.title} en vivo`}
+                              >
+                                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                  <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
+                                  <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z" />
+                                </svg>
+                              </a>
+
+                              {canUpdate && (
+                                <button
+                                  type="button"
+                                  class="edit-activity-btn p-1.5 xl:p-2 rounded-xl text-[#78716A] dark:text-neutral-400 hover:text-[#E4572E] hover:bg-[#E4572E]/10 transition-all duration-200 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#E4572E]"
+                                  data-id={act.id}
+                                  title="Editar actividad"
+                                  aria-label={`Editar ${act.title}`}
+                                >
+                                  <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z" />
+                                  </svg>
+                                </button>
+                              )}
+
+                              {canDelete && (
+                                <button
+                                  type="button"
+                                  class={`delete-activity-btn p-1.5 xl:p-2 rounded-xl transition-all duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-500 ${
+                                    isPublished
+                                      ? 'text-neutral-300 dark:text-neutral-700 cursor-not-allowed opacity-45'
+                                      : 'text-red-500 hover:text-red-700 dark:hover:text-red-400 hover:bg-red-500/10 cursor-pointer'
+                                  }`}
+                                  data-id={act.id}
+                                  data-slug={act.slug}
+                                  data-title={act.title}
+                                  data-cover={act.cover_url || ''}
+                                  data-published={isPublished ? 'true' : 'false'}
+                                  title={
+                                    isPublished
+                                      ? 'Para eliminar, primero pasa la actividad a Borrador o Archivado'
+                                      : 'Eliminar actividad'
+                                  }
+                                  aria-label={`Eliminar ${act.title}`}
+                                >
+                                  <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
+                                  </svg>
+                                </button>
+                              )}
+                            </div>
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+
+              <Pagination
+                currentPage={currentPage}
+                totalPages={totalPages}
+                totalItems={totalFiltered}
+                pageSize={PAGE_SIZE}
+                itemLabelSingular="actividad"
+                itemLabelPlural="actividades"
+                searchQuery={searchQuery}
+                getPageUrl={getPageUrl}
+              />
+            </Card>
+          </div>
+
+          <!-- VISTA GRILLA 16:10 -->
+          <div id="activitiesGridView" class={viewParam === 'grid' ? 'space-y-4' : 'hidden space-y-4'}>
+            <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
               {activities.map((act) => {
-                const meta = ACTIVITY_CATEGORIES[act.category];
+                const meta = ACTIVITY_CATEGORIES[act.category] || ACTIVITY_CATEGORIES['ciclos-cine'];
                 const isPast = isPastEvent(act.event_date);
+                const isPublished = act.is_published && act.status === 'publicado';
+                const isArchived = act.status === 'archivado';
+                const dt = formatDateTimeColombia(act.event_date);
 
                 return (
-                  <tr
-                    class="activity-row hover:bg-[#FAF6F0]/50 dark:hover:bg-[#1E1E1E]/50 transition-colors group"
+                  <article
+                    class="activity-card group bg-white dark:bg-[#181818] rounded-2xl border border-[#E5DFD5] dark:border-[#282828] hover:border-[#E4572E]/50 overflow-hidden shadow-xs hover:shadow-md transition-all duration-200 flex flex-col"
                     data-id={act.id}
                     data-slug={act.slug}
-                    data-title={act.title.toLowerCase()}
-                    data-category={act.category}
-                    data-location={act.location.toLowerCase()}
                     data-status={act.status}
-                    data-published={act.is_published ? 'true' : 'false'}
+                    data-published={isPublished ? 'true' : 'false'}
                   >
-                    <!-- Portada 16:10 Miniatura -->
-                    <td class="py-3 px-4 align-middle">
-                      <div class="relative w-24 aspect-[16/10] rounded-lg overflow-hidden bg-neutral-100 dark:bg-[#141414] border border-[#E5DFD5] dark:border-[#282828] shadow-xs group-hover:border-[#E4572E]/50 transition-all">
-                        {act.cover_url ? (
-                          <img
-                            src={act.cover_url}
-                            alt={act.title}
-                            loading="lazy"
-                            class="activity-cover-img w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
-                          />
-                        ) : (
-                          <div class="w-full h-full flex items-center justify-center text-neutral-400 dark:text-neutral-600 bg-neutral-200 dark:bg-neutral-800">
-                            <span class="font-mono text-[10px] font-semibold tabular-nums">16:10</span>
-                          </div>
+                    <div class="relative w-full aspect-[16/10] overflow-hidden bg-neutral-100 dark:bg-[#121212]">
+                      <img
+                        src={act.cover_url || '/assets/logo/870.jpeg'}
+                        alt={act.title}
+                        loading="lazy"
+                        class="activity-cover-img w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
+                      />
+
+                      <div class="absolute top-2.5 left-2.5 flex items-center gap-1.5">
+                        <span class={`px-2 py-0.5 rounded-lg admin-badge border backdrop-blur-md bg-white/90 dark:bg-[#141414]/90 ${meta.badgeClass}`}>
+                          {meta.label}
+                        </span>
+                        {isPast && (
+                          <span class="px-2 py-0.5 rounded-lg admin-badge bg-black/70 text-neutral-200">
+                            Pasado
+                          </span>
                         )}
-                        <span class="absolute bottom-0.5 right-0.5 px-1 rounded bg-black/70 text-white font-mono text-[10px] font-semibold tabular-nums">
-                          16:10
+                      </div>
+
+                      <div class="absolute top-2.5 right-2.5">
+                        <span
+                          class={`grid-status-badge px-2 py-0.5 rounded-lg admin-badge shadow-xs ${
+                            isPublished
+                              ? 'bg-[#2F4B3A] text-white'
+                              : isArchived
+                                ? 'bg-slate-600 text-white'
+                                : 'bg-[#F2B134] text-[#141414]'
+                          }`}
+                        >
+                          {isPublished
+                            ? 'Publicado'
+                            : isArchived
+                              ? 'Archivado'
+                              : canToggleVisibility
+                                ? 'Borrador'
+                                : 'En espera'}
                         </span>
                       </div>
-                    </td>
+                    </div>
 
-                    <!-- Título & Slug -->
-                    <td class="py-3 px-4 align-middle">
-                      <div class="space-y-1">
-                        <div class="flex items-center gap-2">
+                    <div class="p-4 flex-1 flex flex-col justify-between gap-3">
+                      <div class="space-y-1.5">
+                        <div class="admin-date text-[#E4572E] dark:text-[#F2B134]">
+                          {dt.date}
+                          {dt.time ? ` · ${dt.time}` : ''}
+                        </div>
+
+                        <h3 class="admin-item-title text-[#1F1B16] dark:text-white line-clamp-2 group-hover:text-[#E4572E] transition-colors">
+                          {act.title}
+                        </h3>
+
+                        <p class="admin-item-subtitle text-[#78716A] dark:text-neutral-400 line-clamp-2">
+                          {act.description || 'Sin sinopsis disponible.'}
+                        </p>
+                      </div>
+
+                      <div class="pt-3 border-t border-[#E5DFD5] dark:border-[#282828] flex items-center justify-between gap-2">
+                        <span class="admin-micro text-[#78716A] dark:text-neutral-400 truncate max-w-[130px]" title={act.location}>
+                          {act.location}
+                        </span>
+
+                        <div class="flex items-center gap-1 shrink-0">
+                          {canToggleVisibility && (
+                            <button
+                              type="button"
+                              role="switch"
+                              aria-checked={isPublished ? 'true' : 'false'}
+                              data-id={act.id}
+                              data-title={act.title}
+                              data-status={act.status}
+                              data-published={isPublished ? 'true' : 'false'}
+                              class={`toggle-status-btn relative inline-flex h-5 w-9 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-all duration-200 mr-1 ${
+                                isPublished ? 'bg-[#2F4B3A]' : 'bg-neutral-300 dark:bg-neutral-700'
+                              }`}
+                              title={isPublished ? 'Pasar a Borrador' : 'Publicar'}
+                            >
+                              <span class="sr-only">Cambiar visibilidad de {act.title}</span>
+                              <span
+                                aria-hidden="true"
+                                class={`toggle-knob pointer-events-none inline-block h-4 w-4 transform rounded-full bg-white shadow transition duration-200 ${
+                                  isPublished ? 'translate-x-4' : 'translate-x-0'
+                                }`}
+                              ></span>
+                            </button>
+                          )}
+
                           <a
                             href={`/actividades/${act.slug}`}
                             target="_blank"
-                            class="admin-item-title text-[#1F1B16] dark:text-white hover:text-[#E4572E] dark:hover:text-[#F2B134] transition-colors line-clamp-1"
+                            rel="noopener noreferrer"
+                            class="p-1.5 rounded-lg text-[#78716A] hover:text-[#1F1B16] dark:hover:text-white hover:bg-[#FAF6F0] dark:hover:bg-neutral-800 transition-colors"
+                            title="Ver en vivo"
                           >
-                            {act.title}
+                            <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
+                              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z" />
+                            </svg>
                           </a>
-                          {isPast && (
-                            <span class="admin-badge px-1.5 py-0.2 rounded bg-neutral-100 dark:bg-neutral-800 text-neutral-500 border border-neutral-200 dark:border-neutral-700">
-                              Pasado
-                            </span>
-                          )}
-                        </div>
 
-                        <div class="flex items-center gap-2 text-[11px] text-[#78716A] dark:text-neutral-400">
-                          <span class="font-mono text-[10px] text-neutral-500 dark:text-neutral-400">
-                            /{act.slug}
-                          </span>
-                          {act.description && (
-                            <span class="hidden xl:inline text-neutral-400 dark:text-neutral-500 font-sans truncate max-w-md">
-                              &bull; {act.description}
-                            </span>
+                          {canUpdate && (
+                            <button
+                              type="button"
+                              class="edit-activity-btn p-1.5 rounded-lg text-[#78716A] hover:text-[#E4572E] hover:bg-[#E4572E]/10 transition-colors cursor-pointer"
+                              data-id={act.id}
+                              title="Editar"
+                            >
+                              <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z" />
+                              </svg>
+                            </button>
+                          )}
+
+                          {canDelete && (
+                            <button
+                              type="button"
+                              class={`delete-activity-btn p-1.5 rounded-lg transition-colors ${
+                                isPublished
+                                  ? 'text-neutral-300 dark:text-neutral-700 cursor-not-allowed opacity-45'
+                                  : 'text-red-500 hover:text-red-600 hover:bg-red-500/10 cursor-pointer'
+                              }`}
+                              data-id={act.id}
+                              data-slug={act.slug}
+                              data-title={act.title}
+                              data-cover={act.cover_url || ''}
+                              data-published={isPublished ? 'true' : 'false'}
+                              title={isPublished ? 'Pásala primero a Borrador para eliminar' : 'Eliminar'}
+                            >
+                              <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
+                              </svg>
+                            </button>
                           )}
                         </div>
                       </div>
-                    </td>
-
-                    <!-- Categoría con Badge Oficial -->
-                    <td class="py-3 px-4 align-middle">
-                      <span class={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full admin-badge border ${meta.badgeClass}`}>
-                        <span>
-                          {act.category === 'ciclos-cine' && '🎬'}
-                          {act.category === 'club-lectura' && '📚'}
-                          {act.category === 'talleres' && '🛠️'}
-                          {act.category === 'encuentros' && '🗣️'}
-                        </span>
-                        <span>{meta.label}</span>
-                      </span>
-                    </td>
-
-                    <!-- Fecha & Ubicación -->
-                    <td class="py-3 px-4 align-middle">
-                      <div class="space-y-0.5">
-                        <div class="admin-date text-[#1F1B16] dark:text-neutral-200 flex items-center gap-1.5">
-                          <svg class="w-3.5 h-3.5 text-[#E4572E] shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z" />
-                          </svg>
-                          <span>{formatDateTime(act.event_date)}</span>
-                        </div>
-                        <div class="admin-item-subtitle text-[#78716A] dark:text-neutral-400 flex items-center gap-1 truncate max-w-[180px]">
-                          <svg class="w-3 h-3 text-neutral-400 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17.657 16.657L13.414 20.9a1.998 1.998 0 01-2.827 0l-4.244-4.243a8 8 0 1111.314 0z" />
-                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 11a3 3 0 11-6 0 3 3 0 016 0z" />
-                          </svg>
-                          <span class="truncate">{act.location}</span>
-                        </div>
-                      </div>
-                    </td>
-
-                    <!-- Estado (Publicado / Borrador) -->
-                    <td class="py-3 px-4 align-middle text-center">
-                      {canToggleVisibility ? (
-                        <button
-                          type="button"
-                          class="toggle-status-btn inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full admin-status-pill transition-all cursor-pointer border"
-                          data-id={act.id}
-                          data-status={act.status}
-                          data-published={act.is_published ? 'true' : 'false'}
-                          title="Haz clic para alternar visibilidad"
-                        >
-                          {act.is_published && act.status === 'publicado' ? (
-                            <span class="inline-flex items-center gap-1.5 text-emerald-700 dark:text-emerald-400 bg-emerald-500/10 border-emerald-500/30">
-                              <span class="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse"></span>
-                              Publicado
-                            </span>
-                          ) : (
-                            <span class="inline-flex items-center gap-1.5 text-amber-700 dark:text-amber-400 bg-amber-500/10 border-amber-500/30">
-                              <span class="w-1.5 h-1.5 rounded-full bg-amber-500"></span>
-                              Borrador
-                            </span>
-                          )}
-                        </button>
-                      ) : (
-                        <span
-                          class={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full admin-status-pill border ${
-                            act.is_published && act.status === 'publicado'
-                              ? 'text-emerald-700 dark:text-emerald-400 bg-emerald-500/10 border-emerald-500/30'
-                              : 'text-amber-700 dark:text-amber-400 bg-amber-500/10 border-amber-500/30'
-                          }`}
-                        >
-                          <span class={`w-1.5 h-1.5 rounded-full ${act.is_published && act.status === 'publicado' ? 'bg-emerald-500' : 'bg-amber-500'}`}></span>
-                          {act.is_published && act.status === 'publicado' ? 'Publicado' : 'En espera de aprobación'}
-                        </span>
-                      )}
-                    </td>
-
-                    <!-- Acciones -->
-                    <td class="py-3 px-4 align-middle text-right">
-                      <div class="flex items-center justify-end gap-1.5">
-                        <!-- Ver público -->
-                        <a
-                          href={`/actividades/${act.slug}`}
-                          target="_blank"
-                          class="p-1.5 rounded-lg text-neutral-500 hover:text-[#1F1B16] dark:hover:text-white hover:bg-neutral-100 dark:hover:bg-neutral-800 transition-colors"
-                          title="Ver en vivo"
-                        >
-                          <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
-                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z" />
-                          </svg>
-                        </a>
-
-                        <!-- Editar -->
-                        {canUpdate && (
-                          <button
-                            type="button"
-                            class="edit-activity-btn p-1.5 rounded-lg text-neutral-500 hover:text-[#E4572E] hover:bg-[#E4572E]/10 transition-colors cursor-pointer"
-                            data-id={act.id}
-                            data-slug={act.slug}
-                            data-category={act.category}
-                            title="Editar actividad"
-                          >
-                            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z" />
-                            </svg>
-                          </button>
-                        )}
-
-                        <!-- Eliminar -->
-                        {canDelete && (
-                          <button
-                            type="button"
-                            class="delete-activity-btn p-1.5 rounded-lg text-neutral-400 hover:text-red-600 hover:bg-red-500/10 transition-colors cursor-pointer"
-                            data-id={act.id}
-                            data-slug={act.slug}
-                            data-title={act.title}
-                            data-cover={act.cover_url || ''}
-                            title="Eliminar actividad"
-                          >
-                            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
-                            </svg>
-                          </button>
-                        )}
-                      </div>
-                    </td>
-                  </tr>
+                    </div>
+                  </article>
                 );
               })}
-            </tbody>
-          </table>
-        </div>
-      </div>
-    </div>
-
-    <!-- ── LISTADO PRINCIPAL: VISTA GRILLA 16:10 (OCULTA POR DEFECTO) ── -->
-    <div id="activitiesGridView" class="hidden grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
-      {activities.map((act) => {
-        const meta = ACTIVITY_CATEGORIES[act.category];
-        const isPast = isPastEvent(act.event_date);
-
-        return (
-          <div
-            class="activity-card group bg-white dark:bg-[#181818] rounded-2xl border border-[#E5DFD5] dark:border-[#282828] hover:border-[#E4572E]/50 dark:hover:border-[#E4572E]/50 overflow-hidden shadow-xs hover:shadow-md transition-all flex flex-col"
-            data-id={act.id}
-            data-slug={act.slug}
-            data-title={act.title.toLowerCase()}
-            data-category={act.category}
-            data-location={act.location.toLowerCase()}
-            data-status={act.status}
-            data-published={act.is_published ? 'true' : 'false'}
-          >
-            <!-- Portada 16:10 -->
-            <div class="relative w-full aspect-[16/10] overflow-hidden bg-neutral-100 dark:bg-[#121212]">
-              {act.cover_url ? (
-                <img
-                  src={act.cover_url}
-                  alt={act.title}
-                  loading="lazy"
-                  class="activity-cover-img w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
-                />
-              ) : (
-                <div class="w-full h-full flex flex-col items-center justify-center text-neutral-400 bg-neutral-200 dark:bg-neutral-800">
-                  <span class="font-sans font-bold text-lg tracking-tight text-neutral-500">870tivo</span>
-                  <span class="font-mono text-[10px] font-semibold tabular-nums">16:10 Cover</span>
-                </div>
-              )}
-
-              <!-- Badges Superpuestos -->
-              <div class="absolute top-2.5 left-2.5 flex items-center gap-1.5">
-                <span class={`px-2 py-0.5 rounded-lg admin-badge border backdrop-blur-md bg-white/90 dark:bg-[#141414]/90 ${meta.badgeClass}`}>
-                  {meta.label}
-                </span>
-                {isPast && (
-                  <span class="px-2 py-0.5 rounded-lg admin-badge bg-black/70 text-neutral-300">
-                    Pasado
-                  </span>
-                )}
-              </div>
-
-              <div class="absolute top-2.5 right-2.5">
-                {act.is_published && act.status === 'publicado' ? (
-                  <span class="px-2 py-0.5 rounded-lg admin-badge bg-emerald-500 text-white shadow-xs">
-                    Publicado
-                  </span>
-                ) : (
-                  <span class="px-2 py-0.5 rounded-lg admin-badge bg-amber-500 text-[#141414] shadow-xs">
-                    {canToggleVisibility ? 'Borrador' : 'En espera de aprobación'}
-                  </span>
-                )}
-              </div>
-
-              <span class="absolute bottom-1 right-2 font-mono text-[10px] font-semibold tabular-nums text-white/80 bg-black/60 px-1 rounded">
-                16:10
-              </span>
             </div>
 
-            <!-- Contenido -->
-            <div class="p-4 flex-1 flex flex-col justify-between space-y-3">
-              <div class="space-y-1.5">
-                <div class="flex items-center gap-1 text-[11px] text-[#E4572E] font-mono font-semibold tabular-nums">
-                  <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z" />
-                  </svg>
-                  <span>{formatDateTime(act.event_date)}</span>
-                </div>
-
-                <h3 class="admin-item-title text-[#1F1B16] dark:text-white line-clamp-2 group-hover:text-[#E4572E] transition-colors">
-                  {act.title}
-                </h3>
-
-                <p class="text-xs text-[#78716A] dark:text-neutral-400 line-clamp-2">
-                  {act.description || 'Sin sinopsis disponible.'}
-                </p>
-              </div>
-
-              <!-- Footer de la Card -->
-              <div class="pt-3 border-t border-[#E5DFD5] dark:border-[#282828] flex items-center justify-between text-xs">
-                <span class="text-[11px] text-[#78716A] dark:text-neutral-400 truncate max-w-[140px]">
-                  📍 {act.location}
-                </span>
-
-                <div class="flex items-center gap-1">
-                  <a
-                    href={`/actividades/${act.slug}`}
-                    target="_blank"
-                    class="p-1.5 rounded-lg text-neutral-500 hover:text-[#1F1B16] dark:hover:text-white hover:bg-neutral-100 dark:hover:bg-neutral-800"
-                    title="Ver"
-                  >
-                    <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                      <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
-                      <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z" />
-                    </svg>
-                  </a>
-
-                  {canUpdate && (
-                    <button
-                      type="button"
-                      class="edit-activity-btn p-1.5 rounded-lg text-neutral-500 hover:text-[#E4572E] hover:bg-[#E4572E]/10"
-                      data-id={act.id}
-                      data-slug={act.slug}
-                      data-category={act.category}
-                      title="Editar"
-                    >
-                      <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z" />
-                      </svg>
-                    </button>
-                  )}
-
-                  {canDelete && (
-                    <button
-                      type="button"
-                      class="delete-activity-btn p-1.5 rounded-lg text-neutral-400 hover:text-red-600 hover:bg-red-500/10"
-                      data-id={act.id}
-                      data-slug={act.slug}
-                      data-title={act.title}
-                      data-cover={act.cover_url || ''}
-                      title="Eliminar"
-                    >
-                      <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
-                      </svg>
-                    </button>
-                  )}
-                </div>
-              </div>
-            </div>
+            <Card padding="none" variant="default" class="overflow-hidden">
+              <Pagination
+                currentPage={currentPage}
+                totalPages={totalPages}
+                totalItems={totalFiltered}
+                pageSize={PAGE_SIZE}
+                itemLabelSingular="actividad"
+                itemLabelPlural="actividades"
+                searchQuery={searchQuery}
+                getPageUrl={getPageUrl}
+              />
+            </Card>
           </div>
-        );
-      })}
-    </div>
-
-    <!-- ── EMPTY STATE (CUANDO NO HAY RESULTADOS) ── -->
-    <div id="noResultsState" class="hidden py-16 text-center bg-white dark:bg-[#181818] rounded-2xl border border-[#E5DFD5] dark:border-[#282828] p-8">
-      <div class="w-16 h-16 mx-auto rounded-2xl bg-[#E4572E]/10 flex items-center justify-center text-[#E4572E] mb-3">
-        <svg class="w-8 h-8" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z" />
-        </svg>
-      </div>
-      <h3 class="admin-empty-title text-[#1F1B16] dark:text-white mb-1">
-        No se encontraron actividades
-      </h3>
-      <p class="admin-empty-description text-[#78716A] dark:text-neutral-400 max-w-sm mx-auto mb-5">
-        No hay registros que coincidan con los filtros aplicados o la categoría seleccionada.
-      </p>
-      {canCreate && (
-        <button
-          type="button"
-          id="emptyCreateBtn"
-          class="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-[#E4572E] hover:bg-[#CF4821] text-white text-xs font-semibold transition-all cursor-pointer shadow-xs"
-        >
-          <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4" />
-          </svg>
-          <span>Crear Nueva Actividad</span>
-        </button>
+        </div>
       )}
     </div>
-
-  </div>
   )}
 
-  <!-- ── MODAL DE CONFIRMACIÓN DE ELIMINACIÓN ── -->
-  {canRead && canDelete && (
-  <div
-    id="deleteActivityModal"
-    class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs opacity-0 pointer-events-none transition-opacity duration-200"
-    role="dialog"
-    aria-modal="true"
-    aria-labelledby="deleteModalTitle"
-  >
-    <div
-      id="deleteModalCard"
-      class="w-full max-w-md bg-white dark:bg-[#181818] rounded-2xl border border-[#E5DFD5] dark:border-[#282828] p-6 shadow-2xl scale-95 transition-transform duration-200"
-    >
-      <div class="flex items-center gap-3 mb-4">
-        <div class="w-10 h-10 rounded-xl bg-red-500/10 border border-red-500/20 text-red-600 dark:text-red-400 flex items-center justify-center shrink-0">
-          <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
-          </svg>
-        </div>
-        <div>
-          <h3 id="deleteModalTitle" class="admin-modal-title text-lg sm:text-xl text-[#1F1B16] dark:text-white">
-            Eliminar Actividad
-          </h3>
-          <p class="text-xs text-[#78716A] dark:text-neutral-400">
-            Esta acción no se puede deshacer.
-          </p>
-        </div>
-      </div>
-
-      <p class="text-xs text-[#1F1B16] dark:text-neutral-300 mb-4 leading-relaxed">
-        ¿Estás seguro de que deseas eliminar permanentemente la actividad <strong id="deleteTargetTitle" class="text-[#E4572E]"></strong>? También se removerá su afiche del bucket de almacenamiento.
-      </p>
-
-      <div class="flex items-center justify-end gap-2.5 pt-2">
-        <button
-          type="button"
-          id="cancelDeleteBtn"
-          class="px-4 py-2 rounded-xl text-xs font-semibold bg-neutral-100 hover:bg-neutral-200 dark:bg-neutral-800 dark:hover:bg-neutral-700 text-[#1F1B16] dark:text-white transition-colors cursor-pointer"
-        >
-          Cancelar
-        </button>
-        <button
-          type="button"
-          id="confirmDeleteBtn"
-          class="px-4 py-2 rounded-xl text-xs font-semibold bg-red-600 hover:bg-red-700 text-white transition-colors cursor-pointer inline-flex items-center gap-1.5"
-        >
-          <span id="confirmDeleteText">Sí, Eliminar</span>
-          <div id="deleteSpinner" class="hidden w-3 h-3 border-2 border-white border-t-transparent rounded-full animate-spin"></div>
-        </button>
-      </div>
-    </div>
-  </div>
+  {canRead && canCreate && (
+    <AdminFloatingAction targetId="openCreateActivityBtn" label="Nueva actividad" />
   )}
 
-  <!-- ── TOAST NOTIFICATION ── -->
-  <div
-    id="adminToast"
-    class="fixed bottom-6 right-6 z-50 transform translate-y-16 opacity-0 transition-all duration-300 pointer-events-none"
-  >
-    <div class="flex items-center gap-2.5 px-4 py-3 rounded-xl shadow-xl border admin-toast bg-[#1F1B16] text-white border-neutral-700" id="toastInner">
-      <span id="toastIcon">✨</span>
-      <span id="toastMessage">Operación realizada con éxito.</span>
-    </div>
-  </div>
-  <!-- ── MODAL FORMULARIO ESPECIALIZADO CRUD ── -->
-  {canRead && (canCreate || canUpdate) && <ActivityEditorModal canPublish={canToggleVisibility} />}
+  {canRead && (canCreate || canUpdate) && (
+    <ActivityEditorModal canPublish={canToggleVisibility} />
+  )}
+
+  {canRead && (
+    <script id="activitiesDataJson" type="application/json" set:html={serializedPayload} />
+  )}
 </AdminLayout>
 
-<!-- ── SCRIPT CLIENT-SIDE: TOGGLES, URL SYNC Y FILTRADO REACTIVO ── -->
-<script is:inline>
-  document.addEventListener('DOMContentLoaded', () => {
-    // ── Referencias DOM ──
-    const tabs = document.querySelectorAll('.category-tab-btn');
-    const tableRows = document.querySelectorAll('.activity-row');
-    const gridCards = document.querySelectorAll('.activity-card');
-    const searchInput = document.getElementById('activitySearchInput');
-    const statusSelect = document.getElementById('activityStatusSelect');
-    const resultsCounter = document.getElementById('resultsCounter');
-    const noResultsState = document.getElementById('noResultsState');
-    const tableView = document.getElementById('activitiesTableView');
-    const gridView = document.getElementById('activitiesGridView');
-    const viewTableBtn = document.getElementById('viewTableBtn');
-    const viewGridBtn = document.getElementById('viewGridBtn');
-    const createBtnText = document.getElementById('createBtnText');
-    const openCreateBtn = document.getElementById('openCreateActivityBtn');
-    const emptyCreateBtn = document.getElementById('emptyCreateBtn');
+<script>
+  import { showAdminToast } from '../../../lib/adminToast';
+  import { confirmAdminDialog } from '../../../lib/adminConfirm';
+  import type { ActivityCategory, ActivityRow } from '../../../types/database';
 
-    // Delete Modal
-    const deleteModal = document.getElementById('deleteActivityModal');
-    const deleteModalCard = document.getElementById('deleteModalCard');
-    const deleteTargetTitle = document.getElementById('deleteTargetTitle');
-    const cancelDeleteBtn = document.getElementById('cancelDeleteBtn');
-    const confirmDeleteBtn = document.getElementById('confirmDeleteBtn');
-    const confirmDeleteText = document.getElementById('confirmDeleteText');
-    const deleteSpinner = document.getElementById('deleteSpinner');
-    let itemToDelete = null;
+  const dataScript = document.getElementById('activitiesDataJson');
+  let pageState: {
+    activities: ActivityRow[];
+    initialEditActivity: ActivityRow | null;
+    autoOpenNew: boolean;
+    activeCategory: string;
+  } = {
+    activities: [],
+    initialEditActivity: null,
+    autoOpenNew: false,
+    activeCategory: 'todas',
+  };
 
-    // ── Estado Local ──
-    const urlParams = new URLSearchParams(window.location.search);
-    let activeCategory = (urlParams.get('categoria') || urlParams.get('category') || 'todas').toLowerCase();
-    let currentSearch = (urlParams.get('search') || urlParams.get('q') || '').trim().toLowerCase();
-    let currentStatus = (urlParams.get('status') || 'all').trim().toLowerCase();
-
-    const categoryNames = {
-      'todas': 'Actividad',
-      'ciclos-cine': 'Ciclo de Cine',
-      'club-lectura': 'Club de Lectura',
-      'talleres': 'Taller',
-      'encuentros': 'Encuentro',
-    };
-
-    // ── 1. Filtrado Reactivo en el DOM ──
-    function applyFilters() {
-      let visibleCount = 0;
-
-      const items = [...tableRows, ...gridCards];
-      const processedIds = new Set();
-
-      items.forEach((item) => {
-        const itemCat = item.getAttribute('data-category') || '';
-        const itemTitle = item.getAttribute('data-title') || '';
-        const itemLoc = item.getAttribute('data-location') || '';
-        const itemSlug = item.getAttribute('data-slug') || '';
-        const itemStatus = item.getAttribute('data-status') || '';
-        const id = item.getAttribute('data-id') || '';
-
-        // Comprobación de categoría
-        const matchCat = activeCategory === 'todas' || itemCat === activeCategory;
-
-        // Comprobación de búsqueda
-        const matchSearch =
-          !currentSearch ||
-          itemTitle.includes(currentSearch) ||
-          itemLoc.includes(currentSearch) ||
-          itemSlug.includes(currentSearch);
-
-        // Comprobación de estado
-        const matchStatus =
-          currentStatus === 'all' ||
-          itemStatus === currentStatus;
-
-        const isVisible = matchCat && matchSearch && matchStatus;
-
-        if (isVisible) {
-          item.classList.remove('hidden');
-          if (!processedIds.has(id)) {
-            processedIds.add(id);
-            visibleCount++;
-          }
-        } else {
-          item.classList.add('hidden');
-        }
-      });
-
-      // Actualizar contador
-      if (resultsCounter) {
-        resultsCounter.textContent = `${visibleCount} resultado(s)`;
-      }
-
-      // Empty State
-      if (noResultsState) {
-        if (visibleCount === 0) {
-          noResultsState.classList.remove('hidden');
-          if (tableView) tableView.classList.add('hidden');
-          if (gridView) gridView.classList.add('hidden');
-        } else {
-          noResultsState.classList.add('hidden');
-          // Restaurar vista activa
-          const isGrid = gridView && !gridView.classList.contains('data-active-view-off') && viewGridBtn?.classList.contains('bg-white');
-          if (isGrid) {
-            if (gridView) gridView.classList.remove('hidden');
-            if (tableView) tableView.classList.add('hidden');
-          } else {
-            if (tableView) tableView.classList.remove('hidden');
-            if (gridView) gridView.classList.add('hidden');
-          }
-        }
-      }
-
-      // Actualizar texto del botón de creación con la categoría activa
-      if (createBtnText) {
-        const singularName = categoryNames[activeCategory] || 'Actividad';
-        createBtnText.textContent = `+ Nueva ${singularName}`;
-      }
+  if (dataScript?.textContent) {
+    try {
+      pageState = JSON.parse(dataScript.textContent);
+    } catch {
+      // Ignorar si falla el parseo
     }
+  }
 
-    // ── 2. Sincronización de URL (?categoria=...) ──
-    function updateUrlParams() {
-      const newUrl = new URL(window.location.href);
+  const activityById = new Map<string, ActivityRow>();
+  for (const act of pageState.activities) {
+    activityById.set(act.id, act);
+  }
 
-      if (activeCategory && activeCategory !== 'todas') {
-        newUrl.searchParams.set('categoria', activeCategory);
+  const statusSelect = document.getElementById('activityStatusSelect') as HTMLSelectElement | null;
+  const searchForm = document.getElementById('activitySearchForm') as HTMLFormElement | null;
+  const searchInput = document.getElementById('activitySearchInput') as HTMLInputElement | null;
+  const tableView = document.getElementById('activitiesTableView') as HTMLElement | null;
+  const gridView = document.getElementById('activitiesGridView') as HTMLElement | null;
+  const viewTableBtn = document.getElementById('viewTableBtn') as HTMLButtonElement | null;
+  const viewGridBtn = document.getElementById('viewGridBtn') as HTMLButtonElement | null;
+  const openCreateBtn = document.getElementById('openCreateActivityBtn') as HTMLButtonElement | null;
+  const emptyCreateBtn = document.getElementById('emptyCreateBtn') as HTMLButtonElement | null;
+
+  // Navegar preservando filtros en query params (paginación server-side)
+  function navigateWithParams(updates: Record<string, string | null>): void {
+    const url = new URL(window.location.href);
+    url.searchParams.delete('page');
+    url.searchParams.delete('new');
+    url.searchParams.delete('edit');
+    for (const [k, v] of Object.entries(updates)) {
+      if (!v || v === 'all' || v === 'todas') {
+        url.searchParams.delete(k);
       } else {
-        newUrl.searchParams.delete('categoria');
-        newUrl.searchParams.delete('category');
+        url.searchParams.set(k, v);
       }
+    }
+    window.location.href = url.toString();
+  }
 
-      if (currentSearch) {
-        newUrl.searchParams.set('search', currentSearch);
-      } else {
-        newUrl.searchParams.delete('search');
-        newUrl.searchParams.delete('q');
-      }
+  statusSelect?.addEventListener('change', () => {
+    navigateWithParams({ status: statusSelect.value });
+  });
 
-      if (currentStatus && currentStatus !== 'all') {
-        newUrl.searchParams.set('status', currentStatus);
-      } else {
-        newUrl.searchParams.delete('status');
-      }
+  searchForm?.addEventListener('submit', (e) => {
+    e.preventDefault();
+    navigateWithParams({ search: searchInput?.value.trim() || null });
+  });
 
-      window.history.replaceState({}, '', newUrl.toString());
+  // Switch Tabla / Grilla 16:10 (sincroniza URL sin recargar)
+  function setActiveView(view: 'table' | 'grid'): void {
+    const isGrid = view === 'grid';
+    tableView?.classList.toggle('hidden', isGrid);
+    gridView?.classList.toggle('hidden', !isGrid);
+
+    const activeCls =
+      'admin-tab px-3 py-1 rounded-lg cursor-pointer inline-flex items-center gap-1.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#E4572E] bg-[#FAF6F0] dark:bg-[#282828] text-[#1F1B16] dark:text-white shadow-xs';
+    const inactiveCls =
+      'admin-tab px-3 py-1 rounded-lg cursor-pointer inline-flex items-center gap-1.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#E4572E] text-[#78716A] dark:text-neutral-400 hover:text-[#1F1B16] dark:hover:text-white';
+
+    if (viewTableBtn) {
+      viewTableBtn.className = isGrid ? inactiveCls : activeCls;
+      viewTableBtn.setAttribute('aria-pressed', String(!isGrid));
+    }
+    if (viewGridBtn) {
+      viewGridBtn.className = isGrid ? activeCls : inactiveCls;
+      viewGridBtn.setAttribute('aria-pressed', String(isGrid));
     }
 
-    // ── 3. Gestión de Pestañas / Toggles ──
-    tabs.forEach((tab) => {
-      tab.addEventListener('click', () => {
-        const targetTab = tab.getAttribute('data-tab') || 'todas';
-        activeCategory = targetTab;
-
-        // Actualizar visual de botones
-        tabs.forEach((t) => {
-          const isSelected = t.getAttribute('data-tab') === activeCategory;
-          t.setAttribute('aria-selected', isSelected ? 'true' : 'false');
-
-          if (isSelected) {
-            // Estilos activos según categoría
-            if (activeCategory === 'ciclos-cine') {
-              t.className = 'category-tab-btn admin-tab flex items-center gap-2 px-3.5 py-2 rounded-xl transition-all cursor-pointer select-none shrink-0 border bg-[#E4572E] text-white border-[#E4572E] shadow-xs';
-            } else if (activeCategory === 'club-lectura') {
-              t.className = 'category-tab-btn admin-tab flex items-center gap-2 px-3.5 py-2 rounded-xl transition-all cursor-pointer select-none shrink-0 border bg-[#2F4B3A] text-white border-[#2F4B3A] shadow-xs';
-            } else if (activeCategory === 'talleres') {
-              t.className = 'category-tab-btn admin-tab flex items-center gap-2 px-3.5 py-2 rounded-xl transition-all cursor-pointer select-none shrink-0 border bg-[#F2B134] text-[#1F1B16] border-[#F2B134] shadow-xs';
-            } else {
-              t.className = 'category-tab-btn admin-tab flex items-center gap-2 px-3.5 py-2 rounded-xl transition-all cursor-pointer select-none shrink-0 border bg-[#1F1B16] text-white border-[#1F1B16] dark:bg-white dark:text-[#141414] dark:border-white shadow-xs';
-            }
-          } else {
-            t.className = 'category-tab-btn admin-tab flex items-center gap-2 px-3.5 py-2 rounded-xl transition-all cursor-pointer select-none shrink-0 border bg-[#FAF6F0] dark:bg-[#1E1E1E] text-[#78716A] dark:text-neutral-400 border-transparent hover:text-[#1F1B16] dark:hover:text-white hover:border-[#E5DFD5] dark:hover:border-[#333333]';
-          }
-        });
-
-        applyFilters();
-        updateUrlParams();
-      });
-    });
-
-    // ── 4. Filtro de Búsqueda ──
-    let searchDebounce;
-    searchInput?.addEventListener('input', (e) => {
-      clearTimeout(searchDebounce);
-      searchDebounce = setTimeout(() => {
-        currentSearch = e.target.value.trim().toLowerCase();
-        applyFilters();
-        updateUrlParams();
-      }, 150);
-    });
-
-    // ── 5. Filtro de Estado ──
-    statusSelect?.addEventListener('change', (e) => {
-      currentStatus = e.target.value;
-      applyFilters();
-      updateUrlParams();
-    });
-
-    // ── 6. Switch de Vista (Tabla vs Grilla 16:10) ──
-    viewTableBtn?.addEventListener('click', () => {
-      if (tableView) tableView.classList.remove('hidden');
-      if (gridView) gridView.classList.add('hidden');
-
-      viewTableBtn.className = 'px-2.5 py-1 rounded-lg text-xs font-semibold transition-all cursor-pointer bg-white dark:bg-[#202020] text-[#1F1B16] dark:text-white shadow-xs flex items-center gap-1.5';
-      viewGridBtn.className = 'px-2.5 py-1 rounded-lg text-xs font-medium transition-all cursor-pointer text-[#78716A] dark:text-neutral-400 hover:text-[#1F1B16] dark:hover:text-white flex items-center gap-1.5';
-    });
-
-    viewGridBtn?.addEventListener('click', () => {
-      if (tableView) tableView.classList.add('hidden');
-      if (gridView) gridView.classList.remove('hidden');
-
-      viewGridBtn.className = 'px-2.5 py-1 rounded-lg text-xs font-semibold transition-all cursor-pointer bg-white dark:bg-[#202020] text-[#1F1B16] dark:text-white shadow-xs flex items-center gap-1.5';
-      viewTableBtn.className = 'px-2.5 py-1 rounded-lg text-xs font-medium transition-all cursor-pointer text-[#78716A] dark:text-neutral-400 hover:text-[#1F1B16] dark:hover:text-white flex items-center gap-1.5';
-    });
-
-    // ── 7. Toggle Rápido de Estado / Visibilidad ──
-    document.querySelectorAll('.toggle-status-btn').forEach((btn) => {
-      btn.addEventListener('click', async (e) => {
-        e.preventDefault();
-        const id = btn.getAttribute('data-id');
-        const currentPub = btn.getAttribute('data-published') === 'true';
-        const nextPub = !currentPub;
-        const nextStatus = nextPub ? 'publicado' : 'borrador';
-
-        try {
-          const res = await fetch(`/api/admin/activities/toggle-status`, {
-            method: 'PATCH',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ id, is_published: nextPub, status: nextStatus }),
-          });
-
-          const data = await res.json().catch(() => ({}));
-          if (!res.ok || !data.success) {
-            throw new Error(data.message || 'No tienes permisos para cambiar la visibilidad.');
-          }
-
-          // Actualizar visual en la fila
-          btn.setAttribute('data-published', nextPub ? 'true' : 'false');
-          btn.setAttribute('data-status', nextStatus);
-
-          const row = btn.closest('.activity-row');
-          if (row) {
-            row.setAttribute('data-published', nextPub ? 'true' : 'false');
-            row.setAttribute('data-status', nextStatus);
-          }
-
-          if (nextPub) {
-            btn.innerHTML = `
-              <span class="inline-flex items-center gap-1.5 text-emerald-700 dark:text-emerald-400 bg-emerald-500/10 border-emerald-500/30">
-                <span class="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse"></span>
-                Publicado
-              </span>
-            `;
-            showToast('Actividad publicada exitosamente', '✅');
-          } else {
-            btn.innerHTML = `
-              <span class="inline-flex items-center gap-1.5 text-amber-700 dark:text-amber-400 bg-amber-500/10 border-amber-500/30">
-                <span class="w-1.5 h-1.5 rounded-full bg-amber-500"></span>
-                Borrador
-              </span>
-            `;
-            showToast('Actividad cambiada a borrador', '📝');
-          }
-        } catch (err) {
-          console.warn('Error al alternar visibilidad:', err);
-          showToast(err?.message || 'Error al actualizar estado', '❌');
-        }
-      });
-    });
-
-    // ── 8. Modal de Eliminación ──
-    function openDeleteModal(item) {
-      itemToDelete = item;
-      if (deleteTargetTitle) deleteTargetTitle.textContent = item.title;
-      deleteModal?.classList.remove('opacity-0', 'pointer-events-none');
-      deleteModal?.classList.add('opacity-100');
-      deleteModalCard?.classList.remove('scale-95');
-      deleteModalCard?.classList.add('scale-100');
+    const url = new URL(window.location.href);
+    if (isGrid) {
+      url.searchParams.set('view', 'grid');
+    } else {
+      url.searchParams.delete('view');
     }
+    window.history.replaceState({}, '', url.toString());
+  }
 
-    function closeDeleteModal() {
-      itemToDelete = null;
-      deleteModal?.classList.add('opacity-0', 'pointer-events-none');
-      deleteModal?.classList.remove('opacity-100');
-      deleteModalCard?.classList.add('scale-95');
-      deleteModalCard?.classList.remove('scale-100');
-      if (deleteSpinner) deleteSpinner.classList.add('hidden');
-      if (confirmDeleteText) confirmDeleteText.textContent = 'Sí, Eliminar';
-      if (confirmDeleteBtn) confirmDeleteBtn.removeAttribute('disabled');
-    }
+  viewTableBtn?.addEventListener('click', () => setActiveView('table'));
+  viewGridBtn?.addEventListener('click', () => setActiveView('grid'));
 
-    document.querySelectorAll('.delete-activity-btn').forEach((btn) => {
-      btn.addEventListener('click', (e) => {
-        e.preventDefault();
-        const id = btn.getAttribute('data-id') || '';
-        const title = btn.getAttribute('data-title') || '';
-        const slug = btn.getAttribute('data-slug') || '';
-        const cover = btn.getAttribute('data-cover') || '';
-        openDeleteModal({ id, title, slug, cover });
+  // Abrir modal de creación
+  function triggerCreateModal(): void {
+    const defaultCat: ActivityCategory =
+      pageState.activeCategory && pageState.activeCategory !== 'todas'
+        ? (pageState.activeCategory as ActivityCategory)
+        : 'ciclos-cine';
+    window.dispatchEvent(
+      new CustomEvent('open-activity-modal', {
+        detail: { mode: 'create', category: defaultCat },
+      })
+    );
+  }
+
+  openCreateBtn?.addEventListener('click', triggerCreateModal);
+  emptyCreateBtn?.addEventListener('click', triggerCreateModal);
+
+  // Abrir modal de edición con el objeto completo de Supabase
+  document.querySelectorAll<HTMLButtonElement>('.edit-activity-btn').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const id = btn.getAttribute('data-id') || '';
+      const activity = activityById.get(id);
+      if (!activity) {
+        showAdminToast('No se encontraron los datos completos de la actividad.', 'error');
+        return;
+      }
+      window.dispatchEvent(
+        new CustomEvent('open-activity-modal', {
+          detail: { mode: 'edit', activity },
+        })
+      );
+    });
+  });
+
+  // Interruptor de Visibilidad (Aprobar / Publicar ↔ Borrador) con AdminConfirmDialog
+  document.querySelectorAll<HTMLButtonElement>('.toggle-status-btn').forEach((btn) => {
+    btn.addEventListener('click', async () => {
+      const id = btn.getAttribute('data-id');
+      const title = btn.getAttribute('data-title') || 'esta actividad';
+      const currentPub = btn.getAttribute('data-published') === 'true';
+      if (!id) return;
+
+      const nextPub = !currentPub;
+      const nextStatus = nextPub ? 'publicado' : 'borrador';
+
+      const confirmed = await confirmAdminDialog({
+        title: nextPub ? '¿Aprobar y publicar actividad?' : '¿Pasar actividad a borrador?',
+        message: nextPub
+          ? `La actividad «${title}» quedará visible inmediatamente en la agenda pública de 870tivo.`
+          : `La actividad «${title}» dejará de mostrarse en el portal público y volverá a Borrador.`,
+        detail: nextPub
+          ? 'Verifica que fecha, ubicación, afiche y ficha técnica estén listos antes de publicar.'
+          : 'No se perderá ningún dato y podrás volver a publicarla cuando quieras.',
+        confirmText: nextPub ? 'Sí, publicar ahora' : 'Sí, pasar a borrador',
+        cancelText: 'Cancelar',
+        variant: nextPub ? 'info' : 'warning',
       });
-    });
 
-    cancelDeleteBtn?.addEventListener('click', closeDeleteModal);
-    deleteModal?.addEventListener('click', (e) => {
-      if (e.target === deleteModal) closeDeleteModal();
-    });
+      if (!confirmed) return;
 
-    confirmDeleteBtn?.addEventListener('click', async () => {
-      if (!itemToDelete) return;
-
-      if (deleteSpinner) deleteSpinner.classList.remove('hidden');
-      if (confirmDeleteText) confirmDeleteText.textContent = 'Eliminando...';
-      confirmDeleteBtn.setAttribute('disabled', 'true');
+      btn.disabled = true;
+      btn.classList.add('opacity-50');
 
       try {
-        const res = await fetch(`/api/admin/activities/delete`, {
+        const res = await fetch('/api/admin/activities/toggle-status', {
+          method: 'PATCH',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ id, is_published: nextPub, status: nextStatus }),
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok || !data.success) {
+          throw new Error(data.message || 'No tienes permisos para cambiar la visibilidad.');
+        }
+
+        showAdminToast(
+          data.message || (nextPub ? 'Actividad publicada.' : 'Actividad pasada a borrador.'),
+          'success'
+        );
+        window.setTimeout(() => window.location.reload(), 650);
+      } catch (err: any) {
+        showAdminToast(err?.message || 'Error al actualizar estado.', 'error');
+        btn.disabled = false;
+        btn.classList.remove('opacity-50');
+      }
+    });
+  });
+
+  // Eliminar Actividad (protegida: solo borrador o archivado + AdminConfirmDialog)
+  document.querySelectorAll<HTMLButtonElement>('.delete-activity-btn').forEach((btn) => {
+    btn.addEventListener('click', async () => {
+      const isPublished = btn.getAttribute('data-published') === 'true';
+      const id = btn.getAttribute('data-id') || '';
+      const slug = btn.getAttribute('data-slug') || '';
+      const title = btn.getAttribute('data-title') || 'esta actividad';
+      const cover = btn.getAttribute('data-cover') || '';
+
+      if (isPublished) {
+        showAdminToast(
+          'Para eliminar una actividad publicada, primero pásala a Borrador o Archivado.',
+          'warning',
+          4500
+        );
+        return;
+      }
+
+      const confirmed = await confirmAdminDialog({
+        title: '¿Eliminar esta actividad?',
+        message: `Estás a punto de eliminar permanentemente «${title}».`,
+        detail: 'Esta acción es irreversible y también limpiará su afiche almacenado.',
+        confirmText: 'Sí, eliminar actividad',
+        cancelText: 'Cancelar',
+        variant: 'danger',
+      });
+
+      if (!confirmed) return;
+
+      btn.disabled = true;
+      btn.classList.add('opacity-50');
+
+      try {
+        const res = await fetch('/api/admin/activities/delete', {
           method: 'DELETE',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ id: itemToDelete.id, slug: itemToDelete.slug, cover_url: itemToDelete.cover }),
+          body: JSON.stringify({ id, slug, cover_url: cover }),
         });
-
         const data = await res.json().catch(() => ({}));
         if (!res.ok || !data.success) {
           throw new Error(data.message || 'No se pudo eliminar la actividad.');
         }
 
-        // Remover del DOM
-        document.querySelectorAll(`[data-id="${itemToDelete.id}"]`).forEach((el) => el.remove());
-        closeDeleteModal();
-        showToast(`Actividad «${itemToDelete.title}» eliminada correctamente`, '🗑️');
-        applyFilters();
-      } catch (err) {
-        console.error('Error al eliminar actividad:', err);
-        closeDeleteModal();
-        showToast(err?.message || 'Error al eliminar la actividad', '❌');
+        showAdminToast(data.message || `«${title}» eliminada correctamente.`, 'success');
+        window.setTimeout(() => window.location.reload(), 650);
+      } catch (err: any) {
+        showAdminToast(err?.message || 'Error al eliminar la actividad.', 'error');
+        btn.disabled = false;
+        btn.classList.remove('opacity-50');
       }
     });
+  });
 
-    // ── 9. Botón Crear Actividad (Integración con Paso 3) ──
-    function triggerCreateModal() {
-      // Notificar al componente modal (Paso 3) con la categoría activa
+  // Fallback de imágenes rotas
+  document.querySelectorAll<HTMLImageElement>('.activity-cover-img').forEach((img) => {
+    img.addEventListener('error', () => {
+      img.setAttribute('src', '/assets/logo/870.jpeg');
+    });
+  });
+
+  // Deep-links desde el Dashboard (?new=1 o ?edit=<slug>)
+  if (pageState.initialEditActivity) {
+    const targetAct = pageState.initialEditActivity;
+    const cleanUrl = new URL(window.location.href);
+    cleanUrl.searchParams.delete('edit');
+    window.history.replaceState({}, '', cleanUrl.toString());
+    window.setTimeout(() => {
       window.dispatchEvent(
         new CustomEvent('open-activity-modal', {
-          detail: {
-            mode: 'create',
-            category: activeCategory !== 'todas' ? activeCategory : 'ciclos-cine',
-          },
+          detail: { mode: 'edit', activity: targetAct },
         })
       );
-      showToast(`Preparando formulario para: ${categoryNames[activeCategory] || 'Actividad'}`, '📝');
-    }
-
-    openCreateBtn?.addEventListener('click', triggerCreateModal);
-    emptyCreateBtn?.addEventListener('click', triggerCreateModal);
-
-    // ── 10. Botones Editar (Integración con Paso 3) ──
-    document.querySelectorAll('.edit-activity-btn').forEach((btn) => {
-      btn.addEventListener('click', (e) => {
-        e.preventDefault();
-        const id = btn.getAttribute('data-id');
-        const slug = btn.getAttribute('data-slug');
-        const cat = btn.getAttribute('data-category');
-
-        window.dispatchEvent(
-          new CustomEvent('open-activity-modal', {
-            detail: {
-              mode: 'edit',
-              id,
-              slug,
-              category: cat,
-            },
-          })
-        );
-        showToast(`Cargando editor para: /${slug}`, '✏️');
-      });
-    });
-
-    // ── 11. Toast Utility ──
-    function showToast(message, icon = '✨') {
-      const toast = document.getElementById('adminToast');
-      const msgEl = document.getElementById('toastMessage');
-      const iconEl = document.getElementById('toastIcon');
-
-      if (!toast || !msgEl) return;
-      msgEl.textContent = message;
-      if (iconEl) iconEl.textContent = icon;
-
-      toast.classList.remove('translate-y-16', 'opacity-0', 'pointer-events-none');
-      toast.classList.add('translate-y-0', 'opacity-100');
-
-      setTimeout(() => {
-        toast.classList.add('translate-y-16', 'opacity-0', 'pointer-events-none');
-        toast.classList.remove('translate-y-0', 'opacity-100');
-      }, 3000);
-    }
-
-    // Exponer globalmente para el modal de edición
-    window.__showAdminToast = showToast;
-
-    // Fallback de imágenes que fallen
-    document.querySelectorAll('.activity-cover-img').forEach((img) => {
-      img.addEventListener('error', () => {
-        img.setAttribute('src', '/assets/logo/870.jpeg');
-      });
-    });
-
-    // Inicializar filtros con el estado actual
-    applyFilters();
-  });
+    }, 80);
+  } else if (pageState.autoOpenNew) {
+    const cleanUrl = new URL(window.location.href);
+    cleanUrl.searchParams.delete('new');
+    window.history.replaceState({}, '', cleanUrl.toString());
+    window.setTimeout(() => triggerCreateModal(), 80);
+  }
 </script>
-

@@ -29,6 +29,7 @@ const isValidDate = !isNaN(dateObj.getTime());
 
 const formattedDate = isValidDate
   ? new Intl.DateTimeFormat('es-CO', {
+      timeZone: 'America/Bogota',
       weekday: 'long',
       day: 'numeric',
       month: 'long',
@@ -38,6 +39,7 @@ const formattedDate = isValidDate
 
 const formattedTime = isValidDate
   ? new Intl.DateTimeFormat('es-CO', {
+      timeZone: 'America/Bogota',
       hour: 'numeric',
       minute: '2-digit',
       hour12: true,

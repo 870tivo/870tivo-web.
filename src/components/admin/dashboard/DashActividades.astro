@@ -40,55 +40,13 @@ try {
   const { data, error } = await supabaseAdmin
     .from('activities')
     .select('id, slug, title, category, event_date, location, status, is_published')
-    .order('event_date', { ascending: true })
+    .order('event_date', { ascending: false })
     .limit(10);
 
   if (!error && data && data.length > 0) {
     activitiesList = data as ActivityItem[];
   } else {
-    // Semillas de respaldo
-    activitiesList = [
-      {
-        id: 'act-1',
-        slug: 'ciclo-cine-la-vendedora-de-rosas',
-        title: 'Ciclo de Cine: La Vendedora de Rosas',
-        category: 'ciclos-cine',
-        event_date: new Date(Date.now() + 5 * 24 * 60 * 60 * 1000).toISOString(),
-        location: 'Sala Audiovisual 870',
-        status: 'publicado',
-        is_published: true,
-      },
-      {
-        id: 'act-2',
-        slug: 'club-lectura-voces-memoria',
-        title: 'Club de Lectura: Voces de la Memoria',
-        category: 'club-lectura',
-        event_date: new Date(Date.now() + 10 * 24 * 60 * 60 * 1000).toISOString(),
-        location: 'Biblioteca Comunitaria',
-        status: 'publicado',
-        is_published: true,
-      },
-      {
-        id: 'act-3',
-        slug: 'taller-serigrafia-cartelismo',
-        title: 'Taller Práctico: Serigrafía Popular',
-        category: 'talleres',
-        event_date: new Date(Date.now() + 14 * 24 * 60 * 60 * 1000).toISOString(),
-        location: 'Taller de Gráfica 870',
-        status: 'borrador',
-        is_published: false,
-      },
-      {
-        id: 'act-4',
-        slug: 'encuentro-dialogos-inmateriales',
-        title: 'Encuentro Abierto: Diálogos Inmateriales',
-        category: 'encuentros',
-        event_date: new Date(Date.now() + 21 * 24 * 60 * 60 * 1000).toISOString(),
-        location: 'Patio Central 870',
-        status: 'publicado',
-        is_published: true,
-      },
-    ];
+    activitiesList = [];
   }
 } catch {
   activitiesList = [];
@@ -124,12 +82,15 @@ const categoryMeta: Record<
 function formatEventDate(dateStr: string): string {
   try {
     const d = new Date(dateStr);
-    return d.toLocaleDateString('es-CO', {
+    if (isNaN(d.getTime())) return dateStr;
+    return new Intl.DateTimeFormat('es-CO', {
+      timeZone: 'America/Bogota',
       day: 'numeric',
       month: 'short',
       hour: '2-digit',
       minute: '2-digit',
-    });
+      hour12: true,
+    }).format(d);
   } catch {
     return dateStr;
   }
@@ -211,8 +172,19 @@ function formatEventDate(dateStr: string): string {
   <!-- Lista Compacta de Actividades -->
   <div class="flex-1 overflow-y-auto divide-y divide-zinc-800/50 max-h-[380px] custom-scrollbar" id="activitiesListContainer">
     {activitiesList.length === 0 ? (
-      <div class="py-12 text-center admin-empty-description text-slate-500 italic">
-        No hay actividades programadas.
+      <div class="py-12 px-4 text-center space-y-3">
+        <p class="admin-empty-title text-slate-200">
+          Sin actividades programadas
+        </p>
+        <p class="admin-empty-description text-slate-400 max-w-xs mx-auto">
+          Cuando crees eventos en el módulo de Actividades aparecerán aquí en tiempo real.
+        </p>
+        <a
+          href={`${adminBase}/actividades?new=1`}
+          class="admin-tab inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#E4572E] hover:bg-[#CF4821] text-white transition-colors"
+        >
+          <span>Crear primera actividad</span>
+        </a>
       </div>
     ) : (
       activitiesList.map((act) => {
@@ -221,7 +193,8 @@ function formatEventDate(dateStr: string): string {
           badgeClass: 'bg-zinc-800 text-slate-400 border-zinc-700',
           dotClass: 'bg-slate-400',
         };
-        const isPub = act.status === 'publicado' || act.is_published;
+        const isPub = act.status === 'publicado' && act.is_published;
+        const isArch = act.status === 'archivado';
 
         return (
           <div
@@ -266,12 +239,14 @@ function formatEventDate(dateStr: string): string {
                 class={`status-badge-act inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold border ${
                   isPub
                     ? 'bg-emerald-500/10 text-emerald-400 border-emerald-500/20'
-                    : 'bg-amber-500/10 text-amber-400 border-amber-500/20'
+                    : isArch
+                      ? 'bg-slate-500/15 text-slate-300 border-slate-500/25'
+                      : 'bg-amber-500/10 text-amber-400 border-amber-500/20'
                 }`}
               >
-                <span class={`status-dot w-1.5 h-1.5 rounded-full ${isPub ? 'bg-emerald-400' : 'bg-amber-400'}`}></span>
+                <span class={`status-dot w-1.5 h-1.5 rounded-full ${isPub ? 'bg-emerald-400' : isArch ? 'bg-slate-400' : 'bg-amber-400'}`}></span>
                 <span class="status-label">
-                  {isPub ? 'Activo' : (canToggleActivities ? 'Borrador' : 'En espera de aprobación')}
+                  {isPub ? 'Activo' : isArch ? 'Archivado' : (canToggleActivities ? 'Borrador' : 'En espera de aprobación')}
                 </span>
               </span>
 
@@ -327,6 +302,8 @@ function formatEventDate(dateStr: string): string {
 </div>
 
 <script>
+  import { showAdminToast } from '../../../lib/adminToast';
+
   function setupActivitiesInteractive() {
     const card = document.getElementById('dashActividadesCard');
     if (!card) return;
@@ -407,12 +384,16 @@ function formatEventDate(dateStr: string): string {
                 label.textContent = 'Borrador';
               }
             }
+            showAdminToast(
+              result.message || (nextPub ? 'Actividad publicada.' : 'Actividad pasada a borrador.'),
+              'success'
+            );
           } else {
-            alert(result.message || 'Error al cambiar estado de la actividad.');
+            showAdminToast(result.message || 'Error al cambiar estado de la actividad.', 'error');
           }
         } catch (e) {
           console.error('Error toggling activity:', e);
-          alert('Error de conexión.');
+          showAdminToast('Error de conexión al actualizar la actividad.', 'error');
         } finally {
           btn.disabled = false;
           btn.classList.remove('opacity-50');

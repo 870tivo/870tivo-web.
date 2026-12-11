@@ -552,7 +552,7 @@ export const ACTIVITY_CATEGORIES: Record<ActivityCategory, ActivityCategoryMeta>
     label: 'Club de Lectura',
     tagline: 'Lecturas y diálogos literarios',
     description: 'Encuentros alrededor de la palabra escrita, textos contemporáneos y debates literarios.',
-    badgeClass: 'bg-brand-forest/15 text-brand-forest border-brand-forest/30 dark:bg-brand-forest/25 dark:text-brand-forest dark:border-brand-forest/40',
+    badgeClass: 'bg-brand-forest/15 text-brand-forest border-brand-forest/30 dark:bg-brand-forest/30 dark:text-[#A7C7B3] dark:border-brand-forest/50',
     accentColor: '#2F4B3A',
   },
   'talleres': {

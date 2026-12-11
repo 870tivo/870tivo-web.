@@ -1,17 +1,16 @@
 ---
 /**
  * src/components/admin/ActivityEditorModal.astro
- * Modal y Formulario Especializado para Creación y Edición de Actividades Culturales.
- * 
- * Incluye:
- * - Campos comunes (Título, Slug autogenerado, Fecha/Hora, Ubicación, Sinopsis, Markdown, Tags, Estado).
- * - Drag & Drop con preview para afiches en proporción 16:10 (bucket 'activities').
- * - Secciones especializadas reactivas por categoría:
- *   🎬 Ciclos de Cine (Director, Año, Duración, País, Trailer)
- *   📚 Club de Lectura (Título del libro, Autor(a), Lecturas asignadas)
- *   🛠️ Talleres (Facilitador, Nivel, Materiales, Aforo)
- *   🗣️ Encuentros (Invitados, Formato del evento)
+ * Modal Editorial Especializado para Creación y Edición de Actividades Culturales.
+ *
+ * Estándar 870tivo Control Studio:
+ * - Flujo Borrador primero (consistente con Blog; publicación controlada desde la tabla).
+ * - Editor WYSIWYG TipTap v3 (EditorialRichEditor en perfil ligero) + Vista Previa en Vivo fiel a /actividades/[slug].
+ * - Protección contra pérdida de progreso con formDraftManager + DraftRecoveryBanner + AdminConfirmDialog.
+ * - Zona horaria oficial Colombia (America/Bogota, UTC-05:00) e hidratación completa de campos/metadatos en edición.
  */
+import EditorialRichEditor from './EditorialRichEditor';
+
 interface Props {
   canPublish?: boolean;
 }
@@ -23,7 +22,7 @@ const { canPublish = false } = Astro.props;
 <div
   id="activityEditorModal"
   data-can-publish={canPublish ? 'true' : 'false'}
-  class="fixed inset-0 z-50 flex items-center justify-center p-2 sm:p-4 md:p-6 bg-black/80 backdrop-blur-xs opacity-0 pointer-events-none transition-all duration-300"
+  class="fixed inset-0 z-[60] flex items-center justify-center p-2 sm:p-4 md:p-6 bg-black/80 backdrop-blur-sm opacity-0 pointer-events-none transition-all duration-300"
   role="dialog"
   aria-modal="true"
   aria-labelledby="activityModalTitle"
@@ -31,27 +30,33 @@ const { canPublish = false } = Astro.props;
   <!-- MODAL CARD / CANVAS EDITORIAL -->
   <div
     id="activityEditorModalCard"
-    class="relative w-full max-w-4xl max-h-[92vh] flex flex-col rounded-3xl bg-[#FAF6F0] dark:bg-[#141414] border border-[#E5DFD5] dark:border-[#282828] shadow-2xl transform scale-95 transition-all duration-300 overflow-hidden text-[#1F1B16] dark:text-[#FAF6F0]"
+    class="relative w-full max-w-5xl max-h-[92vh] flex flex-col rounded-3xl bg-[#FAF6F0] dark:bg-[#141414] border border-[#E5DFD5] dark:border-[#282828] shadow-2xl transform scale-95 transition-all duration-300 overflow-hidden text-[#1F1B16] dark:text-[#FAF6F0]"
   >
     <!-- ── MODAL HEADER ── -->
     <div class="px-6 sm:px-8 py-5 border-b border-[#E5DFD5] dark:border-[#282828] bg-white dark:bg-[#141414] flex items-center justify-between gap-4 shrink-0 transition-colors">
       <div class="min-w-0">
-        <div class="flex items-center gap-2.5 mb-1.5 flex-wrap">
+        <div class="flex items-center gap-2 mb-1.5 flex-wrap">
           <span class="admin-eyebrow text-[#78716A] dark:text-neutral-400">
             Agenda Cultural 870tivo &bull; Programación
           </span>
-          <span class="text-[10px] px-2 py-0.5 rounded-full bg-[#2F4B3A]/10 dark:bg-[#2F4B3A]/20 border border-[#2F4B3A]/30 text-[#2F4B3A] dark:text-[#A7C7B3] font-mono">
-            bucket: activities (16:10)
-          </span>
-          <span id="activityModalModeBadge" class="admin-badge px-2.5 py-0.5 rounded-full bg-[#E4572E]/10 dark:bg-[#E4572E]/20 text-[#E4572E] border border-[#E4572E]/30">
+          <span
+            id="activityModalModeBadge"
+            class="admin-badge px-2.5 py-0.5 rounded-full bg-[#E4572E]/10 dark:bg-[#E4572E]/20 text-[#E4572E] border border-[#E4572E]/30"
+          >
             Nueva Actividad
+          </span>
+          <span
+            id="activityAutosaveIndicator"
+            class="hidden admin-micro px-2 py-0.5 rounded-full bg-[#2F4B3A]/10 dark:bg-[#2F4B3A]/25 text-[#2F4B3A] dark:text-[#A7C7B3] border border-[#2F4B3A]/25"
+          >
+            Borrador local guardado
           </span>
         </div>
         <h3 id="activityModalTitle" class="admin-modal-title text-[#1F1B16] dark:text-white truncate">
-          Formulario de Actividad
+          Crear Nueva Actividad Cultural
         </h3>
-        <p class="text-xs text-[#78716A] dark:text-neutral-400 mt-0.5 truncate hidden sm:block">
-          Configura los datos del evento, afiche editorial 16:10 y especificaciones técnicas.
+        <p class="admin-helper-text text-[#78716A] dark:text-neutral-400 mt-0.5 truncate hidden sm:block">
+          Configura la ficha técnica, portada editorial 16:10 y programación del encuentro.
         </p>
       </div>
 
@@ -59,7 +64,7 @@ const { canPublish = false } = Astro.props;
       <button
         type="button"
         id="closeActivityModalBtn"
-        class="p-2 text-[#78716A] hover:text-[#1F1B16] dark:text-neutral-400 dark:hover:text-white rounded-xl bg-white hover:bg-[#FAF6F0] dark:bg-[#181818] dark:hover:bg-[#222222] border border-[#E5DFD5] dark:border-[#282828] transition-colors shrink-0 cursor-pointer shadow-xs"
+        class="p-2 text-[#78716A] hover:text-[#1F1B16] dark:text-neutral-400 dark:hover:text-white rounded-xl bg-white hover:bg-[#FAF6F0] dark:bg-[#181818] dark:hover:bg-[#222222] border border-[#E5DFD5] dark:border-[#282828] transition-all duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#E4572E] shrink-0 cursor-pointer shadow-xs"
         aria-label="Cerrar modal"
       >
         <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -69,134 +74,165 @@ const { canPublish = false } = Astro.props;
     </div>
 
     <!-- ── MODAL BODY (SCROLLABLE FORM) ── -->
-    <div class="flex-1 overflow-y-auto px-6 sm:px-8 py-6 space-y-6 custom-scrollbar text-xs">
-      
+    <div
+      id="activityModalBodyScroll"
+      class="flex-1 overflow-y-auto px-6 sm:px-8 py-6 space-y-6 custom-scrollbar bg-[#FAF6F0] dark:bg-[#111111]"
+    >
       <!-- Mensaje de Alerta / Error Dinámico -->
-      <div id="activityFormAlert" class="hidden p-3.5 rounded-xl border admin-error-text flex items-center gap-2.5"></div>
+      <div
+        id="activityFormAlert"
+        role="alert"
+        class="hidden p-4 rounded-2xl border admin-error-text flex items-start gap-2.5"
+      ></div>
 
-      <form id="activityAdminForm" class="space-y-6">
-        <!-- Campo ID Oculto para Edición -->
+      <form id="activityAdminForm" class="space-y-6" novalidate>
         <input type="hidden" id="activityIdInput" name="id" value="" />
+        <input type="hidden" id="activityCurrentStatusInput" value="borrador" />
 
-        <!-- 1. SELECTOR DE CATEGORÍA INTERACTIVO -->
+        <!-- 1. SELECTOR DE CATEGORÍA OFICIAL -->
         <div class="space-y-2">
           <label class="block admin-label text-[#1F1B16] dark:text-neutral-200">
-            Tipo de Actividad / Categoría Oficial <span class="text-[#E4572E]">*</span>
+            Categoría Oficial <span class="text-[#E4572E]">*</span>
           </label>
-          <div class="grid grid-cols-2 sm:grid-cols-4 gap-2.5" id="categoryChipsContainer">
-            <!-- Ciclos de Cine -->
+          <div class="grid grid-cols-2 sm:grid-cols-4 gap-3" id="categoryChipsContainer">
             <button
               type="button"
               data-form-category="ciclos-cine"
-              class="category-select-btn p-3 rounded-2xl border text-left transition-all cursor-pointer flex flex-col justify-between gap-1 border-[#E4572E] bg-[#E4572E]/10 text-[#E4572E]"
+              class="category-select-btn p-3 rounded-2xl border text-left transition-all duration-200 cursor-pointer flex flex-col justify-between gap-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#E4572E] border-[#E4572E] bg-[#E4572E]/10 text-[#E4572E]"
             >
-              <span class="text-base">🎬</span>
+              <span class="w-8 h-8 rounded-xl bg-[#E4572E]/15 text-[#E4572E] flex items-center justify-center shrink-0">
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+                  <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M7 4v16M17 4v16M3 8h4m10 0h4M3 12h18M3 16h4m10 0h4M4 20h16a1 1 0 001-1V5a1 1 0 00-1-1H4a1 1 0 00-1 1v14a1 1 0 001 1z" />
+                </svg>
+              </span>
               <div>
-                <span class="font-bold text-xs block">Ciclos de Cine</span>
-                <span class="text-[10px] text-neutral-500 dark:text-neutral-400">Proyección y diálogo</span>
+                <span class="admin-meta font-semibold block">Ciclos de Cine</span>
+                <span class="admin-micro text-[#78716A] dark:text-neutral-400">Proyección y diálogo</span>
               </div>
             </button>
 
-            <!-- Club de Lectura -->
             <button
               type="button"
               data-form-category="club-lectura"
-              class="category-select-btn p-3 rounded-2xl border text-left transition-all cursor-pointer flex flex-col justify-between gap-1 border-[#E5DFD5] dark:border-[#282828] bg-white dark:bg-[#181818] text-[#1F1B16] dark:text-neutral-300 hover:border-[#2F4B3A]"
+              class="category-select-btn p-3 rounded-2xl border text-left transition-all duration-200 cursor-pointer flex flex-col justify-between gap-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2F4B3A] border-[#E5DFD5] dark:border-[#282828] bg-white dark:bg-[#181818] text-[#1F1B16] dark:text-neutral-300 hover:border-[#2F4B3A]"
             >
-              <span class="text-base">📚</span>
+              <span class="w-8 h-8 rounded-xl bg-[#2F4B3A]/15 text-[#2F4B3A] dark:text-[#A7C7B3] flex items-center justify-center shrink-0">
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+                  <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 6.253v13m0-13C10.832 5.477 9.246 5 7.5 5S4.168 5.477 3 6.253v13C4.168 18.477 5.754 18 7.5 18s3.332.477 4.5 1.253m0-13C13.168 5.477 14.754 5 16.5 5c1.747 0 3.332.477 4.5 1.253v13C19.832 18.477 18.247 18 16.5 18c-1.746 0-3.332.477-4.5 1.253" />
+                </svg>
+              </span>
               <div>
-                <span class="font-bold text-xs block">Club de Lectura</span>
-                <span class="text-[10px] text-neutral-500 dark:text-neutral-400">Lectura y memoria</span>
+                <span class="admin-meta font-semibold block">Club de Lectura</span>
+                <span class="admin-micro text-[#78716A] dark:text-neutral-400">Lectura y memoria</span>
               </div>
             </button>
 
-            <!-- Talleres -->
             <button
               type="button"
               data-form-category="talleres"
-              class="category-select-btn p-3 rounded-2xl border text-left transition-all cursor-pointer flex flex-col justify-between gap-1 border-[#E5DFD5] dark:border-[#282828] bg-white dark:bg-[#181818] text-[#1F1B16] dark:text-neutral-300 hover:border-[#F2B134]"
+              class="category-select-btn p-3 rounded-2xl border text-left transition-all duration-200 cursor-pointer flex flex-col justify-between gap-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#F2B134] border-[#E5DFD5] dark:border-[#282828] bg-white dark:bg-[#181818] text-[#1F1B16] dark:text-neutral-300 hover:border-[#F2B134]"
             >
-              <span class="text-base">🛠️</span>
+              <span class="w-8 h-8 rounded-xl bg-[#F2B134]/15 text-[#966B0D] dark:text-[#F2B134] flex items-center justify-center shrink-0">
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+                  <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M11 4a2 2 0 114 0v1a1 1 0 001 1h3a1 1 0 011 1v3a1 1 0 01-1 1h-1a2 2 0 100 4h1a1 1 0 011 1v3a1 1 0 01-1 1h-3a1 1 0 01-1-1v-1a2 2 0 10-4 0v1a1 1 0 01-1 1H7a1 1 0 01-1-1v-3a1 1 0 00-1-1H4a2 2 0 110-4h1a1 1 0 001-1V7a1 1 0 011-1h3a1 1 0 001-1V4z" />
+                </svg>
+              </span>
               <div>
-                <span class="font-bold text-xs block">Talleres</span>
-                <span class="text-[10px] text-neutral-500 dark:text-neutral-400">Formación práctica</span>
+                <span class="admin-meta font-semibold block">Talleres</span>
+                <span class="admin-micro text-[#78716A] dark:text-neutral-400">Formación práctica</span>
               </div>
             </button>
 
-            <!-- Encuentros -->
             <button
               type="button"
               data-form-category="encuentros"
-              class="category-select-btn p-3 rounded-2xl border text-left transition-all cursor-pointer flex flex-col justify-between gap-1 border-[#E5DFD5] dark:border-[#282828] bg-white dark:bg-[#181818] text-[#1F1B16] dark:text-neutral-300 hover:border-neutral-500"
+              class="category-select-btn p-3 rounded-2xl border text-left transition-all duration-200 cursor-pointer flex flex-col justify-between gap-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#E4572E] border-[#E5DFD5] dark:border-[#282828] bg-white dark:bg-[#181818] text-[#1F1B16] dark:text-neutral-300 hover:border-neutral-500"
             >
-              <span class="text-base">🗣️</span>
+              <span class="w-8 h-8 rounded-xl bg-neutral-500/15 text-[#1F1B16] dark:text-neutral-200 flex items-center justify-center shrink-0">
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+                  <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0z" />
+                </svg>
+              </span>
               <div>
-                <span class="font-bold text-xs block">Encuentros</span>
-                <span class="text-[10px] text-neutral-500 dark:text-neutral-400">Jornadas abiertas</span>
+                <span class="admin-meta font-semibold block">Encuentros</span>
+                <span class="admin-micro text-[#78716A] dark:text-neutral-400">Jornadas abiertas</span>
               </div>
             </button>
           </div>
           <input type="hidden" id="activityCategoryInput" name="category" value="ciclos-cine" />
         </div>
 
-        <!-- 2. CAMPOS COMUNES BÁSICOS (TÍTULO Y SLUG) -->
+        <!-- 2. CAMPOS COMUNES BÁSICOS (TÍTULO, SLUG, FECHA/HORA Y UBICACIÓN) -->
         <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
           <!-- Título -->
-          <div class="space-y-1.5 md:col-span-2">
-            <label for="activityTitleInput" class="block admin-label text-[#1F1B16] dark:text-neutral-200">
-              Título del Evento o Actividad <span class="text-[#E4572E]">*</span>
-            </label>
+          <div class="space-y-2 md:col-span-2">
+            <div class="flex items-center justify-between gap-2 flex-wrap">
+              <label for="activityTitleInput" class="block admin-label text-[#1F1B16] dark:text-neutral-200">
+                Título del Evento o Actividad <span class="text-[#E4572E]">*</span>
+              </label>
+              <div class="admin-data text-[#78716A] dark:text-neutral-400 flex items-center gap-1.5">
+                <span class="font-sans admin-micro">URL:</span>
+                <span id="activitySlugPreview" class="text-[#E4572E] truncate max-w-[200px] sm:max-w-xs">/actividades/nueva-actividad</span>
+                <button
+                  type="button"
+                  id="toggleActivitySlugBtn"
+                  class="admin-helper-text text-[#78716A] hover:text-[#E4572E] dark:hover:text-[#F2B134] underline underline-offset-2 ml-1 cursor-pointer transition-colors"
+                >
+                  Editar
+                </button>
+              </div>
+            </div>
             <input
               type="text"
               id="activityTitleInput"
               name="title"
               required
               placeholder="Ej: Ciclo de Cine Colombiano: La Vendedora de Rosas"
-              class="w-full px-4 py-2.5 bg-white dark:bg-[#181818] border border-[#E5DFD5] dark:border-[#282828] rounded-xl admin-input text-[#1F1B16] dark:text-white focus:outline-none focus:border-[#E4572E] transition-colors"
+              class="w-full px-4 py-3 bg-white dark:bg-[#181818] border border-[#E5DFD5] dark:border-[#282828] rounded-2xl admin-input text-[#1F1B16] dark:text-white focus:outline-none focus:border-[#E4572E] focus:ring-1 focus:ring-[#E4572E] transition-all duration-200 shadow-xs"
             />
-          </div>
 
-          <!-- Slug autogenerado -->
-          <div class="space-y-1.5 md:col-span-2">
-            <div class="flex items-center justify-between">
-              <label for="activitySlugInput" class="block admin-label text-[#78716A] dark:text-neutral-400">
-                Slug Permanente de la URL
-              </label>
+            <!-- Slug editable (colapsado por defecto) -->
+            <div id="activityManualSlugContainer" class="hidden pt-1">
               <div class="flex items-center gap-2">
+                <div class="flex-1 flex items-center rounded-xl bg-white dark:bg-[#181818] border border-[#E5DFD5] dark:border-[#282828] overflow-hidden focus-within:border-[#E4572E]">
+                  <span class="pl-3 pr-1 text-[#78716A] dark:text-neutral-500 admin-data select-none">
+                    /actividades/
+                  </span>
+                  <input
+                    type="text"
+                    id="activitySlugInput"
+                    name="slug"
+                    placeholder="ciclo-cine-la-vendedora-de-rosas"
+                    class="w-full py-2 pr-3 admin-data text-[#E4572E] bg-transparent focus:outline-none"
+                  />
+                </div>
                 <button
                   type="button"
                   id="resetAutoSlugBtn"
-                  class="text-[10px] text-[#E4572E] hover:underline font-semibold cursor-pointer"
+                  class="admin-helper-text px-3 py-2 rounded-xl bg-white dark:bg-[#181818] border border-[#E5DFD5] dark:border-[#282828] text-[#78716A] hover:text-[#E4572E] transition-colors cursor-pointer shrink-0"
                 >
-                  Regenerar de título
+                  Regenerar
                 </button>
               </div>
             </div>
-            <div class="flex items-center rounded-xl bg-white dark:bg-[#181818] border border-[#E5DFD5] dark:border-[#282828] overflow-hidden focus-within:border-[#E4572E]">
-              <span class="pl-3.5 pr-1 text-[#78716A] dark:text-neutral-500 font-mono text-xs select-none">
-                /actividades/
-              </span>
-              <input
-                type="text"
-                id="activitySlugInput"
-                name="slug"
-                placeholder="ciclo-cine-la-vendedora-de-rosas"
-                class="w-full py-2.5 pr-4 text-xs font-mono text-[#1F1B16] dark:text-white bg-transparent focus:outline-none"
-              />
-            </div>
           </div>
 
-          <!-- Fecha y Hora -->
+          <!-- Fecha y Hora (Hora Colombia) -->
           <div class="space-y-1.5">
-            <label for="activityDateInput" class="block admin-label text-[#1F1B16] dark:text-neutral-200">
-              Fecha y Hora del Evento <span class="text-[#E4572E]">*</span>
-            </label>
+            <div class="flex items-center justify-between gap-2">
+              <label for="activityDateInput" class="block admin-label text-[#1F1B16] dark:text-neutral-200">
+                Fecha y Hora <span class="text-[#E4572E]">*</span>
+              </label>
+              <span class="admin-micro text-[#78716A] dark:text-neutral-400 font-mono tabular-nums">
+                Hora Colombia (UTC-5)
+              </span>
+            </div>
             <input
               type="datetime-local"
               id="activityDateInput"
               name="event_date"
               required
-              class="w-full px-3.5 py-2.5 bg-white dark:bg-[#181818] border border-[#E5DFD5] dark:border-[#282828] rounded-xl text-xs text-[#1F1B16] dark:text-white focus:outline-none focus:border-[#E4572E] transition-colors"
+              class="w-full px-3.5 py-2.5 bg-white dark:bg-[#181818] border border-[#E5DFD5] dark:border-[#282828] rounded-xl admin-input font-mono tabular-nums text-[#1F1B16] dark:text-white focus:outline-none focus:border-[#E4572E] focus:ring-1 focus:ring-[#E4572E] transition-all duration-200"
             />
           </div>
 
@@ -212,26 +248,34 @@ const { canPublish = false } = Astro.props;
               required
               placeholder="Ej: Sala Audiovisual 870tivo — Carrera 8 # 70-15"
               value="Sede 870tivo"
-              class="w-full px-3.5 py-2.5 bg-white dark:bg-[#181818] border border-[#E5DFD5] dark:border-[#282828] rounded-xl text-xs text-[#1F1B16] dark:text-white placeholder-[#A8A29E] dark:placeholder-neutral-500 focus:outline-none focus:border-[#E4572E] transition-colors"
+              class="w-full px-3.5 py-2.5 bg-white dark:bg-[#181818] border border-[#E5DFD5] dark:border-[#282828] rounded-xl admin-input text-[#1F1B16] dark:text-white focus:outline-none focus:border-[#E4572E] focus:ring-1 focus:ring-[#E4572E] transition-all duration-200"
             />
           </div>
         </div>
 
-        <!-- 3. COMPONENTE DRAG & DROP PARA AFICHE CON PREVIEW (16:10) -->
+        <!-- 3. PORTADA / AFICHE EDITORIAL (16:10) -->
         <div class="space-y-2">
-          <div class="flex items-center justify-between">
+          <div class="flex items-center justify-between gap-2 flex-wrap">
             <label class="block admin-label text-[#1F1B16] dark:text-neutral-200">
-              Afiche o Portada Editorial (Proporción 16:10)
+              Afiche o Portada Editorial (16:10)
             </label>
-            <span class="text-[11px] text-[#78716A] dark:text-neutral-400 font-mono tabular-nums">
-              Recomendado: 1280x800 px (Máx 10 MB)
-            </span>
+            <div class="flex items-center gap-3">
+              <span class="admin-data text-[#78716A] dark:text-neutral-400">
+                1280x800 px · Máx 10 MB
+              </span>
+              <button
+                type="button"
+                id="toggleManualCoverUrlBtn"
+                class="admin-helper-text text-[#E4572E] hover:underline cursor-pointer"
+              >
+                + URL manual
+              </button>
+            </div>
           </div>
 
-          <!-- Drop Zone Container -->
           <div
             id="activityDropZone"
-            class="relative rounded-2xl border-2 border-dashed border-[#E5DFD5] dark:border-[#282828] bg-white dark:bg-[#181818] p-5 text-center transition-all duration-200 hover:border-[#E4572E]/60 flex flex-col items-center justify-center min-h-[170px]"
+            class="relative rounded-2xl border-2 border-dashed border-[#E5DFD5] dark:border-[#282828] bg-white dark:bg-[#181818] p-5 text-center transition-all duration-200 hover:border-[#E4572E]/60 flex flex-col items-center justify-center min-h-[168px]"
           >
             <input
               type="file"
@@ -249,22 +293,22 @@ const { canPublish = false } = Astro.props;
                 </svg>
               </div>
               <div>
-                <p class="text-xs font-semibold text-[#1F1B16] dark:text-white">
+                <p class="admin-meta text-[#1F1B16] dark:text-white">
                   Arrastra tu afiche aquí o <span class="text-[#E4572E] underline">explora tus archivos</span>
                 </p>
                 <p class="admin-helper-text text-[#78716A] dark:text-neutral-400 mt-0.5">
-                  Se subirá automáticamente al bucket <code class="text-[#E4572E] font-mono">activities</code> (JPG, PNG, WEBP, AVIF &bull; 16:10)
+                  Formatos JPG, PNG, WEBP, AVIF o GIF en relación horizontal 16:10.
                 </p>
               </div>
             </div>
 
-            <!-- Uploading Spinner State -->
+            <!-- Uploading State -->
             <div id="dropUploading" class="hidden pointer-events-none py-4 space-y-2">
-              <div class="w-8 h-8 mx-auto border-3 border-[#E4572E] border-t-transparent rounded-full animate-spin"></div>
-              <p class="text-xs font-semibold text-[#E4572E]">Subiendo afiche a Supabase Storage...</p>
+              <div class="w-8 h-8 mx-auto border-2 border-[#E4572E] border-t-transparent rounded-full animate-spin"></div>
+              <p class="admin-meta text-[#E4572E]">Subiendo afiche...</p>
             </div>
 
-            <!-- Preview State (16:10) -->
+            <!-- Preview State -->
             <div id="dropPreview" class="hidden pointer-events-none w-full max-w-sm">
               <div class="relative w-full aspect-[16/10] rounded-xl overflow-hidden shadow-md border border-[#E5DFD5] dark:border-[#282828] bg-black">
                 <img
@@ -273,37 +317,27 @@ const { canPublish = false } = Astro.props;
                   alt="Vista previa del afiche"
                   class="w-full h-full object-cover"
                 />
-                <span class="absolute top-2 left-2 px-2 py-0.5 rounded-md bg-black/70 text-white font-mono text-[10px] font-semibold tabular-nums backdrop-blur-xs">
-                  16:10 OK
+                <span class="absolute top-2 left-2 px-2 py-0.5 rounded-md bg-black/70 text-white admin-data backdrop-blur-xs">
+                  16:10
                 </span>
               </div>
-              <div class="mt-2.5 flex items-center justify-between pointer-events-auto">
-                <span id="previewFileName" class="text-[11px] text-[#78716A] dark:text-neutral-300 font-mono truncate max-w-[220px]"></span>
+              <div class="mt-2.5 flex items-center justify-between gap-2 pointer-events-auto relative z-20">
+                <span id="previewFileName" class="admin-data text-[#78716A] dark:text-neutral-300 truncate max-w-[220px]"></span>
                 <button
                   type="button"
                   id="removeCoverBtn"
-                  class="text-xs text-red-500 hover:text-red-600 font-medium underline cursor-pointer"
+                  class="admin-helper-text text-red-500 hover:text-red-600 font-semibold underline cursor-pointer"
                 >
-                  Cambiar imagen
+                  Cambiar / Quitar
                 </button>
               </div>
             </div>
           </div>
 
-          <!-- URL Oculta / Input manual alternativo -->
           <input type="hidden" id="activityCoverUrlHidden" name="cover_url" value="" />
-          <div class="flex items-center justify-between text-[11px] text-[#78716A] dark:text-neutral-400">
-            <button
-              type="button"
-              id="toggleManualCoverUrlBtn"
-              class="text-[#E4572E] hover:underline cursor-pointer"
-            >
-              + Ingresar URL manual de portada
-            </button>
-          </div>
-          <div id="manualCoverUrlContainer" class="hidden mt-1">
+          <div id="manualCoverUrlContainer" class="hidden mt-2">
             <input
-              type="text"
+              type="url"
               id="manualCoverUrlInput"
               placeholder="https://ejemplo.com/afiche.jpg o /assets/logo/870.jpeg"
               class="w-full px-3.5 py-2 bg-white dark:bg-[#181818] border border-[#E5DFD5] dark:border-[#282828] rounded-xl admin-input text-[#1F1B16] dark:text-white focus:outline-none focus:border-[#E4572E]"
@@ -311,23 +345,23 @@ const { canPublish = false } = Astro.props;
           </div>
         </div>
 
-        <!-- 4. CAMPOS ESPECIALIZADOS POR CATEGORÍA (REACTIVOS) -->
+        <!-- 4. FICHA TÉCNICA ESPECIALIZADA POR CATEGORÍA -->
         <div class="p-4 sm:p-5 rounded-2xl bg-white dark:bg-[#181818] border border-[#E5DFD5] dark:border-[#282828] space-y-4">
-          <div class="flex items-center justify-between border-b border-[#E5DFD5] dark:border-[#282828] pb-2.5">
-            <div class="flex items-center gap-2">
-              <span id="specializedSectionIcon" class="text-base">🎬</span>
+          <div class="flex items-center justify-between gap-2 border-b border-[#E5DFD5] dark:border-[#282828] pb-3">
+            <div class="flex items-center gap-2.5">
+              <span id="specializedSectionDot" class="w-2.5 h-2.5 rounded-full bg-[#E4572E] shrink-0"></span>
               <h4 id="specializedSectionTitle" class="admin-section-title text-[#1F1B16] dark:text-white">
                 Ficha Técnica: Ciclos de Cine
               </h4>
             </div>
-            <span class="text-[10px] uppercase font-bold tracking-wider px-2 py-0.5 rounded-full bg-[#FAF6F0] dark:bg-[#202020] text-[#78716A] dark:text-neutral-400">
-              Campos Especializados
+            <span class="admin-badge px-2.5 py-0.5 rounded-full bg-[#FAF6F0] dark:bg-[#202020] text-[#78716A] dark:text-neutral-400 border border-[#E5DFD5] dark:border-[#282828]">
+              Visible en la web
             </span>
           </div>
 
-          <!-- 4.1. SECCIÓN CICLOS DE CINE -->
-          <div id="specializedCine" class="specialized-group grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
-            <div class="space-y-1">
+          <!-- 4.1. Ciclos de Cine -->
+          <div id="specializedCine" class="specialized-group grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+            <div class="space-y-1.5">
               <label for="cineDirectorInput" class="block admin-label text-[#78716A] dark:text-neutral-400">
                 Director(a)
               </label>
@@ -335,11 +369,11 @@ const { canPublish = false } = Astro.props;
                 type="text"
                 id="cineDirectorInput"
                 placeholder="Ej: Víctor Gaviria"
-                class="w-full px-3 py-2 bg-[#FAF6F0] dark:bg-[#141414] border border-[#E5DFD5] dark:border-[#282828] rounded-xl text-xs focus:outline-none focus:border-[#E4572E]"
+                class="w-full px-3 py-2 bg-[#FAF6F0] dark:bg-[#141414] border border-[#E5DFD5] dark:border-[#282828] rounded-xl admin-input text-[#1F1B16] dark:text-white focus:outline-none focus:border-[#E4572E]"
               />
             </div>
 
-            <div class="space-y-1">
+            <div class="space-y-1.5">
               <label for="cineYearInput" class="block admin-label text-[#78716A] dark:text-neutral-400">
                 Año de Estreno
               </label>
@@ -347,13 +381,13 @@ const { canPublish = false } = Astro.props;
                 type="number"
                 id="cineYearInput"
                 placeholder="1998"
-                min="1900"
-                max="2099"
-                class="w-full px-3 py-2 bg-[#FAF6F0] dark:bg-[#141414] border border-[#E5DFD5] dark:border-[#282828] rounded-xl text-xs focus:outline-none focus:border-[#E4572E]"
+                min="1888"
+                max="2100"
+                class="w-full px-3 py-2 bg-[#FAF6F0] dark:bg-[#141414] border border-[#E5DFD5] dark:border-[#282828] rounded-xl admin-input font-mono tabular-nums text-[#1F1B16] dark:text-white focus:outline-none focus:border-[#E4572E]"
               />
             </div>
 
-            <div class="space-y-1">
+            <div class="space-y-1.5">
               <label for="cineDurationInput" class="block admin-label text-[#78716A] dark:text-neutral-400">
                 Duración (minutos)
               </label>
@@ -362,12 +396,12 @@ const { canPublish = false } = Astro.props;
                 id="cineDurationInput"
                 placeholder="120"
                 min="1"
-                max="999"
-                class="w-full px-3 py-2 bg-[#FAF6F0] dark:bg-[#141414] border border-[#E5DFD5] dark:border-[#282828] rounded-xl text-xs focus:outline-none focus:border-[#E4572E]"
+                max="1000"
+                class="w-full px-3 py-2 bg-[#FAF6F0] dark:bg-[#141414] border border-[#E5DFD5] dark:border-[#282828] rounded-xl admin-input font-mono tabular-nums text-[#1F1B16] dark:text-white focus:outline-none focus:border-[#E4572E]"
               />
             </div>
 
-            <div class="space-y-1">
+            <div class="space-y-1.5">
               <label for="cineCountryInput" class="block admin-label text-[#78716A] dark:text-neutral-400">
                 País de Origen
               </label>
@@ -375,26 +409,26 @@ const { canPublish = false } = Astro.props;
                 type="text"
                 id="cineCountryInput"
                 placeholder="Colombia"
-                class="w-full px-3 py-2 bg-[#FAF6F0] dark:bg-[#141414] border border-[#E5DFD5] dark:border-[#282828] rounded-xl text-xs focus:outline-none focus:border-[#E4572E]"
+                class="w-full px-3 py-2 bg-[#FAF6F0] dark:bg-[#141414] border border-[#E5DFD5] dark:border-[#282828] rounded-xl admin-input text-[#1F1B16] dark:text-white focus:outline-none focus:border-[#E4572E]"
               />
             </div>
 
-            <div class="space-y-1 sm:col-span-2">
+            <div class="space-y-1.5 sm:col-span-2">
               <label for="cineTrailerInput" class="block admin-label text-[#78716A] dark:text-neutral-400">
-                Link a Trailer (Opcional - YouTube / Vimeo)
+                Link a Tráiler (Opcional — YouTube / Vimeo)
               </label>
               <input
                 type="url"
                 id="cineTrailerInput"
                 placeholder="https://www.youtube.com/watch?v=..."
-                class="w-full px-3 py-2 bg-[#FAF6F0] dark:bg-[#141414] border border-[#E5DFD5] dark:border-[#282828] rounded-xl text-xs focus:outline-none focus:border-[#E4572E]"
+                class="w-full px-3 py-2 bg-[#FAF6F0] dark:bg-[#141414] border border-[#E5DFD5] dark:border-[#282828] rounded-xl admin-input text-[#1F1B16] dark:text-white focus:outline-none focus:border-[#E4572E]"
               />
             </div>
           </div>
 
-          <!-- 4.2. SECCIÓN CLUB DE LECTURA -->
-          <div id="specializedLectura" class="specialized-group hidden grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <div class="space-y-1">
+          <!-- 4.2. Club de Lectura -->
+          <div id="specializedLectura" class="specialized-group hidden grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div class="space-y-1.5">
               <label for="lecturaBookTitleInput" class="block admin-label text-[#78716A] dark:text-neutral-400">
                 Título del Libro / Texto
               </label>
@@ -402,11 +436,11 @@ const { canPublish = false } = Astro.props;
                 type="text"
                 id="lecturaBookTitleInput"
                 placeholder="Ej: Relato de un Náufrago"
-                class="w-full px-3 py-2 bg-[#FAF6F0] dark:bg-[#141414] border border-[#E5DFD5] dark:border-[#282828] rounded-xl text-xs focus:outline-none focus:border-[#2F4B3A]"
+                class="w-full px-3 py-2 bg-[#FAF6F0] dark:bg-[#141414] border border-[#E5DFD5] dark:border-[#282828] rounded-xl admin-input text-[#1F1B16] dark:text-white focus:outline-none focus:border-[#2F4B3A]"
               />
             </div>
 
-            <div class="space-y-1">
+            <div class="space-y-1.5">
               <label for="lecturaBookAuthorInput" class="block admin-label text-[#78716A] dark:text-neutral-400">
                 Autor(a) del Libro
               </label>
@@ -414,26 +448,26 @@ const { canPublish = false } = Astro.props;
                 type="text"
                 id="lecturaBookAuthorInput"
                 placeholder="Ej: Gabriel García Márquez"
-                class="w-full px-3 py-2 bg-[#FAF6F0] dark:bg-[#141414] border border-[#E5DFD5] dark:border-[#282828] rounded-xl text-xs focus:outline-none focus:border-[#2F4B3A]"
+                class="w-full px-3 py-2 bg-[#FAF6F0] dark:bg-[#141414] border border-[#E5DFD5] dark:border-[#282828] rounded-xl admin-input text-[#1F1B16] dark:text-white focus:outline-none focus:border-[#2F4B3A]"
               />
             </div>
 
-            <div class="space-y-1 sm:col-span-2">
+            <div class="space-y-1.5 sm:col-span-2">
               <label for="lecturaReadingsInput" class="block admin-label text-[#78716A] dark:text-neutral-400">
-                Capítulos / Páginas Asignadas para la Sesión
+                Capítulos / Páginas Asignadas
               </label>
               <input
                 type="text"
                 id="lecturaReadingsInput"
                 placeholder="Ej: Capítulos 1 a 4 (Págs. 15 - 68) y notas críticas"
-                class="w-full px-3 py-2 bg-[#FAF6F0] dark:bg-[#141414] border border-[#E5DFD5] dark:border-[#282828] rounded-xl text-xs focus:outline-none focus:border-[#2F4B3A]"
+                class="w-full px-3 py-2 bg-[#FAF6F0] dark:bg-[#141414] border border-[#E5DFD5] dark:border-[#282828] rounded-xl admin-input text-[#1F1B16] dark:text-white focus:outline-none focus:border-[#2F4B3A]"
               />
             </div>
           </div>
 
-          <!-- 4.3. SECCIÓN TALLERES -->
-          <div id="specializedTalleres" class="specialized-group hidden grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
-            <div class="space-y-1">
+          <!-- 4.3. Talleres -->
+          <div id="specializedTalleres" class="specialized-group hidden grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+            <div class="space-y-1.5">
               <label for="talleresFacilitatorInput" class="block admin-label text-[#78716A] dark:text-neutral-400">
                 Facilitador(a) / Tallerista
               </label>
@@ -441,26 +475,32 @@ const { canPublish = false } = Astro.props;
                 type="text"
                 id="talleresFacilitatorInput"
                 placeholder="Ej: Colectivo Gráfico 870"
-                class="w-full px-3 py-2 bg-[#FAF6F0] dark:bg-[#141414] border border-[#E5DFD5] dark:border-[#282828] rounded-xl text-xs focus:outline-none focus:border-[#F2B134]"
+                class="w-full px-3 py-2 bg-[#FAF6F0] dark:bg-[#141414] border border-[#E5DFD5] dark:border-[#282828] rounded-xl admin-input text-[#1F1B16] dark:text-white focus:outline-none focus:border-[#F2B134]"
               />
             </div>
 
-            <div class="space-y-1">
+            <div class="space-y-1.5">
               <label for="talleresLevelSelect" class="block admin-label text-[#78716A] dark:text-neutral-400">
                 Nivel Recomendado
               </label>
-              <select
-                id="talleresLevelSelect"
-                class="w-full px-3 py-2 bg-[#FAF6F0] dark:bg-[#141414] border border-[#E5DFD5] dark:border-[#282828] rounded-xl text-xs focus:outline-none focus:border-[#F2B134]"
-              >
-                <option value="Todos">Todos los niveles</option>
-                <option value="Principiante">Principiante (Sin experiencia previa)</option>
-                <option value="Intermedio">Intermedio</option>
-                <option value="Avanzado">Avanzado</option>
-              </select>
+              <div class="relative">
+                <select
+                  id="talleresLevelSelect"
+                  data-admin-select
+                  class="w-full pl-3 pr-9 py-2 bg-[#FAF6F0] dark:bg-[#141414] border border-[#E5DFD5] dark:border-[#282828] rounded-xl admin-input text-[#1F1B16] dark:text-white focus:outline-none focus:border-[#F2B134] appearance-none cursor-pointer"
+                >
+                  <option value="Todos">Todos los niveles</option>
+                  <option value="Principiante">Principiante (Sin experiencia previa)</option>
+                  <option value="Intermedio">Intermedio</option>
+                  <option value="Avanzado">Avanzado</option>
+                </select>
+                <svg data-admin-select-native-chevron class="w-3.5 h-3.5 text-[#78716A] dark:text-neutral-400 absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7" />
+                </svg>
+              </div>
             </div>
 
-            <div class="space-y-1">
+            <div class="space-y-1.5">
               <label for="talleresCapacityInput" class="block admin-label text-[#78716A] dark:text-neutral-400">
                 Aforo / Cupos Máximos
               </label>
@@ -469,12 +509,12 @@ const { canPublish = false } = Astro.props;
                 id="talleresCapacityInput"
                 placeholder="15"
                 min="1"
-                max="500"
-                class="w-full px-3 py-2 bg-[#FAF6F0] dark:bg-[#141414] border border-[#E5DFD5] dark:border-[#282828] rounded-xl text-xs focus:outline-none focus:border-[#F2B134]"
+                max="10000"
+                class="w-full px-3 py-2 bg-[#FAF6F0] dark:bg-[#141414] border border-[#E5DFD5] dark:border-[#282828] rounded-xl admin-input font-mono tabular-nums text-[#1F1B16] dark:text-white focus:outline-none focus:border-[#F2B134]"
               />
             </div>
 
-            <div class="space-y-1 sm:col-span-2 lg:col-span-3">
+            <div class="space-y-1.5 sm:col-span-2 lg:col-span-3">
               <label for="talleresMaterialsInput" class="block admin-label text-[#78716A] dark:text-neutral-400">
                 Materiales Requeridos / Incluidos
               </label>
@@ -482,14 +522,14 @@ const { canPublish = false } = Astro.props;
                 type="text"
                 id="talleresMaterialsInput"
                 placeholder="Ej: Mallas y tintas al agua incluidas. Traer delantal o ropa de trabajo."
-                class="w-full px-3 py-2 bg-[#FAF6F0] dark:bg-[#141414] border border-[#E5DFD5] dark:border-[#282828] rounded-xl text-xs focus:outline-none focus:border-[#F2B134]"
+                class="w-full px-3 py-2 bg-[#FAF6F0] dark:bg-[#141414] border border-[#E5DFD5] dark:border-[#282828] rounded-xl admin-input text-[#1F1B16] dark:text-white focus:outline-none focus:border-[#F2B134]"
               />
             </div>
           </div>
 
-          <!-- 4.4. SECCIÓN ENCUENTROS -->
-          <div id="specializedEncuentros" class="specialized-group hidden grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <div class="space-y-1">
+          <!-- 4.4. Encuentros -->
+          <div id="specializedEncuentros" class="specialized-group hidden grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div class="space-y-1.5">
               <label for="encuentrosGuestsInput" class="block admin-label text-[#78716A] dark:text-neutral-400">
                 Invitados(as) / Conferencistas
               </label>
@@ -497,11 +537,11 @@ const { canPublish = false } = Astro.props;
                 type="text"
                 id="encuentrosGuestsInput"
                 placeholder="Ej: Editores independientes y cantautores barriales"
-                class="w-full px-3 py-2 bg-[#FAF6F0] dark:bg-[#141414] border border-[#E5DFD5] dark:border-[#282828] rounded-xl text-xs focus:outline-none focus:border-neutral-500"
+                class="w-full px-3 py-2 bg-[#FAF6F0] dark:bg-[#141414] border border-[#E5DFD5] dark:border-[#282828] rounded-xl admin-input text-[#1F1B16] dark:text-white focus:outline-none focus:border-neutral-500"
               />
             </div>
 
-            <div class="space-y-1">
+            <div class="space-y-1.5">
               <label for="encuentrosFormatInput" class="block admin-label text-[#78716A] dark:text-neutral-400">
                 Formato del Evento
               </label>
@@ -509,7 +549,7 @@ const { canPublish = false } = Astro.props;
                 type="text"
                 id="encuentrosFormatInput"
                 placeholder="Ej: Conversatorio, Feria de autoedición y Noche acústica"
-                class="w-full px-3 py-2 bg-[#FAF6F0] dark:bg-[#141414] border border-[#E5DFD5] dark:border-[#282828] rounded-xl text-xs focus:outline-none focus:border-neutral-500"
+                class="w-full px-3 py-2 bg-[#FAF6F0] dark:bg-[#141414] border border-[#E5DFD5] dark:border-[#282828] rounded-xl admin-input text-[#1F1B16] dark:text-white focus:outline-none focus:border-neutral-500"
               />
             </div>
           </div>
@@ -525,117 +565,234 @@ const { canPublish = false } = Astro.props;
             name="description"
             rows="2"
             placeholder="Resumen conciso visible en tarjetas, listados y metadatos sociales..."
-            class="w-full px-3.5 py-2.5 bg-white dark:bg-[#181818] border border-[#E5DFD5] dark:border-[#282828] rounded-xl text-xs text-[#1F1B16] dark:text-white placeholder-[#A8A29E] focus:outline-none focus:border-[#E4572E] transition-colors"
+            class="w-full px-3.5 py-2.5 bg-white dark:bg-[#181818] border border-[#E5DFD5] dark:border-[#282828] rounded-xl admin-input text-[#1F1B16] dark:text-white focus:outline-none focus:border-[#E4572E] focus:ring-1 focus:ring-[#E4572E] transition-all duration-200"
           ></textarea>
         </div>
 
-        <!-- 6. CONTENIDO EXTENDIDO (MARKDOWN) -->
-        <div class="space-y-1.5">
-          <div class="flex items-center justify-between">
-            <label for="activityContentInput" class="block admin-label text-[#1F1B16] dark:text-neutral-200">
-              Cuerpo Extendido del Evento (Markdown Soportado)
-            </label>
-            <span class="text-[11px] text-[#78716A] dark:text-neutral-400">
-              Compatible con listas, citas y encabezados
-            </span>
+        <!-- 6. CUERPO EXTENDIDO (TIPTAP LIGERO + VISTA PREVIA EN VIVO) -->
+        <div class="space-y-3">
+          <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+            <div>
+              <label class="block admin-label text-[#1F1B16] dark:text-neutral-200">
+                Cuerpo Extendido del Evento
+              </label>
+              <span class="admin-helper-text text-[#78716A] dark:text-neutral-400">
+                Redacta itinerario, dinámica y recomendaciones con formato visual, imágenes o videos.
+              </span>
+            </div>
+
+            <!-- Switcher Editor / Vista Previa en Vivo -->
+            <div class="inline-flex rounded-xl bg-white dark:bg-[#181818] p-1 border border-[#E5DFD5] dark:border-[#282828] shrink-0 shadow-xs self-start sm:self-auto">
+              <button
+                type="button"
+                id="activityTabEditorBtn"
+                class="admin-tab px-3 py-1 rounded-lg bg-[#FAF6F0] dark:bg-[#282828] text-[#1F1B16] dark:text-white shadow-xs cursor-pointer"
+              >
+                Editor
+              </button>
+              <button
+                type="button"
+                id="activityTabPreviewBtn"
+                class="admin-tab px-3 py-1 rounded-lg text-[#78716A] hover:text-[#1F1B16] dark:text-neutral-400 dark:hover:text-white cursor-pointer"
+              >
+                Vista Previa en Vivo
+              </button>
+            </div>
           </div>
-          <textarea
-            id="activityContentInput"
-            name="content"
-            rows="5"
-            placeholder="### Dinámica del encuentro&#10;Describe aquí el itinerario, recomendaciones para asistentes, lecturas sugeridas o perfil de los invitados..."
-            class="w-full px-3.5 py-2.5 bg-white dark:bg-[#181818] border border-[#E5DFD5] dark:border-[#282828] rounded-xl text-xs font-mono text-[#1F1B16] dark:text-white placeholder-[#A8A29E] focus:outline-none focus:border-[#E4572E] transition-colors"
-          ></textarea>
+
+          <!-- Input oculto para subir imagen dentro del cuerpo -->
+          <input
+            type="file"
+            id="activityBodyImageFileInput"
+            accept="image/jpeg,image/png,image/webp,image/gif,image/avif"
+            class="hidden"
+          />
+
+          <!-- Panel visual para insertar Video YouTube / Vimeo -->
+          <div
+            id="activityVideoBuilderPanel"
+            class="hidden p-4 rounded-2xl bg-white dark:bg-[#181818] border border-[#E5DFD5] dark:border-[#282828] space-y-3 shadow-sm"
+          >
+            <div class="flex items-center justify-between gap-3">
+              <div>
+                <h4 class="admin-section-title text-[#1F1B16] dark:text-white">Insertar Video Embebido</h4>
+                <p class="admin-helper-text text-[#78716A] dark:text-neutral-400">
+                  Pega un enlace de YouTube o Vimeo para previsualizar e insertar en el cuerpo.
+                </p>
+              </div>
+              <button
+                type="button"
+                id="closeActivityVideoPanelBtn"
+                class="p-1.5 rounded-lg text-[#78716A] hover:text-[#1F1B16] dark:text-neutral-400 dark:hover:text-white hover:bg-[#FAF6F0] dark:hover:bg-[#222222] transition-colors cursor-pointer"
+                aria-label="Cerrar panel de video"
+              >
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12" />
+                </svg>
+              </button>
+            </div>
+
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div>
+                <label for="activityVideoUrlInput" class="block admin-label text-[#1F1B16] dark:text-neutral-200 mb-1">
+                  Enlace de YouTube o Vimeo <span class="text-[#E4572E]">*</span>
+                </label>
+                <input
+                  type="text"
+                  id="activityVideoUrlInput"
+                  placeholder="https://www.youtube.com/watch?v=..."
+                  class="w-full px-3 py-2 bg-[#FAF6F0] dark:bg-[#141414] border border-[#E5DFD5] dark:border-[#282828] rounded-xl admin-input text-[#1F1B16] dark:text-white focus:outline-none focus:border-[#E4572E]"
+                />
+                <p id="activityVideoErrorMsg" class="hidden admin-error-text text-red-500 mt-1"></p>
+              </div>
+              <div>
+                <label for="activityVideoCaptionInput" class="block admin-label text-[#1F1B16] dark:text-neutral-200 mb-1">
+                  Pie del video <span class="font-normal text-[#78716A] dark:text-neutral-400">(Opcional)</span>
+                </label>
+                <input
+                  type="text"
+                  id="activityVideoCaptionInput"
+                  placeholder="Ej: Tráiler oficial de la proyección"
+                  class="w-full px-3 py-2 bg-[#FAF6F0] dark:bg-[#141414] border border-[#E5DFD5] dark:border-[#282828] rounded-xl admin-input text-[#1F1B16] dark:text-white focus:outline-none focus:border-[#E4572E]"
+                />
+              </div>
+            </div>
+
+            <div id="activityVideoPreviewWrap" class="hidden space-y-2">
+              <div class="relative w-full aspect-video rounded-xl overflow-hidden border border-[#E5DFD5] dark:border-[#282828] bg-black">
+                <iframe
+                  id="activityVideoPreviewIframe"
+                  src=""
+                  title="Vista previa del video"
+                  class="w-full h-full"
+                  referrerpolicy="strict-origin-when-cross-origin"
+                  allowfullscreen
+                ></iframe>
+              </div>
+            </div>
+
+            <div class="flex items-center justify-end gap-2">
+              <button
+                type="button"
+                id="cancelActivityVideoBtn"
+                class="admin-tab px-3 py-1.5 rounded-xl bg-[#FAF6F0] dark:bg-[#222222] text-[#78716A] dark:text-neutral-300 hover:text-[#1F1B16] dark:hover:text-white cursor-pointer"
+              >
+                Cancelar
+              </button>
+              <button
+                type="button"
+                id="confirmActivityVideoBtn"
+                class="admin-tab px-4 py-1.5 rounded-xl bg-[#2F4B3A] hover:bg-[#243B2E] text-white cursor-pointer"
+              >
+                Insertar Video
+              </button>
+            </div>
+          </div>
+
+          <!-- Lienzo TipTap (Perfil Ligero) -->
+          <div id="activityEditorWrap">
+            <EditorialRichEditor
+              client:only="react"
+              profile="light"
+              uploadEndpoint="/api/admin/activities/upload"
+              minHeightClass="min-h-[260px] max-h-[440px]"
+            />
+          </div>
+
+          <!-- Vista Previa en Vivo fiel a /actividades/[slug] -->
+          <div
+            id="activityLivePreviewWrap"
+            class="hidden rounded-2xl border border-[#E5DFD5] dark:border-[#282828] bg-[#111111] text-[#FAF6F0] overflow-hidden shadow-lg"
+          >
+            <div class="px-5 py-3 border-b border-white/10 bg-[#181818] flex items-center justify-between gap-2">
+              <span class="admin-eyebrow text-[#F2B134]">Vista Previa · Ficha Pública /actividades/[slug]</span>
+              <span id="previewSlugBadge" class="admin-data text-neutral-400"></span>
+            </div>
+            <div id="activityLivePreviewContent" class="p-6 sm:p-8 max-h-[560px] overflow-y-auto custom-scrollbar">
+              <!-- Inyectado dinámicamente -->
+            </div>
+          </div>
         </div>
 
-        <!-- 7. GESTIÓN DE TAGS Y ETIQUETAS -->
+        <!-- 7. ETIQUETAS (TAGS) -->
         <div class="space-y-2">
-          <label class="block admin-label text-[#1F1B16] dark:text-neutral-200">
+          <label for="tagInput" class="block admin-label text-[#1F1B16] dark:text-neutral-200">
             Etiquetas / Palabras Clave (Tags)
           </label>
           <div class="flex items-center gap-2">
             <input
               type="text"
               id="tagInput"
-              placeholder="Escribe una etiqueta y presiona Enter..."
-              class="flex-1 px-3.5 py-2 bg-white dark:bg-[#181818] border border-[#E5DFD5] dark:border-[#282828] rounded-xl text-xs text-[#1F1B16] dark:text-white placeholder-[#A8A29E] focus:outline-none focus:border-[#E4572E]"
+              placeholder="Escribe una etiqueta y presiona Enter o coma..."
+              class="flex-1 px-3.5 py-2 bg-white dark:bg-[#181818] border border-[#E5DFD5] dark:border-[#282828] rounded-xl admin-input text-[#1F1B16] dark:text-white focus:outline-none focus:border-[#E4572E]"
             />
             <button
               type="button"
               id="addTagBtn"
-              class="px-3.5 py-2 rounded-xl bg-neutral-200 hover:bg-neutral-300 dark:bg-neutral-800 dark:hover:bg-neutral-700 text-[#1F1B16] dark:text-white font-semibold text-xs transition-colors cursor-pointer"
+              class="admin-tab px-4 py-2 rounded-xl bg-white hover:bg-[#FAF6F0] dark:bg-[#181818] dark:hover:bg-[#222222] text-[#1F1B16] dark:text-white border border-[#E5DFD5] dark:border-[#282828] cursor-pointer"
             >
               + Añadir
             </button>
           </div>
-          <!-- Tags Chips Container -->
-          <div id="tagsListContainer" class="flex flex-wrap items-center gap-1.5 min-h-[28px] pt-1"></div>
+          <div id="tagsListContainer" class="flex flex-wrap items-center gap-2 min-h-[28px] pt-1"></div>
         </div>
 
-        <!-- 8. ESTADO Y VISIBILIDAD -->
-        <div class="p-4 rounded-2xl bg-white dark:bg-[#181818] border border-[#E5DFD5] dark:border-[#282828] flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-          {canPublish ? (
-            <>
-              <div>
-                <span class="block text-xs font-bold text-[#1F1B16] dark:text-white">
-                  Visibilidad Pública en la Web
-                </span>
-                <span class="text-[11px] text-[#78716A] dark:text-neutral-400">
-                  Si está desmarcado, se guardará como <strong>Borrador</strong> y solo será visible en el panel.
-                </span>
-              </div>
-
-              <div class="flex items-center gap-3">
-                <label class="relative inline-flex items-center cursor-pointer">
-                  <input
-                    type="checkbox"
-                    id="activityPublishedCheckbox"
-                    name="is_published"
-                    class="sr-only peer"
-                    checked
-                  />
-                  <div class="w-11 h-6 bg-neutral-300 dark:bg-neutral-700 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-neutral-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-emerald-600"></div>
-                  <span id="publishedStatusText" class="ml-2.5 text-xs font-bold text-emerald-600 dark:text-emerald-400 select-none">
-                    Publicado
-                  </span>
-                </label>
-              </div>
-            </>
-          ) : (
-            <div class="w-full space-y-1">
-              <div class="flex items-center gap-2">
-                <span class="w-2 h-2 rounded-full bg-amber-400"></span>
-                <span id="activityReadonlyStatusText" class="admin-status-pill text-amber-700 dark:text-amber-300">
-                  En espera de aprobación
-                </span>
-              </div>
-              <p class="admin-helper-text text-[#78716A] dark:text-neutral-400">
-                Tu rol permite redactar y editar actividades, pero solo un rol con permiso de «Aprobar / Publicar» puede hacerlas públicas.
-              </p>
-            </div>
-          )}
+        <!-- 8. CONTEXTO EDITORIAL (BORRADOR PRIMERO) -->
+        <div
+          id="activityEditorialFlowNotice"
+          class="p-4 rounded-2xl bg-white dark:bg-[#181818] border border-[#E5DFD5] dark:border-[#282828] flex items-start gap-3"
+        >
+          <span id="activityFlowDot" class="w-2.5 h-2.5 rounded-full bg-[#F2B134] mt-1 shrink-0"></span>
+          <div class="space-y-0.5">
+            <span id="activityFlowHeading" class="block admin-status-pill text-[#966B0D] dark:text-[#F2B134]">
+              Flujo editorial: Borrador primero
+            </span>
+            <p id="activityFlowDescription" class="admin-helper-text text-[#78716A] dark:text-neutral-400">
+              {canPublish
+                ? 'Las actividades nuevas se guardan primero como Borrador (o Archivo) para revisión. Publícala desde el interruptor de la tabla principal cuando esté lista.'
+                : 'Tu rol permite redactar y editar actividades. Quedará en estado «En espera de aprobación» hasta que un editor con permiso «Aprobar / Publicar» la publique.'}
+            </p>
+          </div>
         </div>
-
       </form>
     </div>
 
     <!-- ── MODAL FOOTER ACTIONS ── -->
-    <div class="px-6 sm:px-8 py-4 border-t border-[#E5DFD5] dark:border-[#282828] bg-white dark:bg-[#141414] flex items-center justify-between gap-3 shrink-0">
+    <div class="px-6 sm:px-8 py-4 border-t border-[#E5DFD5] dark:border-[#282828] bg-white dark:bg-[#141414] flex flex-wrap items-center justify-between gap-3 shrink-0">
       <button
         type="button"
         id="cancelActivityFormBtn"
-        class="px-4 py-2.5 rounded-xl text-xs font-semibold bg-neutral-100 hover:bg-neutral-200 dark:bg-neutral-800 dark:hover:bg-neutral-700 text-[#1F1B16] dark:text-white transition-colors cursor-pointer"
+        class="admin-tab px-4 py-2.5 rounded-xl bg-neutral-100 hover:bg-neutral-200 dark:bg-neutral-800 dark:hover:bg-neutral-700 text-[#1F1B16] dark:text-white cursor-pointer"
       >
         Cancelar
       </button>
 
-      <div class="flex items-center gap-2.5">
+      <div class="flex flex-wrap items-center gap-2.5">
+        <!-- Archivar (visible siempre en borrador/nuevo, y en publicado solo si canPublish) -->
+        <button
+          type="button"
+          id="saveActivityArchiveBtn"
+          class="admin-tab px-4 py-2.5 rounded-xl bg-slate-500/10 hover:bg-slate-500/20 text-slate-700 dark:text-slate-300 border border-slate-500/30 cursor-pointer inline-flex items-center gap-2"
+        >
+          <span>Archivar</span>
+        </button>
+
+        <!-- Pasar a Borrador (visible solo al editar una actividad publicada si canPublish) -->
+        <button
+          type="button"
+          id="saveActivityToDraftBtn"
+          class="hidden admin-tab px-4 py-2.5 rounded-xl bg-[#F2B134]/15 hover:bg-[#F2B134]/25 text-[#966B0D] dark:text-[#F2B134] border border-[#F2B134]/35 cursor-pointer inline-flex items-center gap-2"
+        >
+          <span>Pasar a Borrador</span>
+        </button>
+
+        <!-- Acción principal: Guardar Borrador (create/draft/archived) o Guardar Cambios (published) -->
         <button
           type="button"
           id="saveActivitySubmitBtn"
-          class="px-5 py-2.5 rounded-xl text-xs font-bold bg-[#E4572E] hover:bg-[#CF4821] text-white transition-all cursor-pointer shadow-md inline-flex items-center gap-2"
+          class="admin-tab px-5 py-2.5 rounded-xl bg-[#E4572E] hover:bg-[#CF4821] text-white shadow-md cursor-pointer inline-flex items-center gap-2 disabled:opacity-50"
         >
-          <span id="saveBtnText">Guardar Actividad</span>
+          <span id="saveBtnText">Guardar Borrador</span>
           <div id="saveSpinner" class="hidden w-3.5 h-3.5 border-2 border-white border-t-transparent rounded-full animate-spin"></div>
         </button>
       </div>
@@ -643,633 +800,1397 @@ const { canPublish = false } = Astro.props;
   </div>
 </div>
 
-<!-- ── SCRIPT DE COMPORTAMIENTO Y CRUD EN EL CLIENTE ── -->
-<script is:inline>
-  document.addEventListener('DOMContentLoaded', () => {
-    // ── Referencias Principales del Modal ──
-    const modal = document.getElementById('activityEditorModal');
-    const modalCard = document.getElementById('activityEditorModalCard');
-    const closeBtn = document.getElementById('closeActivityModalBtn');
-    const cancelBtn = document.getElementById('cancelActivityFormBtn');
-    const saveBtn = document.getElementById('saveActivitySubmitBtn');
-    const saveBtnText = document.getElementById('saveBtnText');
-    const saveSpinner = document.getElementById('saveSpinner');
-    const modalTitle = document.getElementById('activityModalTitle');
-    const modalModeBadge = document.getElementById('activityModalModeBadge');
-    const formAlert = document.getElementById('activityFormAlert');
+<script>
+  import { showAdminToast } from '../../lib/adminToast';
+  import { confirmAdminDialog, isAdminConfirmOpen } from '../../lib/adminConfirm';
+  import { refreshAdminSelect } from '../../lib/adminSelect';
+  import {
+    ADMIN_DRAFT_RESUME_EVENT,
+    createFormDraftManager,
+    type StoredFormDraft,
+  } from '../../lib/formDraftManager';
+  import {
+    configureEditorialEditorHandlers,
+    getEditorialEditorHtml,
+    insertEditorialImage,
+    insertEditorialVideo,
+    loadEditorialEditorContent,
+  } from '../../lib/editorialEditorBridge';
+  import { renderEditorialMarkdown } from '../../lib/markdownRenderer';
+  import { parseVideoEmbedUrl } from '../../lib/videoEmbed';
+  import { ACTIVITY_CATEGORIES, type ActivityCategory, type ActivityRow } from '../../types/database';
 
-    // Inputs comunes
-    const idInput = document.getElementById('activityIdInput');
-    const titleInput = document.getElementById('activityTitleInput');
-    const slugInput = document.getElementById('activitySlugInput');
-    const resetAutoSlugBtn = document.getElementById('resetAutoSlugBtn');
-    const dateInput = document.getElementById('activityDateInput');
-    const locationInput = document.getElementById('activityLocationInput');
-    const descInput = document.getElementById('activityDescInput');
-    const contentInput = document.getElementById('activityContentInput');
-    const categoryInput = document.getElementById('activityCategoryInput');
-    const categoryChips = document.querySelectorAll('.category-select-btn');
-    const publishedCheckbox = document.getElementById('activityPublishedCheckbox');
-    const publishedStatusText = document.getElementById('publishedStatusText');
-    const readonlyStatusText = document.getElementById('activityReadonlyStatusText');
-    const canPublish = modal?.getAttribute('data-can-publish') === 'true';
+  interface ActivityDraftSnapshot extends Record<string, unknown> {
+    id: string;
+    currentStatus: 'publicado' | 'borrador' | 'archivado';
+    category: ActivityCategory;
+    title: string;
+    slug: string;
+    event_date: string;
+    location: string;
+    cover_url: string;
+    description: string;
+    content: string;
+    tags: string[];
+    metadata: Record<string, string | number | undefined>;
+  }
 
-    // Drag & Drop / Portada
-    const dropZone = document.getElementById('activityDropZone');
-    const fileInput = document.getElementById('activityFileInput');
-    const dropPrompt = document.getElementById('dropPrompt');
-    const dropUploading = document.getElementById('dropUploading');
-    const dropPreview = document.getElementById('dropPreview');
-    const previewImg = document.getElementById('previewImg');
-    const previewFileName = document.getElementById('previewFileName');
-    const removeCoverBtn = document.getElementById('removeCoverBtn');
-    const coverUrlHidden = document.getElementById('activityCoverUrlHidden');
-    const toggleManualUrlBtn = document.getElementById('toggleManualCoverUrlBtn');
-    const manualUrlContainer = document.getElementById('manualCoverUrlContainer');
-    const manualUrlInput = document.getElementById('manualCoverUrlInput');
+  const DRAFT_SCOPE = 'activity-editor';
+  const RETURN_PATH = '/2416f50b-da02-4a5b-86a8-61ae470ed3bd/actividades';
 
-    // Secciones Especializadas
-    const specIcon = document.getElementById('specializedSectionIcon');
-    const specTitle = document.getElementById('specializedSectionTitle');
-    const specCine = document.getElementById('specializedCine');
-    const specLectura = document.getElementById('specializedLectura');
-    const specTalleres = document.getElementById('specializedTalleres');
-    const specEncuentros = document.getElementById('specializedEncuentros');
+  const modal = document.getElementById('activityEditorModal') as HTMLElement | null;
+  const modalCard = document.getElementById('activityEditorModalCard') as HTMLElement | null;
+  const modalBodyScroll = document.getElementById('activityModalBodyScroll') as HTMLElement | null;
+  const closeBtn = document.getElementById('closeActivityModalBtn') as HTMLButtonElement | null;
+  const cancelBtn = document.getElementById('cancelActivityFormBtn') as HTMLButtonElement | null;
+  const saveBtn = document.getElementById('saveActivitySubmitBtn') as HTMLButtonElement | null;
+  const saveArchiveBtn = document.getElementById('saveActivityArchiveBtn') as HTMLButtonElement | null;
+  const saveToDraftBtn = document.getElementById('saveActivityToDraftBtn') as HTMLButtonElement | null;
+  const saveBtnText = document.getElementById('saveBtnText') as HTMLElement | null;
+  const saveSpinner = document.getElementById('saveSpinner') as HTMLElement | null;
+  const modalTitle = document.getElementById('activityModalTitle') as HTMLElement | null;
+  const modalModeBadge = document.getElementById('activityModalModeBadge') as HTMLElement | null;
+  const autosaveIndicator = document.getElementById('activityAutosaveIndicator') as HTMLElement | null;
+  const formAlert = document.getElementById('activityFormAlert') as HTMLElement | null;
 
-    // Inputs especializados Cine
-    const cineDirector = document.getElementById('cineDirectorInput');
-    const cineYear = document.getElementById('cineYearInput');
-    const cineDuration = document.getElementById('cineDurationInput');
-    const cineCountry = document.getElementById('cineCountryInput');
-    const cineTrailer = document.getElementById('cineTrailerInput');
+  const idInput = document.getElementById('activityIdInput') as HTMLInputElement | null;
+  const currentStatusInput = document.getElementById('activityCurrentStatusInput') as HTMLInputElement | null;
+  const titleInput = document.getElementById('activityTitleInput') as HTMLInputElement | null;
+  const slugInput = document.getElementById('activitySlugInput') as HTMLInputElement | null;
+  const slugPreview = document.getElementById('activitySlugPreview') as HTMLElement | null;
+  const toggleSlugBtn = document.getElementById('toggleActivitySlugBtn') as HTMLButtonElement | null;
+  const manualSlugContainer = document.getElementById('activityManualSlugContainer') as HTMLElement | null;
+  const resetAutoSlugBtn = document.getElementById('resetAutoSlugBtn') as HTMLButtonElement | null;
+  const dateInput = document.getElementById('activityDateInput') as HTMLInputElement | null;
+  const locationInput = document.getElementById('activityLocationInput') as HTMLInputElement | null;
+  const descInput = document.getElementById('activityDescInput') as HTMLTextAreaElement | null;
+  const categoryInput = document.getElementById('activityCategoryInput') as HTMLInputElement | null;
+  const categoryChips = document.querySelectorAll<HTMLButtonElement>('.category-select-btn');
+  const canPublish = modal?.getAttribute('data-can-publish') === 'true';
 
-    // Inputs especializados Lectura
-    const lecturaBookTitle = document.getElementById('lecturaBookTitleInput');
-    const lecturaBookAuthor = document.getElementById('lecturaBookAuthorInput');
-    const lecturaReadings = document.getElementById('lecturaReadingsInput');
+  const flowDot = document.getElementById('activityFlowDot') as HTMLElement | null;
+  const flowHeading = document.getElementById('activityFlowHeading') as HTMLElement | null;
+  const flowDescription = document.getElementById('activityFlowDescription') as HTMLElement | null;
 
-    // Inputs especializados Talleres
-    const talleresFacilitator = document.getElementById('talleresFacilitatorInput');
-    const talleresLevel = document.getElementById('talleresLevelSelect');
-    const talleresCapacity = document.getElementById('talleresCapacityInput');
-    const talleresMaterials = document.getElementById('talleresMaterialsInput');
+  // Portada
+  const dropZone = document.getElementById('activityDropZone') as HTMLElement | null;
+  const fileInput = document.getElementById('activityFileInput') as HTMLInputElement | null;
+  const dropPrompt = document.getElementById('dropPrompt') as HTMLElement | null;
+  const dropUploading = document.getElementById('dropUploading') as HTMLElement | null;
+  const dropPreview = document.getElementById('dropPreview') as HTMLElement | null;
+  const previewImg = document.getElementById('previewImg') as HTMLImageElement | null;
+  const previewFileName = document.getElementById('previewFileName') as HTMLElement | null;
+  const removeCoverBtn = document.getElementById('removeCoverBtn') as HTMLButtonElement | null;
+  const coverUrlHidden = document.getElementById('activityCoverUrlHidden') as HTMLInputElement | null;
+  const toggleManualUrlBtn = document.getElementById('toggleManualCoverUrlBtn') as HTMLButtonElement | null;
+  const manualUrlContainer = document.getElementById('manualCoverUrlContainer') as HTMLElement | null;
+  const manualUrlInput = document.getElementById('manualCoverUrlInput') as HTMLInputElement | null;
 
-    // Inputs especializados Encuentros
-    const encuentrosGuests = document.getElementById('encuentrosGuestsInput');
-    const encuentrosFormat = document.getElementById('encuentrosFormatInput');
+  // Secciones especializadas
+  const specDot = document.getElementById('specializedSectionDot') as HTMLElement | null;
+  const specTitle = document.getElementById('specializedSectionTitle') as HTMLElement | null;
+  const specCine = document.getElementById('specializedCine') as HTMLElement | null;
+  const specLectura = document.getElementById('specializedLectura') as HTMLElement | null;
+  const specTalleres = document.getElementById('specializedTalleres') as HTMLElement | null;
+  const specEncuentros = document.getElementById('specializedEncuentros') as HTMLElement | null;
 
-    // Tags
-    const tagInput = document.getElementById('tagInput');
-    const addTagBtn = document.getElementById('addTagBtn');
-    const tagsListContainer = document.getElementById('tagsListContainer');
-    let currentTags = [];
+  const cineDirector = document.getElementById('cineDirectorInput') as HTMLInputElement | null;
+  const cineYear = document.getElementById('cineYearInput') as HTMLInputElement | null;
+  const cineDuration = document.getElementById('cineDurationInput') as HTMLInputElement | null;
+  const cineCountry = document.getElementById('cineCountryInput') as HTMLInputElement | null;
+  const cineTrailer = document.getElementById('cineTrailerInput') as HTMLInputElement | null;
 
-    let isAutoSlug = true;
+  const lecturaBookTitle = document.getElementById('lecturaBookTitleInput') as HTMLInputElement | null;
+  const lecturaBookAuthor = document.getElementById('lecturaBookAuthorInput') as HTMLInputElement | null;
+  const lecturaReadings = document.getElementById('lecturaReadingsInput') as HTMLInputElement | null;
 
-    // ── 1. Apertura y Cierre del Modal ──
-    function openModal() {
-      showAlert('');
-      modal?.classList.remove('opacity-0', 'pointer-events-none');
-      modal?.classList.add('opacity-100');
-      modalCard?.classList.remove('scale-95');
-      modalCard?.classList.add('scale-100');
-      document.body.style.overflow = 'hidden';
-      setTimeout(() => titleInput?.focus(), 150);
+  const talleresFacilitator = document.getElementById('talleresFacilitatorInput') as HTMLInputElement | null;
+  const talleresLevel = document.getElementById('talleresLevelSelect') as HTMLSelectElement | null;
+  const talleresCapacity = document.getElementById('talleresCapacityInput') as HTMLInputElement | null;
+  const talleresMaterials = document.getElementById('talleresMaterialsInput') as HTMLInputElement | null;
+
+  const encuentrosGuests = document.getElementById('encuentrosGuestsInput') as HTMLInputElement | null;
+  const encuentrosFormat = document.getElementById('encuentrosFormatInput') as HTMLInputElement | null;
+
+  // Editor & Preview & Video panel
+  const tabEditorBtn = document.getElementById('activityTabEditorBtn') as HTMLButtonElement | null;
+  const tabPreviewBtn = document.getElementById('activityTabPreviewBtn') as HTMLButtonElement | null;
+  const editorWrap = document.getElementById('activityEditorWrap') as HTMLElement | null;
+  const livePreviewWrap = document.getElementById('activityLivePreviewWrap') as HTMLElement | null;
+  const livePreviewContent = document.getElementById('activityLivePreviewContent') as HTMLElement | null;
+  const previewSlugBadge = document.getElementById('previewSlugBadge') as HTMLElement | null;
+
+  const bodyImageFileInput = document.getElementById('activityBodyImageFileInput') as HTMLInputElement | null;
+  const videoPanel = document.getElementById('activityVideoBuilderPanel') as HTMLElement | null;
+  const closeVideoPanelBtn = document.getElementById('closeActivityVideoPanelBtn') as HTMLButtonElement | null;
+  const cancelVideoBtn = document.getElementById('cancelActivityVideoBtn') as HTMLButtonElement | null;
+  const confirmVideoBtn = document.getElementById('confirmActivityVideoBtn') as HTMLButtonElement | null;
+  const videoUrlInput = document.getElementById('activityVideoUrlInput') as HTMLInputElement | null;
+  const videoCaptionInput = document.getElementById('activityVideoCaptionInput') as HTMLInputElement | null;
+  const videoErrorMsg = document.getElementById('activityVideoErrorMsg') as HTMLElement | null;
+  const videoPreviewWrap = document.getElementById('activityVideoPreviewWrap') as HTMLElement | null;
+  const videoPreviewIframe = document.getElementById('activityVideoPreviewIframe') as HTMLIFrameElement | null;
+
+  // Tags
+  const tagInput = document.getElementById('tagInput') as HTMLInputElement | null;
+  const addTagBtn = document.getElementById('addTagBtn') as HTMLButtonElement | null;
+  const tagsListContainer = document.getElementById('tagsListContainer') as HTMLElement | null;
+
+  let currentTags: string[] = [];
+  let currentContentHtml = '';
+  let isAutoSlug = true;
+  let editorSessionSeq = 0;
+  let isModalOpen = false;
+  let isSaving = false;
+  let autosaveHideTimer: number | null = null;
+
+  function escapeHtml(text: string): string {
+    return text
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;')
+      .replace(/'/g, '&#39;');
+  }
+
+  function slugify(text: string): string {
+    return text
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .toLowerCase()
+      .replace(/[^a-z0-9_-]/g, '-')
+      .replace(/-+/g, '-')
+      .replace(/^-|-$/g, '')
+      .slice(0, 80);
+  }
+
+  /**
+   * Convierte una fecha ISO a formato `YYYY-MM-DDTHH:mm` en zona horaria Colombia (America/Bogota).
+   */
+  function isoToBogotaDatetimeLocal(isoString: string): string {
+    try {
+      const d = new Date(isoString);
+      if (isNaN(d.getTime())) return getDefaultBogotaDatetimeLocal();
+      const parts = new Intl.DateTimeFormat('en-CA', {
+        timeZone: 'America/Bogota',
+        year: 'numeric',
+        month: '2-digit',
+        day: '2-digit',
+        hour: '2-digit',
+        minute: '2-digit',
+        hour12: false,
+      }).formatToParts(d);
+
+      const get = (type: string) => parts.find((p) => p.type === type)?.value || '00';
+      const hour = get('hour') === '24' ? '00' : get('hour');
+      return `${get('year')}-${get('month')}-${get('day')}T${hour}:${get('minute')}`;
+    } catch {
+      return getDefaultBogotaDatetimeLocal();
     }
+  }
 
-    function closeModal() {
-      modal?.classList.add('opacity-0', 'pointer-events-none');
-      modal?.classList.remove('opacity-100');
-      modalCard?.classList.add('scale-95');
-      modalCard?.classList.remove('scale-100');
-      document.body.style.overflow = '';
-      resetForm();
+  function getDefaultBogotaDatetimeLocal(): string {
+    const target = new Date(Date.now() + 3 * 24 * 60 * 60 * 1000);
+    const parts = new Intl.DateTimeFormat('en-CA', {
+      timeZone: 'America/Bogota',
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit',
+    }).formatToParts(target);
+    const get = (type: string) => parts.find((p) => p.type === type)?.value || '01';
+    return `${get('year')}-${get('month')}-${get('day')}T18:00`;
+  }
+
+  function bogotaDatetimeLocalToIso(localValue: string): string {
+    const clean = localValue.trim();
+    if (!clean) return '';
+    if (/(?:[zZ]|[+-]\d{2}:?\d{2})$/.test(clean)) return clean;
+    return clean.length === 16 ? `${clean}:00-05:00` : `${clean}-05:00`;
+  }
+
+  function updateSlugPreview(): void {
+    if (!slugPreview) return;
+    const raw = slugInput?.value.trim() || slugify(titleInput?.value || '') || 'nueva-actividad';
+    slugPreview.textContent = `/actividades/${raw}`;
+  }
+
+  function showAlert(msg: string, type: 'error' | 'success' = 'error'): void {
+    if (!formAlert) return;
+    if (!msg) {
+      formAlert.classList.add('hidden');
+      formAlert.textContent = '';
+      return;
     }
+    formAlert.classList.remove('hidden');
+    formAlert.textContent = msg;
+    formAlert.className =
+      type === 'error'
+        ? 'p-4 rounded-2xl border admin-error-text flex items-start gap-2.5 bg-red-500/10 border-red-500/30 text-red-600 dark:text-red-400'
+        : 'p-4 rounded-2xl border admin-error-text flex items-start gap-2.5 bg-emerald-500/10 border-emerald-500/30 text-emerald-600 dark:text-emerald-400';
+    modalBodyScroll?.scrollTo({ top: 0, behavior: 'smooth' });
+  }
 
-    closeBtn?.addEventListener('click', closeModal);
-    cancelBtn?.addEventListener('click', closeModal);
-    modal?.addEventListener('click', (e) => {
-      if (e.target === modal) closeModal();
-    });
+  function collectMetadata(category: ActivityCategory): Record<string, string | number | undefined> {
+    if (category === 'ciclos-cine') {
+      return {
+        director: cineDirector?.value.trim() || undefined,
+        release_year: cineYear?.value ? Number(cineYear.value) : undefined,
+        duration_min: cineDuration?.value ? Number(cineDuration.value) : undefined,
+        country: cineCountry?.value.trim() || undefined,
+        trailer_url: cineTrailer?.value.trim() || undefined,
+      };
+    }
+    if (category === 'club-lectura') {
+      return {
+        book_title: lecturaBookTitle?.value.trim() || undefined,
+        book_author: lecturaBookAuthor?.value.trim() || undefined,
+        assigned_readings: lecturaReadings?.value.trim() || undefined,
+      };
+    }
+    if (category === 'talleres') {
+      return {
+        facilitator: talleresFacilitator?.value.trim() || undefined,
+        level: talleresLevel?.value || 'Todos',
+        capacity: talleresCapacity?.value ? Number(talleresCapacity.value) : undefined,
+        materials: talleresMaterials?.value.trim() || undefined,
+      };
+    }
+    return {
+      guests: encuentrosGuests?.value.trim() || undefined,
+      event_format: encuentrosFormat?.value.trim() || undefined,
+    };
+  }
 
-    window.addEventListener('keydown', (e) => {
-      if (e.key === 'Escape' && !modal?.classList.contains('pointer-events-none')) {
-        closeModal();
+  function applyMetadataToInputs(
+    category: ActivityCategory,
+    rawMeta: Record<string, unknown> | null | undefined
+  ): void {
+    const meta = rawMeta && typeof rawMeta === 'object' ? rawMeta : {};
+    if (cineDirector) cineDirector.value = '';
+    if (cineYear) cineYear.value = '';
+    if (cineDuration) cineDuration.value = '';
+    if (cineCountry) cineCountry.value = '';
+    if (cineTrailer) cineTrailer.value = '';
+
+    if (lecturaBookTitle) lecturaBookTitle.value = '';
+    if (lecturaBookAuthor) lecturaBookAuthor.value = '';
+    if (lecturaReadings) lecturaReadings.value = '';
+
+    if (talleresFacilitator) talleresFacilitator.value = '';
+    if (talleresLevel) {
+      talleresLevel.value = 'Todos';
+      refreshAdminSelect(talleresLevel);
+    }
+    if (talleresCapacity) talleresCapacity.value = '';
+    if (talleresMaterials) talleresMaterials.value = '';
+
+    if (encuentrosGuests) encuentrosGuests.value = '';
+    if (encuentrosFormat) encuentrosFormat.value = '';
+
+    if (category === 'ciclos-cine') {
+      if (cineDirector && meta.director) cineDirector.value = String(meta.director);
+      if (cineYear && meta.release_year !== undefined && meta.release_year !== null) {
+        cineYear.value = String(meta.release_year);
       }
-    });
-
-    // ── 2. Alertas Internas ──
-    function showAlert(msg, type = 'error') {
-      if (!formAlert) return;
-      if (!msg) {
-        formAlert.classList.add('hidden');
-        formAlert.textContent = '';
-        return;
+      if (cineDuration && meta.duration_min !== undefined && meta.duration_min !== null) {
+        cineDuration.value = String(meta.duration_min);
       }
-      formAlert.classList.remove('hidden');
-      formAlert.textContent = msg;
+      if (cineCountry && meta.country) cineCountry.value = String(meta.country);
+      if (cineTrailer && meta.trailer_url) cineTrailer.value = String(meta.trailer_url);
+    } else if (category === 'club-lectura') {
+      if (lecturaBookTitle && meta.book_title) lecturaBookTitle.value = String(meta.book_title);
+      if (lecturaBookAuthor && meta.book_author) lecturaBookAuthor.value = String(meta.book_author);
+      if (lecturaReadings && meta.assigned_readings) {
+        lecturaReadings.value = String(meta.assigned_readings);
+      }
+    } else if (category === 'talleres') {
+      if (talleresFacilitator && meta.facilitator) {
+        talleresFacilitator.value = String(meta.facilitator);
+      }
+      if (talleresLevel && meta.level) {
+        talleresLevel.value = String(meta.level);
+        refreshAdminSelect(talleresLevel);
+      }
+      if (talleresCapacity && meta.capacity !== undefined && meta.capacity !== null) {
+        talleresCapacity.value = String(meta.capacity);
+      }
+      if (talleresMaterials && meta.materials) talleresMaterials.value = String(meta.materials);
+    } else if (category === 'encuentros') {
+      if (encuentrosGuests && meta.guests) encuentrosGuests.value = String(meta.guests);
+      if (encuentrosFormat && meta.event_format) encuentrosFormat.value = String(meta.event_format);
+    }
+  }
 
-      if (type === 'error') {
-        formAlert.className = 'p-3.5 rounded-xl border admin-error-text flex items-center gap-2.5 bg-red-500/10 border-red-500/30 text-red-600 dark:text-red-400';
+  function getSnapshot(): ActivityDraftSnapshot {
+    const category = ((categoryInput?.value || 'ciclos-cine') as ActivityCategory);
+    const liveHtml = getEditorialEditorHtml();
+    const content = liveHtml !== null ? liveHtml : currentContentHtml;
+
+    return {
+      id: idInput?.value || '',
+      currentStatus:
+        (currentStatusInput?.value as 'publicado' | 'borrador' | 'archivado') || 'borrador',
+      category,
+      title: titleInput?.value || '',
+      slug: slugInput?.value || '',
+      event_date: dateInput?.value || '',
+      location: locationInput?.value || '',
+      cover_url: coverUrlHidden?.value || '',
+      description: descInput?.value || '',
+      content,
+      tags: [...currentTags],
+      metadata: collectMetadata(category),
+    };
+  }
+
+  const draftManager = createFormDraftManager<ActivityDraftSnapshot>({
+    scope: DRAFT_SCOPE,
+    moduleLabel: 'Actividades',
+    returnPath: RETURN_PATH,
+    debounceMs: 700,
+    getSnapshot,
+    getTitle: (data) => data.title.trim() || 'Actividad sin título',
+    isMeaningful: (data) => {
+      const hasMeta = Object.entries(data.metadata || {}).some(
+        ([k, v]) => v !== undefined && v !== '' && !(k === 'level' && v === 'Todos')
+      );
+      return Boolean(
+        data.title.trim() ||
+          data.description.trim() ||
+          data.content.trim() ||
+          data.cover_url.trim() ||
+          data.tags.length > 0 ||
+          hasMeta
+      );
+    },
+    onAutoSaved: () => {
+      if (!autosaveIndicator) return;
+      autosaveIndicator.classList.remove('hidden');
+      if (autosaveHideTimer) window.clearTimeout(autosaveHideTimer);
+      autosaveHideTimer = window.setTimeout(() => {
+        autosaveIndicator.classList.add('hidden');
+      }, 2800);
+    },
+  });
+
+  function updateFooterForStatus(mode: 'create' | 'edit', status: 'publicado' | 'borrador' | 'archivado'): void {
+    const isEditingPublished = mode === 'edit' && status === 'publicado';
+
+    if (saveArchiveBtn) {
+      if (isEditingPublished && !canPublish) {
+        saveArchiveBtn.classList.add('hidden');
       } else {
-        formAlert.className = 'p-3.5 rounded-xl border admin-error-text flex items-center gap-2.5 bg-emerald-500/10 border-emerald-500/30 text-emerald-600 dark:text-emerald-400';
+        saveArchiveBtn.classList.remove('hidden');
       }
     }
 
-    // ── 3. Slugify Automático ──
-    function slugify(text) {
-      return text
-        .normalize('NFD')
-        .replace(/[\u0300-\u036f]/g, '')
-        .toLowerCase()
-        .replace(/[^a-z0-9_-]/g, '-')
-        .replace(/-+/g, '-')
-        .replace(/^-|-$/g, '')
-        .slice(0, 80);
-    }
-
-    titleInput?.addEventListener('input', () => {
-      if (isAutoSlug && slugInput) {
-        slugInput.value = slugify(titleInput.value);
-      }
-    });
-
-    slugInput?.addEventListener('input', () => {
-      isAutoSlug = false;
-    });
-
-    resetAutoSlugBtn?.addEventListener('click', () => {
-      isAutoSlug = true;
-      if (slugInput && titleInput) {
-        slugInput.value = slugify(titleInput.value);
-      }
-    });
-
-    // ── 4. Conmutación Dinámica de Categoría y Campos Especializados ──
-    function switchCategory(cat) {
-      if (!cat) return;
-      if (categoryInput) categoryInput.value = cat;
-
-      // Actualizar chips de selección
-      categoryChips.forEach((btn) => {
-        const btnCat = btn.getAttribute('data-form-category');
-        const isSelected = btnCat === cat;
-
-        if (isSelected) {
-          if (cat === 'ciclos-cine') {
-            btn.className = 'category-select-btn p-3 rounded-2xl border text-left transition-all cursor-pointer flex flex-col justify-between gap-1 border-[#E4572E] bg-[#E4572E]/10 text-[#E4572E] shadow-xs';
-          } else if (cat === 'club-lectura') {
-            btn.className = 'category-select-btn p-3 rounded-2xl border text-left transition-all cursor-pointer flex flex-col justify-between gap-1 border-[#2F4B3A] bg-[#2F4B3A]/10 text-[#2F4B3A] dark:text-[#A7C7B3] shadow-xs';
-          } else if (cat === 'talleres') {
-            btn.className = 'category-select-btn p-3 rounded-2xl border text-left transition-all cursor-pointer flex flex-col justify-between gap-1 border-[#F2B134] bg-[#F2B134]/15 text-[#1F1B16] dark:text-[#F2B134] font-bold shadow-xs';
-          } else {
-            btn.className = 'category-select-btn p-3 rounded-2xl border text-left transition-all cursor-pointer flex flex-col justify-between gap-1 border-neutral-500 bg-neutral-100 dark:bg-neutral-800 text-[#1F1B16] dark:text-white shadow-xs';
-          }
-        } else {
-          btn.className = 'category-select-btn p-3 rounded-2xl border text-left transition-all cursor-pointer flex flex-col justify-between gap-1 border-[#E5DFD5] dark:border-[#282828] bg-white dark:bg-[#181818] text-[#1F1B16] dark:text-neutral-300 hover:border-neutral-400';
-        }
-      });
-
-      // Ocultar todos los grupos especializados
-      specCine?.classList.add('hidden');
-      specLectura?.classList.add('hidden');
-      specTalleres?.classList.add('hidden');
-      specEncuentros?.classList.add('hidden');
-
-      // Mostrar el correspondiente
-      if (cat === 'ciclos-cine') {
-        specCine?.classList.remove('hidden');
-        if (specIcon) specIcon.textContent = '🎬';
-        if (specTitle) specTitle.textContent = 'Ficha Técnica: Ciclos de Cine';
-      } else if (cat === 'club-lectura') {
-        specLectura?.classList.remove('hidden');
-        if (specIcon) specIcon.textContent = '📚';
-        if (specTitle) specTitle.textContent = 'Detalles Literarios: Club de Lectura';
-      } else if (cat === 'talleres') {
-        specTalleres?.classList.remove('hidden');
-        if (specIcon) specIcon.textContent = '🛠️';
-        if (specTitle) specTitle.textContent = 'Especificaciones del Taller: Formación Práctica';
-      } else if (cat === 'encuentros') {
-        specEncuentros?.classList.remove('hidden');
-        if (specIcon) specIcon.textContent = '🗣️';
-        if (specTitle) specTitle.textContent = 'Detalles de la Jornada: Encuentros Comunitarios';
+    if (saveToDraftBtn) {
+      if (isEditingPublished && canPublish) {
+        saveToDraftBtn.classList.remove('hidden');
+      } else {
+        saveToDraftBtn.classList.add('hidden');
       }
     }
+
+    if (saveBtnText) {
+      saveBtnText.textContent = isEditingPublished ? 'Guardar Cambios' : 'Guardar Borrador';
+    }
+
+    if (flowDot && flowHeading && flowDescription) {
+      if (isEditingPublished) {
+        flowDot.className = 'w-2.5 h-2.5 rounded-full bg-emerald-500 mt-1 shrink-0';
+        flowHeading.className = 'block admin-status-pill text-emerald-700 dark:text-emerald-400';
+        flowHeading.textContent = 'Estado actual: Publicado (visible en agenda pública)';
+        flowDescription.textContent = canPublish
+          ? 'Los cambios se actualizarán en vivo en el portal. También puedes pasarla a Borrador o Archivarla.'
+          : 'Puedes editar los detalles de esta actividad manteniendo su publicación actual.';
+      } else if (status === 'archivado' && mode === 'edit') {
+        flowDot.className = 'w-2.5 h-2.5 rounded-full bg-slate-400 mt-1 shrink-0';
+        flowHeading.className = 'block admin-status-pill text-slate-600 dark:text-slate-300';
+        flowHeading.textContent = 'Estado actual: Archivado';
+        flowDescription.textContent =
+          'Las actividades archivadas permanecen ocultas en el portal sin perder su historial. Puedes devolverla a Borrador o publicarla desde la tabla.';
+      } else {
+        flowDot.className = 'w-2.5 h-2.5 rounded-full bg-[#F2B134] mt-1 shrink-0';
+        flowHeading.className = 'block admin-status-pill text-[#966B0D] dark:text-[#F2B134]';
+        flowHeading.textContent = canPublish
+          ? 'Flujo editorial: Borrador primero'
+          : 'En espera de aprobación';
+        flowDescription.textContent = canPublish
+          ? 'Guarda primero como Borrador (o Archivo) para revisión. Publícala desde el interruptor de la tabla principal cuando esté lista.'
+          : 'Tu rol permite redactar y editar actividades. Quedará «En espera de aprobación» hasta que un editor con permiso «Aprobar / Publicar» la publique.';
+      }
+    }
+  }
+
+  function switchCategory(cat: ActivityCategory, notifyChange = false): void {
+    if (!cat) return;
+    if (categoryInput) categoryInput.value = cat;
 
     categoryChips.forEach((btn) => {
-      btn.addEventListener('click', () => {
-        const cat = btn.getAttribute('data-form-category');
-        switchCategory(cat);
-      });
-    });
+      const btnCat = btn.getAttribute('data-form-category');
+      const isSelected = btnCat === cat;
+      btn.setAttribute('aria-pressed', String(isSelected));
 
-    // ── 5. Drag & Drop y Subida de Afiche (16:10) ──
-    ['dragenter', 'dragover'].forEach((evt) => {
-      dropZone?.addEventListener(evt, (e) => {
-        e.preventDefault();
-        e.stopPropagation();
-        dropZone.classList.add('border-[#E4572E]', 'bg-[#E4572E]/5');
-      });
-    });
-
-    ['dragleave', 'drop'].forEach((evt) => {
-      dropZone?.addEventListener(evt, (e) => {
-        e.preventDefault();
-        e.stopPropagation();
-        dropZone.classList.remove('border-[#E4572E]', 'bg-[#E4572E]/5');
-      });
-    });
-
-    dropZone?.addEventListener('drop', (e) => {
-      const files = e.dataTransfer?.files;
-      if (files && files.length > 0) {
-        handleFileUpload(files[0]);
-      }
-    });
-
-    fileInput?.addEventListener('change', () => {
-      const file = fileInput.files?.[0];
-      if (file) {
-        handleFileUpload(file);
-      }
-    });
-
-    async function handleFileUpload(file) {
-      showAlert('');
-
-      // Validar tipo y peso
-      const validTypes = ['image/jpeg', 'image/png', 'image/webp', 'image/avif', 'image/gif'];
-      if (!validTypes.includes(file.type)) {
-        showAlert(`Formato no permitido (${file.type}). Por favor selecciona JPG, PNG, WEBP o AVIF.`);
-        return;
-      }
-
-      if (file.size > 10 * 1024 * 1024) {
-        showAlert(`El archivo pesa ${(file.size / (1024 * 1024)).toFixed(1)} MB. El límite es 10 MB.`);
-        return;
-      }
-
-      // Estado visual subiendo
-      dropPrompt?.classList.add('hidden');
-      dropPreview?.classList.add('hidden');
-      dropUploading?.classList.remove('hidden');
-
-      try {
-        const formData = new FormData();
-        formData.append('file', file);
-        if (slugInput?.value) {
-          formData.append('slug', slugInput.value);
-        }
-
-        const res = await fetch('/api/admin/activities/upload', {
-          method: 'POST',
-          body: formData,
-        });
-
-        const data = await res.json();
-
-        if (!res.ok || !data.success) {
-          throw new Error(data.message || 'Error al subir el afiche a Supabase Storage.');
-        }
-
-        setCoverPreview(data.url, file.name);
-
-      } catch (err) {
-        console.error('Error subiendo afiche:', err);
-        showAlert(err.message || 'No se pudo subir la imagen al bucket activities.');
-        resetCoverPreview();
-      } finally {
-        dropUploading?.classList.add('hidden');
-      }
-    }
-
-    function setCoverPreview(url, name) {
-      if (coverUrlHidden) coverUrlHidden.value = url;
-      if (previewImg) previewImg.src = url;
-      if (previewFileName) previewFileName.textContent = name || url.split('/').pop() || 'afiche-16-10.jpg';
-      dropPrompt?.classList.add('hidden');
-      dropUploading?.classList.add('hidden');
-      dropPreview?.classList.remove('hidden');
-    }
-
-    function resetCoverPreview() {
-      if (coverUrlHidden) coverUrlHidden.value = '';
-      if (previewImg) previewImg.src = '';
-      if (previewFileName) previewFileName.textContent = '';
-      dropPreview?.classList.add('hidden');
-      dropUploading?.classList.add('hidden');
-      dropPrompt?.classList.remove('hidden');
-    }
-
-    removeCoverBtn?.addEventListener('click', (e) => {
-      e.preventDefault();
-      resetCoverPreview();
-    });
-
-    toggleManualUrlBtn?.addEventListener('click', () => {
-      manualUrlContainer?.classList.toggle('hidden');
-      if (!manualUrlContainer?.classList.contains('hidden')) {
-        manualUrlInput?.focus();
-      }
-    });
-
-    manualUrlInput?.addEventListener('input', (e) => {
-      const val = e.target.value.trim();
-      if (val) {
-        setCoverPreview(val, 'URL Externa');
-      }
-    });
-
-    // ── 6. Gestión Interactiva de Tags ──
-    function renderTags() {
-      if (!tagsListContainer) return;
-      tagsListContainer.innerHTML = '';
-
-      if (currentTags.length === 0) {
-        const empty = document.createElement('span');
-        empty.className = 'text-[11px] text-neutral-400 italic';
-        empty.textContent = 'Sin etiquetas añadidas.';
-        tagsListContainer.appendChild(empty);
-        return;
-      }
-
-      currentTags.forEach((tag, idx) => {
-        const chip = document.createElement('span');
-        chip.className = 'inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[11px] font-semibold bg-[#FAF6F0] dark:bg-[#1E1E1E] text-[#1F1B16] dark:text-neutral-200 border border-[#E5DFD5] dark:border-[#282828] shadow-xs';
-        chip.innerHTML = `
-          <span>#${tag}</span>
-          <button type="button" class="remove-tag text-neutral-400 hover:text-red-500 font-bold cursor-pointer" data-index="${idx}">&times;</button>
-        `;
-        tagsListContainer.appendChild(chip);
-      });
-
-      tagsListContainer.querySelectorAll('.remove-tag').forEach((btn) => {
-        btn.addEventListener('click', () => {
-          const idx = parseInt(btn.getAttribute('data-index') || '0', 10);
-          currentTags.splice(idx, 1);
-          renderTags();
-        });
-      });
-    }
-
-    function addTagFromInput() {
-      if (!tagInput) return;
-      const val = tagInput.value.replace(/#/g, '').trim();
-      if (val && !currentTags.includes(val)) {
-        currentTags.push(val);
-        renderTags();
-      }
-      tagInput.value = '';
-    }
-
-    addTagBtn?.addEventListener('click', addTagFromInput);
-    tagInput?.addEventListener('keydown', (e) => {
-      if (e.key === 'Enter' || e.key === ',') {
-        e.preventDefault();
-        addTagFromInput();
-      }
-    });
-
-    // ── 7. Toggle de Publicación / Borrador ──
-    publishedCheckbox?.addEventListener('change', () => {
-      if (publishedStatusText) {
-        if (publishedCheckbox.checked) {
-          publishedStatusText.textContent = 'Publicado';
-          publishedStatusText.className = 'ml-2.5 text-xs font-bold text-emerald-600 dark:text-emerald-400 select-none';
+      if (isSelected) {
+        if (cat === 'ciclos-cine') {
+          btn.className =
+            'category-select-btn p-3 rounded-2xl border text-left transition-all duration-200 cursor-pointer flex flex-col justify-between gap-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#E4572E] border-[#E4572E] bg-[#E4572E]/10 text-[#E4572E] shadow-xs';
+        } else if (cat === 'club-lectura') {
+          btn.className =
+            'category-select-btn p-3 rounded-2xl border text-left transition-all duration-200 cursor-pointer flex flex-col justify-between gap-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2F4B3A] border-[#2F4B3A] bg-[#2F4B3A]/15 text-[#2F4B3A] dark:text-[#A7C7B3] shadow-xs';
+        } else if (cat === 'talleres') {
+          btn.className =
+            'category-select-btn p-3 rounded-2xl border text-left transition-all duration-200 cursor-pointer flex flex-col justify-between gap-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#F2B134] border-[#F2B134] bg-[#F2B134]/15 text-[#966B0D] dark:text-[#F2B134] shadow-xs';
         } else {
-          publishedStatusText.textContent = 'Borrador';
-          publishedStatusText.className = 'ml-2.5 text-xs font-bold text-amber-600 dark:text-amber-400 select-none';
+          btn.className =
+            'category-select-btn p-3 rounded-2xl border text-left transition-all duration-200 cursor-pointer flex flex-col justify-between gap-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#E4572E] border-neutral-500 bg-neutral-500/10 text-[#1F1B16] dark:text-white shadow-xs';
         }
+      } else {
+        btn.className =
+          'category-select-btn p-3 rounded-2xl border text-left transition-all duration-200 cursor-pointer flex flex-col justify-between gap-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#E4572E] border-[#E5DFD5] dark:border-[#282828] bg-white dark:bg-[#181818] text-[#1F1B16] dark:text-neutral-300 hover:border-neutral-400';
       }
     });
 
-    // ── 8. Reset del Formulario ──
-    function resetForm() {
-      if (idInput) idInput.value = '';
-      if (titleInput) titleInput.value = '';
-      if (slugInput) slugInput.value = '';
-      isAutoSlug = true;
+    specCine?.classList.add('hidden');
+    specLectura?.classList.add('hidden');
+    specTalleres?.classList.add('hidden');
+    specEncuentros?.classList.add('hidden');
 
-      // Fecha por defecto: hoy + 3 días a las 18:00
-      if (dateInput) {
-        const nextDate = new Date(Date.now() + 3 * 24 * 60 * 60 * 1000);
-        nextDate.setHours(18, 0, 0, 0);
-        dateInput.value = nextDate.toISOString().slice(0, 16);
-      }
-
-      if (locationInput) locationInput.value = 'Sede 870tivo';
-      if (descInput) descInput.value = '';
-      if (contentInput) contentInput.value = '';
-      if (publishedCheckbox) publishedCheckbox.checked = true;
-      if (publishedStatusText) {
-        publishedStatusText.textContent = 'Publicado';
-        publishedStatusText.className = 'ml-2.5 text-xs font-bold text-emerald-600 dark:text-emerald-400 select-none';
-      }
-      if (readonlyStatusText) {
-        readonlyStatusText.textContent = 'En espera de aprobación (se guardará como borrador)';
-      }
-
-      resetCoverPreview();
-      currentTags = [];
-      renderTags();
-
-      // Reset de campos especializados
-      if (cineDirector) cineDirector.value = '';
-      if (cineYear) cineYear.value = '';
-      if (cineDuration) cineDuration.value = '';
-      if (cineCountry) cineCountry.value = '';
-      if (cineTrailer) cineTrailer.value = '';
-
-      if (lecturaBookTitle) lecturaBookTitle.value = '';
-      if (lecturaBookAuthor) lecturaBookAuthor.value = '';
-      if (lecturaReadings) lecturaReadings.value = '';
-
-      if (talleresFacilitator) talleresFacilitator.value = '';
-      if (talleresLevel) talleresLevel.value = 'Todos';
-      if (talleresCapacity) talleresCapacity.value = '';
-      if (talleresMaterials) talleresMaterials.value = '';
-
-      if (encuentrosGuests) encuentrosGuests.value = '';
-      if (encuentrosFormat) encuentrosFormat.value = '';
-
-      switchCategory('ciclos-cine');
-      showAlert('');
+    if (cat === 'ciclos-cine') {
+      specCine?.classList.remove('hidden');
+      if (specDot) specDot.className = 'w-2.5 h-2.5 rounded-full bg-[#E4572E] shrink-0';
+      if (specTitle) specTitle.textContent = 'Ficha Técnica: Ciclos de Cine';
+    } else if (cat === 'club-lectura') {
+      specLectura?.classList.remove('hidden');
+      if (specDot) specDot.className = 'w-2.5 h-2.5 rounded-full bg-[#2F4B3A] shrink-0';
+      if (specTitle) specTitle.textContent = 'Detalles Literarios: Club de Lectura';
+    } else if (cat === 'talleres') {
+      specTalleres?.classList.remove('hidden');
+      if (specDot) specDot.className = 'w-2.5 h-2.5 rounded-full bg-[#F2B134] shrink-0';
+      if (specTitle) specTitle.textContent = 'Especificaciones del Taller';
+      refreshAdminSelect(talleresLevel);
+    } else {
+      specEncuentros?.classList.remove('hidden');
+      if (specDot) specDot.className = 'w-2.5 h-2.5 rounded-full bg-neutral-400 shrink-0';
+      if (specTitle) specTitle.textContent = 'Detalles de la Jornada: Encuentros';
     }
 
-    // ── 9. Manejador Global de Apertura ('open-activity-modal') ──
-    window.addEventListener('open-activity-modal', (e) => {
-      const detail = e.detail || {};
-      resetForm();
+    if (notifyChange) draftManager.markChanged();
+  }
 
-      if (detail.mode === 'create') {
-        modalTitle.textContent = 'Crear Nueva Actividad Cultural';
-        modalModeBadge.textContent = 'Nueva Actividad';
-        modalModeBadge.className = 'admin-badge px-2.5 py-0.5 rounded-full bg-[#E4572E]/10 dark:bg-[#E4572E]/20 text-[#E4572E] border border-[#E4572E]/30';
-        saveBtnText.textContent = 'Crear Actividad';
+  function setCoverPreview(url: string, name?: string): void {
+    if (coverUrlHidden) coverUrlHidden.value = url;
+    if (previewImg) previewImg.src = url;
+    if (previewFileName) {
+      previewFileName.textContent = name || url.split('/').pop() || 'afiche-16-10.jpg';
+    }
+    dropPrompt?.classList.add('hidden');
+    dropUploading?.classList.add('hidden');
+    dropPreview?.classList.remove('hidden');
+  }
 
-        if (detail.category) {
-          switchCategory(detail.category);
-        }
-        openModal();
-      } else if (detail.mode === 'edit') {
-        modalTitle.textContent = 'Editar Actividad Cultural';
-        modalModeBadge.textContent = 'Modo Edición';
-        modalModeBadge.className = 'admin-badge px-2.5 py-0.5 rounded-full bg-[#2F4B3A]/15 text-[#2F4B3A] dark:text-[#A7C7B3] border border-[#2F4B3A]/30';
-        saveBtnText.textContent = 'Guardar Cambios';
+  function resetCoverPreview(): void {
+    if (coverUrlHidden) coverUrlHidden.value = '';
+    if (manualUrlInput) manualUrlInput.value = '';
+    if (fileInput) fileInput.value = '';
+    if (previewImg) previewImg.src = '';
+    if (previewFileName) previewFileName.textContent = '';
+    dropPreview?.classList.add('hidden');
+    dropUploading?.classList.add('hidden');
+    dropPrompt?.classList.remove('hidden');
+  }
 
-        // Buscar fila correspondiente en el DOM para precargar valores
-        const row = document.querySelector(`.activity-row[data-id="${detail.id}"]`);
-        if (row) {
-          if (idInput) idInput.value = detail.id || '';
-          if (titleInput) titleInput.value = row.querySelector('a.admin-item-title, a[href^="/actividades/"]')?.textContent?.trim() || '';
-          if (slugInput) slugInput.value = row.getAttribute('data-slug') || '';
-          isAutoSlug = false;
+  async function uploadActivityImageFile(file: File): Promise<string> {
+    const validTypes = ['image/jpeg', 'image/png', 'image/webp', 'image/avif', 'image/gif'];
+    if (!validTypes.includes(file.type)) {
+      throw new Error(`Formato no permitido (${file.type}). Usa JPG, PNG, WEBP, AVIF o GIF.`);
+    }
+    if (file.size > 10 * 1024 * 1024) {
+      throw new Error(`El archivo pesa ${(file.size / (1024 * 1024)).toFixed(1)} MB. El límite es 10 MB.`);
+    }
 
-          const cat = row.getAttribute('data-category') || 'ciclos-cine';
-          switchCategory(cat);
+    const formData = new FormData();
+    formData.append('file', file);
+    if (slugInput?.value.trim()) {
+      formData.append('slug', slugInput.value.trim());
+    }
 
-          const isPub = row.getAttribute('data-published') === 'true';
-          if (publishedCheckbox) publishedCheckbox.checked = isPub;
-          if (publishedStatusText) {
-            publishedStatusText.textContent = isPub ? 'Publicado' : 'Borrador';
-            publishedStatusText.className = isPub
-              ? 'ml-2.5 text-xs font-bold text-emerald-600 dark:text-emerald-400 select-none'
-              : 'ml-2.5 text-xs font-bold text-amber-600 dark:text-amber-400 select-none';
-          }
-          if (readonlyStatusText) {
-            readonlyStatusText.textContent = isPub
-              ? 'Publicado (visible en agenda pública)'
-              : 'En espera de aprobación';
-          }
-
-          const imgEl = row.querySelector('img');
-          if (imgEl && imgEl.src && !imgEl.src.includes('/assets/logo/870.jpeg')) {
-            setCoverPreview(imgEl.src, row.getAttribute('data-slug') || 'portada');
-          }
-        }
-        openModal();
-      }
+    const res = await fetch('/api/admin/activities/upload', {
+      method: 'POST',
+      body: formData,
     });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok || !data.success || !data.url) {
+      throw new Error(data.message || 'No se pudo subir la imagen.');
+    }
+    return String(data.url);
+  }
 
-    // ── 10. Envío del Formulario (Submit / Save) ──
-    saveBtn?.addEventListener('click', async (e) => {
-      e.preventDefault();
-      showAlert('');
+  async function handleCoverFileUpload(file: File): Promise<void> {
+    showAlert('');
+    dropPrompt?.classList.add('hidden');
+    dropPreview?.classList.add('hidden');
+    dropUploading?.classList.remove('hidden');
 
-      const title = titleInput?.value.trim();
-      if (!title) {
-        showAlert('El título de la actividad es obligatorio.');
-        titleInput?.focus();
-        return;
+    try {
+      const url = await uploadActivityImageFile(file);
+      setCoverPreview(url, file.name);
+      draftManager.markChanged();
+      showAdminToast('Afiche subido correctamente.', 'success');
+    } catch (err: any) {
+      const message = err?.message || 'No se pudo subir el afiche.';
+      showAlert(message, 'error');
+      showAdminToast(message, 'error');
+      resetCoverPreview();
+    } finally {
+      dropUploading?.classList.add('hidden');
+      if (fileInput) fileInput.value = '';
+    }
+  }
+
+  function renderTags(): void {
+    if (!tagsListContainer) return;
+    tagsListContainer.innerHTML = '';
+
+    if (currentTags.length === 0) {
+      const empty = document.createElement('span');
+      empty.className = 'admin-helper-text text-neutral-400 italic';
+      empty.textContent = 'Sin etiquetas añadidas.';
+      tagsListContainer.appendChild(empty);
+      return;
+    }
+
+    currentTags.forEach((tag, idx) => {
+      const chip = document.createElement('span');
+      chip.className =
+        'inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg admin-badge bg-white dark:bg-[#1E1E1E] text-[#1F1B16] dark:text-neutral-200 border border-[#E5DFD5] dark:border-[#282828] shadow-xs';
+      const label = document.createElement('span');
+      label.textContent = `#${tag}`;
+      const removeBtn = document.createElement('button');
+      removeBtn.type = 'button';
+      removeBtn.className =
+        'text-neutral-400 hover:text-red-500 font-bold cursor-pointer leading-none ml-0.5';
+      removeBtn.setAttribute('aria-label', `Quitar etiqueta ${tag}`);
+      removeBtn.textContent = '×';
+      removeBtn.addEventListener('click', () => {
+        currentTags.splice(idx, 1);
+        renderTags();
+        draftManager.markChanged();
+      });
+
+      chip.appendChild(label);
+      chip.appendChild(removeBtn);
+      tagsListContainer.appendChild(chip);
+    });
+  }
+
+  function addTagFromInput(): void {
+    if (!tagInput) return;
+    const parts = tagInput.value
+      .split(',')
+      .map((t) => t.replace(/#/g, '').trim())
+      .filter(Boolean);
+    let added = false;
+    for (const val of parts) {
+      if (!currentTags.includes(val) && currentTags.length < 20) {
+        currentTags.push(val);
+        added = true;
       }
+    }
+    tagInput.value = '';
+    if (added) {
+      renderTags();
+      draftManager.markChanged();
+    }
+  }
 
-      const eventDate = dateInput?.value;
-      if (!eventDate) {
-        showAlert('Debes seleccionar la fecha y hora del evento.');
-        dateInput?.focus();
-        return;
+  function setContentTab(tab: 'editor' | 'preview'): void {
+    if (tab === 'preview') {
+      renderLivePreview();
+      editorWrap?.classList.add('hidden');
+      videoPanel?.classList.add('hidden');
+      livePreviewWrap?.classList.remove('hidden');
+      if (tabPreviewBtn) {
+        tabPreviewBtn.className =
+          'admin-tab px-3 py-1 rounded-lg bg-[#FAF6F0] dark:bg-[#282828] text-[#1F1B16] dark:text-white shadow-xs cursor-pointer';
       }
-
-      const category = categoryInput?.value || 'ciclos-cine';
-      const slug = slugInput?.value.trim() || slugify(title);
-
-      // Recopilar metadatos especializados según la categoría seleccionada
-      let metadata = {};
-      if (category === 'ciclos-cine') {
-        metadata = {
-          director: cineDirector?.value.trim() || undefined,
-          release_year: cineYear?.value ? parseInt(cineYear.value, 10) : undefined,
-          duration_min: cineDuration?.value ? parseInt(cineDuration.value, 10) : undefined,
-          country: cineCountry?.value.trim() || undefined,
-          trailer_url: cineTrailer?.value.trim() || undefined,
-        };
-      } else if (category === 'club-lectura') {
-        metadata = {
-          book_title: lecturaBookTitle?.value.trim() || undefined,
-          book_author: lecturaBookAuthor?.value.trim() || undefined,
-          assigned_readings: lecturaReadings?.value.trim() || undefined,
-        };
-      } else if (category === 'talleres') {
-        metadata = {
-          facilitator: talleresFacilitator?.value.trim() || undefined,
-          level: talleresLevel?.value || 'Todos',
-          capacity: talleresCapacity?.value ? parseInt(talleresCapacity.value, 10) : undefined,
-          materials: talleresMaterials?.value.trim() || undefined,
-        };
-      } else if (category === 'encuentros') {
-        metadata = {
-          guests: encuentrosGuests?.value.trim() || undefined,
-          event_format: encuentrosFormat?.value.trim() || undefined,
-        };
+      if (tabEditorBtn) {
+        tabEditorBtn.className =
+          'admin-tab px-3 py-1 rounded-lg text-[#78716A] hover:text-[#1F1B16] dark:text-neutral-400 dark:hover:text-white cursor-pointer';
       }
+    } else {
+      livePreviewWrap?.classList.add('hidden');
+      editorWrap?.classList.remove('hidden');
+      if (tabEditorBtn) {
+        tabEditorBtn.className =
+          'admin-tab px-3 py-1 rounded-lg bg-[#FAF6F0] dark:bg-[#282828] text-[#1F1B16] dark:text-white shadow-xs cursor-pointer';
+      }
+      if (tabPreviewBtn) {
+        tabPreviewBtn.className =
+          'admin-tab px-3 py-1 rounded-lg text-[#78716A] hover:text-[#1F1B16] dark:text-neutral-400 dark:hover:text-white cursor-pointer';
+      }
+    }
+  }
 
-      const isEditing = Boolean(idInput?.value);
-      const isPublished = publishedCheckbox?.checked ?? false;
-      const payload = {
-        id: idInput?.value || undefined,
-        title,
-        slug,
-        category,
-        event_date: eventDate,
-        location: locationInput?.value.trim() || 'Sede 870tivo',
-        cover_url: coverUrlHidden?.value.trim() || undefined,
-        description: descInput?.value.trim() || undefined,
-        content: contentInput?.value.trim() || undefined,
-        tags: currentTags,
-        ...(canPublish
-          ? {
-              status: isPublished ? 'publicado' : 'borrador',
-              is_published: isPublished,
+  function renderLivePreview(): void {
+    if (!livePreviewContent) return;
+    const snap = getSnapshot();
+    const catMeta = ACTIVITY_CATEGORIES[snap.category] || ACTIVITY_CATEGORIES['ciclos-cine'];
+    const isoDate = bogotaDatetimeLocalToIso(snap.event_date);
+    const dateObj = isoDate ? new Date(isoDate) : null;
+    const isValid = Boolean(dateObj && !isNaN(dateObj.getTime()));
+
+    const fullDate = isValid
+      ? new Intl.DateTimeFormat('es-CO', {
+          timeZone: 'America/Bogota',
+          weekday: 'long',
+          day: 'numeric',
+          month: 'long',
+          year: 'numeric',
+        }).format(dateObj!)
+      : 'Fecha por confirmar';
+    const capDate = fullDate.charAt(0).toUpperCase() + fullDate.slice(1);
+    const timeStr = isValid
+      ? new Intl.DateTimeFormat('es-CO', {
+          timeZone: 'America/Bogota',
+          hour: 'numeric',
+          minute: '2-digit',
+          hour12: true,
+        }).format(dateObj!)
+      : '';
+
+    const renderedBody = renderEditorialMarkdown(snap.content);
+    const coverSrc = snap.cover_url.trim() || '/assets/logo/870.jpeg';
+    const meta = snap.metadata || {};
+
+    if (previewSlugBadge) {
+      previewSlugBadge.textContent = `/actividades/${snap.slug || slugify(snap.title) || 'nueva-actividad'}`;
+    }
+
+    const metaRows: Array<{ label: string; value: string; isLink?: boolean }> = [];
+    if (snap.category === 'ciclos-cine') {
+      if (meta.director) metaRows.push({ label: 'Dirección', value: String(meta.director) });
+      const filmSpecs = [
+        meta.country ? String(meta.country) : '',
+        meta.release_year ? String(meta.release_year) : '',
+        meta.duration_min ? `${meta.duration_min} min` : '',
+      ].filter(Boolean);
+      if (filmSpecs.length > 0) metaRows.push({ label: 'Ficha', value: filmSpecs.join(' · ') });
+      if (meta.trailer_url) metaRows.push({ label: 'Tráiler', value: String(meta.trailer_url), isLink: true });
+    } else if (snap.category === 'club-lectura') {
+      if (meta.book_title) metaRows.push({ label: 'Obra / Texto', value: String(meta.book_title) });
+      if (meta.book_author) metaRows.push({ label: 'Autoría', value: String(meta.book_author) });
+      if (meta.assigned_readings) metaRows.push({ label: 'Lecturas asignadas', value: String(meta.assigned_readings) });
+    } else if (snap.category === 'talleres') {
+      if (meta.facilitator) metaRows.push({ label: 'Facilitador(a)', value: String(meta.facilitator) });
+      if (meta.level) metaRows.push({ label: 'Nivel', value: String(meta.level) });
+      if (meta.materials) metaRows.push({ label: 'Materiales', value: String(meta.materials) });
+    } else {
+      if (meta.guests) metaRows.push({ label: 'Invitados(as)', value: String(meta.guests) });
+      if (meta.event_format) metaRows.push({ label: 'Formato', value: String(meta.event_format) });
+    }
+
+    const capacityText =
+      snap.category === 'talleres' && meta.capacity
+        ? `Cupo limitado · ${escapeHtml(String(meta.capacity))} personas`
+        : 'Entrada libre · Aforo por orden de llegada';
+
+    const metaHtml = metaRows
+      .map(
+        (r) => `
+          <div>
+            <dt class="text-[11px] uppercase tracking-wider font-semibold text-neutral-400 mb-0.5">${escapeHtml(r.label)}</dt>
+            <dd class="text-sm text-[#FAF6F0]">${
+              r.isLink
+                ? `<a href="${escapeHtml(r.value)}" target="_blank" rel="noopener noreferrer" class="text-[#F2B134] underline break-all">${escapeHtml(r.value)}</a>`
+                : escapeHtml(r.value)
+            }</dd>
+          </div>
+        `
+      )
+      .join('');
+
+    const tagsHtml =
+      snap.tags.length > 0
+        ? `<div class="flex flex-wrap gap-2 pt-4 border-t border-white/10">
+            ${snap.tags
+              .map(
+                (t) =>
+                  `<span class="px-2.5 py-1 text-xs rounded-sm bg-white/5 border border-white/10 text-neutral-300">#${escapeHtml(t)}</span>`
+              )
+              .join('')}
+          </div>`
+        : '';
+
+    livePreviewContent.innerHTML = `
+      <div class="space-y-6">
+        <div class="border-b border-white/10 pb-5 space-y-3">
+          <span class="inline-flex items-center px-2.5 py-1 text-[11px] font-semibold uppercase tracking-wider rounded-sm border ${catMeta.badgeClass}">
+            ${escapeHtml(catMeta.label)}
+          </span>
+          <h2 class="font-serif text-2xl sm:text-3xl font-bold text-[#FAF6F0] leading-tight">
+            ${escapeHtml(snap.title.trim() || 'Título de la actividad')}
+          </h2>
+          ${
+            snap.description.trim()
+              ? `<p class="text-sm sm:text-base text-neutral-300 leading-relaxed">${escapeHtml(snap.description.trim())}</p>`
+              : ''
+          }
+          <div class="flex flex-wrap items-center gap-x-5 gap-y-2 pt-2 text-xs text-neutral-300">
+            <span class="font-medium text-[#F2B134]">${escapeHtml(capDate)}${timeStr ? ` · ${escapeHtml(timeStr)}` : ''}</span>
+            <span>${escapeHtml(snap.location.trim() || 'Sede 870tivo')}</span>
+          </div>
+        </div>
+
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+          <div class="lg:col-span-8 space-y-6">
+            <div class="w-full aspect-[16/10] rounded-sm overflow-hidden border border-white/10 bg-neutral-900">
+              <img src="${escapeHtml(coverSrc)}" alt="${escapeHtml(snap.title || 'Portada')}" class="w-full h-full object-cover" />
+            </div>
+            ${
+              renderedBody
+                ? `<div class="prose prose-invert prose-sm sm:prose-base max-w-none prose-headings:font-serif prose-headings:text-[#FAF6F0] prose-a:text-[#F2B134] prose-blockquote:border-l-[#E4572E]">${renderedBody}</div>`
+                : `<p class="text-sm text-neutral-400 italic">Pronto compartiremos más detalles sobre el desarrollo de este encuentro.</p>`
             }
-          : isEditing
-            ? {}
-            : {
-                status: 'borrador',
-                is_published: false,
-              }),
-        metadata,
-      };
+            ${tagsHtml}
+          </div>
 
-      // Estado visual guardando
-      saveSpinner?.classList.remove('hidden');
-      saveBtnText.textContent = 'Guardando...';
-      saveBtn.setAttribute('disabled', 'true');
+          <aside class="lg:col-span-4 p-5 bg-[#181818] border border-white/10 rounded-sm space-y-4">
+            <h3 class="font-serif font-bold text-base text-[#FAF6F0] pb-2.5 border-b border-white/10">
+              Ficha del Encuentro
+            </h3>
+            <dl class="space-y-3 text-xs">
+              <div>
+                <dt class="text-[11px] uppercase tracking-wider font-semibold text-neutral-400 mb-0.5">Fecha y Hora</dt>
+                <dd class="text-sm text-[#FAF6F0]">${escapeHtml(capDate)}${timeStr ? `<span class="block text-neutral-400 text-xs mt-0.5">${escapeHtml(timeStr)}</span>` : ''}</dd>
+              </div>
+              <div>
+                <dt class="text-[11px] uppercase tracking-wider font-semibold text-neutral-400 mb-0.5">Lugar</dt>
+                <dd class="text-sm text-[#FAF6F0]">${escapeHtml(snap.location.trim() || 'Sede 870tivo')}</dd>
+              </div>
+              <div>
+                <dt class="text-[11px] uppercase tracking-wider font-semibold text-neutral-400 mb-0.5">Modalidad y Aforo</dt>
+                <dd class="text-sm text-[#FAF6F0]">${capacityText}</dd>
+              </div>
+              ${metaHtml}
+            </dl>
+          </aside>
+        </div>
+      </div>
+    `;
+  }
 
-      try {
-        const res = await fetch('/api/admin/activities/save', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify(payload),
-        });
+  function resetForm(): void {
+    if (idInput) idInput.value = '';
+    if (currentStatusInput) currentStatusInput.value = 'borrador';
+    if (titleInput) titleInput.value = '';
+    if (slugInput) slugInput.value = '';
+    isAutoSlug = true;
+    manualSlugContainer?.classList.add('hidden');
 
-        const data = await res.json();
+    if (dateInput) dateInput.value = getDefaultBogotaDatetimeLocal();
+    if (locationInput) locationInput.value = 'Sede 870tivo';
+    if (descInput) descInput.value = '';
+    currentContentHtml = '';
 
-        if (!res.ok || !data.success) {
-          throw new Error(data.message || 'Error al guardar la actividad.');
-        }
-
-        closeModal();
-
-        // Mostrar notificación y recargar página para reflejar cambios
-        if (typeof window.__showAdminToast === 'function') {
-          window.__showAdminToast(data.message || 'Actividad guardada exitosamente.', '✅');
-        }
-
-        setTimeout(() => {
-          window.location.reload();
-        }, 600);
-
-      } catch (err) {
-        console.error('Error al guardar actividad:', err);
-        showAlert(err.message || 'No se pudo guardar la actividad.');
-      } finally {
-        saveSpinner?.classList.add('hidden');
-        saveBtnText.textContent = idInput?.value ? 'Guardar Cambios' : 'Crear Actividad';
-        saveBtn?.removeAttribute('disabled');
-      }
-    });
-
-    // Inicializar estado de tags
+    resetCoverPreview();
+    manualUrlContainer?.classList.add('hidden');
+    currentTags = [];
     renderTags();
+    applyMetadataToInputs('ciclos-cine', null);
+    switchCategory('ciclos-cine', false);
+    setContentTab('editor');
+    videoPanel?.classList.add('hidden');
+    autosaveIndicator?.classList.add('hidden');
+    showAlert('');
+    updateSlugPreview();
+  }
+
+  function openModalElement(): void {
+    isModalOpen = true;
+    modal?.classList.remove('opacity-0', 'pointer-events-none');
+    modal?.classList.add('opacity-100');
+    modalCard?.classList.remove('scale-95');
+    modalCard?.classList.add('scale-100');
+    document.body.style.overflow = 'hidden';
+    window.setTimeout(() => titleInput?.focus(), 140);
+  }
+
+  function forceCloseModal(): void {
+    isModalOpen = false;
+    draftManager.stopSession();
+    modal?.classList.add('opacity-0', 'pointer-events-none');
+    modal?.classList.remove('opacity-100');
+    modalCard?.classList.add('scale-95');
+    modalCard?.classList.remove('scale-100');
+    document.body.style.overflow = '';
+    videoPanel?.classList.add('hidden');
+    if (videoPreviewIframe) videoPreviewIframe.src = '';
+    resetForm();
+  }
+
+  async function requestCloseModal(): Promise<void> {
+    if (!isModalOpen || isSaving) return;
+    if (draftManager.isDirty()) {
+      const confirmed = await confirmAdminDialog({
+        title: '¿Salir con cambios sin guardar?',
+        message: 'Tienes modificaciones sin guardar en esta actividad.',
+        detail:
+          'Si sales ahora, tu borrador se conservará en el aviso superior del panel para retomarlo después, o puedes descartarlo desde ahí.',
+        confirmText: 'Salir del editor',
+        cancelText: 'Seguir editando',
+        variant: 'warning',
+      });
+      if (!confirmed) return;
+      draftManager.flushNow();
+    }
+    forceCloseModal();
+  }
+
+  function openCreateMode(category: ActivityCategory = 'ciclos-cine'): void {
+    resetForm();
+    if (modalTitle) modalTitle.textContent = 'Crear Nueva Actividad Cultural';
+    if (modalModeBadge) {
+      modalModeBadge.textContent = 'Nueva Actividad';
+      modalModeBadge.className =
+        'admin-badge px-2.5 py-0.5 rounded-full bg-[#E4572E]/10 dark:bg-[#E4572E]/20 text-[#E4572E] border border-[#E4572E]/30';
+    }
+    switchCategory(category, false);
+    updateFooterForStatus('create', 'borrador');
+    editorSessionSeq += 1;
+    const seq = editorSessionSeq;
+    loadEditorialEditorContent({ rawContent: '', isResumedDraft: false, sessionSeq: seq });
+    draftManager.startSession({ mode: 'create', entityKey: null });
+    openModalElement();
+  }
+
+  function openEditMode(activity: ActivityRow): void {
+    resetForm();
+    const status: 'publicado' | 'borrador' | 'archivado' =
+      activity.status === 'publicado'
+        ? 'publicado'
+        : activity.status === 'archivado'
+          ? 'archivado'
+          : 'borrador';
+
+    if (modalTitle) modalTitle.textContent = 'Editar Actividad Cultural';
+    if (modalModeBadge) {
+      modalModeBadge.textContent = 'Modo Edición';
+      modalModeBadge.className =
+        'admin-badge px-2.5 py-0.5 rounded-full bg-[#2F4B3A]/15 text-[#2F4B3A] dark:text-[#A7C7B3] border border-[#2F4B3A]/30';
+    }
+
+    if (idInput) idInput.value = activity.id || '';
+    if (currentStatusInput) currentStatusInput.value = status;
+    if (titleInput) titleInput.value = activity.title || '';
+    if (slugInput) slugInput.value = activity.slug || '';
+    isAutoSlug = false;
+    updateSlugPreview();
+
+    if (dateInput) dateInput.value = isoToBogotaDatetimeLocal(activity.event_date);
+    if (locationInput) locationInput.value = activity.location || 'Sede 870tivo';
+    if (descInput) descInput.value = activity.description || '';
+
+    const cat: ActivityCategory = activity.category || 'ciclos-cine';
+    switchCategory(cat, false);
+    applyMetadataToInputs(cat, (activity.metadata as Record<string, unknown> | null) || null);
+
+    if (activity.cover_url && !activity.cover_url.includes('/assets/logo/870.jpeg')) {
+      setCoverPreview(activity.cover_url, activity.slug || 'portada');
+    }
+
+    currentTags = Array.isArray(activity.tags) ? [...activity.tags] : [];
+    renderTags();
+
+    currentContentHtml = activity.content || '';
+    updateFooterForStatus('edit', status);
+
+    editorSessionSeq += 1;
+    const seq = editorSessionSeq;
+    loadEditorialEditorContent({
+      rawContent: currentContentHtml,
+      isResumedDraft: false,
+      sessionSeq: seq,
+    });
+    draftManager.startSession({
+      mode: 'edit',
+      entityKey: activity.id || activity.slug,
+      baseline: getSnapshot(),
+    });
+    openModalElement();
+  }
+
+  function restoreFromDraft(draft: StoredFormDraft<ActivityDraftSnapshot>): void {
+    const data = draft.data;
+    resetForm();
+
+    const mode = draft.mode === 'edit' && data.id ? 'edit' : 'create';
+    const status = data.currentStatus || 'borrador';
+
+    if (modalTitle) {
+      modalTitle.textContent =
+        mode === 'edit' ? 'Editar Actividad Cultural' : 'Crear Nueva Actividad Cultural';
+    }
+    if (modalModeBadge) {
+      modalModeBadge.textContent = mode === 'edit' ? 'Modo Edición (Borrador)' : 'Borrador Recuperado';
+      modalModeBadge.className =
+        'admin-badge px-2.5 py-0.5 rounded-full bg-[#F2B134]/20 text-[#966B0D] dark:text-[#F2B134] border border-[#F2B134]/35';
+    }
+
+    if (idInput) idInput.value = data.id || '';
+    if (currentStatusInput) currentStatusInput.value = status;
+    if (titleInput) titleInput.value = data.title || '';
+    if (slugInput) slugInput.value = data.slug || '';
+    isAutoSlug = !data.slug;
+    updateSlugPreview();
+
+    if (dateInput) dateInput.value = data.event_date || getDefaultBogotaDatetimeLocal();
+    if (locationInput) locationInput.value = data.location || 'Sede 870tivo';
+    if (descInput) descInput.value = data.description || '';
+
+    const cat: ActivityCategory = data.category || 'ciclos-cine';
+    switchCategory(cat, false);
+    applyMetadataToInputs(cat, data.metadata || null);
+
+    if (data.cover_url) {
+      setCoverPreview(data.cover_url, 'portada-recuperada');
+    }
+
+    currentTags = Array.isArray(data.tags) ? [...data.tags] : [];
+    renderTags();
+    currentContentHtml = data.content || '';
+    updateFooterForStatus(mode, status);
+
+    editorSessionSeq += 1;
+    const seq = editorSessionSeq;
+    loadEditorialEditorContent({
+      rawContent: currentContentHtml,
+      isResumedDraft: true,
+      sessionSeq: seq,
+    });
+    draftManager.startSession({
+      mode,
+      entityKey: draft.entityKey,
+      resumedFromDraft: true,
+    });
+    openModalElement();
+    showAdminToast('Borrador recuperado correctamente.', 'info');
+  }
+
+  // Configurar bridge con EditorialRichEditor (TipTap v3)
+  configureEditorialEditorHandlers({
+    onHydrated: (info) => {
+      if (info.sessionSeq !== editorSessionSeq) return;
+      currentContentHtml = info.html;
+      if (!info.isResumedDraft) {
+        draftManager.patchBaseline({ content: info.html });
+      }
+    },
+    onUserChange: (html) => {
+      currentContentHtml = html;
+      draftManager.markChanged();
+    },
+    onUploadImage: (file) => uploadActivityImageFile(file),
+    onRequestPanel: (panel) => {
+      if (panel === 'secondary-image') {
+        bodyImageFileInput?.click();
+      } else if (panel === 'video') {
+        if (videoUrlInput) videoUrlInput.value = '';
+        if (videoCaptionInput) videoCaptionInput.value = '';
+        if (videoErrorMsg) {
+          videoErrorMsg.textContent = '';
+          videoErrorMsg.classList.add('hidden');
+        }
+        videoPreviewWrap?.classList.add('hidden');
+        if (videoPreviewIframe) videoPreviewIframe.src = '';
+        videoPanel?.classList.remove('hidden');
+        window.setTimeout(() => videoUrlInput?.focus(), 40);
+      }
+    },
   });
+
+  // Subida de imagen secundaria para el cuerpo TipTap
+  bodyImageFileInput?.addEventListener('change', async () => {
+    const file = bodyImageFileInput.files?.[0];
+    if (!file) return;
+    try {
+      const url = await uploadActivityImageFile(file);
+      const cleanAlt = file.name.replace(/\.[^/.]+$/, '').replace(/[-_]/g, ' ');
+      insertEditorialImage({ src: url, alt: cleanAlt, caption: '' });
+      draftManager.markChanged();
+      showAdminToast('Imagen insertada en el cuerpo.', 'success');
+    } catch (err: any) {
+      showAdminToast(err?.message || 'No se pudo subir la imagen.', 'error');
+    } finally {
+      bodyImageFileInput.value = '';
+    }
+  });
+
+  // Panel de Video embebido (YouTube / Vimeo)
+  videoUrlInput?.addEventListener('input', () => {
+    const parsed = parseVideoEmbedUrl(videoUrlInput.value);
+    if (videoErrorMsg) {
+      videoErrorMsg.classList.add('hidden');
+      videoErrorMsg.textContent = '';
+    }
+    if (parsed && videoPreviewIframe && videoPreviewWrap) {
+      videoPreviewIframe.src = parsed.embedUrl;
+      videoPreviewWrap.classList.remove('hidden');
+    } else {
+      videoPreviewWrap?.classList.add('hidden');
+      if (videoPreviewIframe) videoPreviewIframe.src = '';
+    }
+  });
+
+  function closeVideoPanel(): void {
+    videoPanel?.classList.add('hidden');
+    if (videoPreviewIframe) videoPreviewIframe.src = '';
+  }
+
+  closeVideoPanelBtn?.addEventListener('click', closeVideoPanel);
+  cancelVideoBtn?.addEventListener('click', closeVideoPanel);
+  confirmVideoBtn?.addEventListener('click', () => {
+    const parsed = parseVideoEmbedUrl(videoUrlInput?.value || '');
+    if (!parsed) {
+      if (videoErrorMsg) {
+        videoErrorMsg.textContent = 'Ingresa un enlace válido de YouTube o Vimeo.';
+        videoErrorMsg.classList.remove('hidden');
+      }
+      videoUrlInput?.focus();
+      return;
+    }
+    insertEditorialVideo({
+      src: parsed.embedUrl,
+      provider: parsed.provider,
+      title: videoCaptionInput?.value.trim() || 'Video de la actividad',
+      caption: videoCaptionInput?.value.trim() || '',
+    });
+    closeVideoPanel();
+    draftManager.markChanged();
+    showAdminToast('Video insertado en el cuerpo.', 'success');
+  });
+
+  // Listeners de UI del formulario
+  closeBtn?.addEventListener('click', () => void requestCloseModal());
+  cancelBtn?.addEventListener('click', () => void requestCloseModal());
+  modal?.addEventListener('click', (e) => {
+    if (e.target === modal) void requestCloseModal();
+  });
+
+  window.addEventListener('keydown', (e) => {
+    if (e.key !== 'Escape' || !isModalOpen) return;
+    if (isAdminConfirmOpen()) return;
+    if (document.querySelector('[data-editorial-popover-open="true"]')) return;
+    if (videoPanel && !videoPanel.classList.contains('hidden')) {
+      closeVideoPanel();
+      return;
+    }
+    void requestCloseModal();
+  });
+
+  titleInput?.addEventListener('input', () => {
+    if (isAutoSlug && slugInput) {
+      slugInput.value = slugify(titleInput.value);
+    }
+    updateSlugPreview();
+    draftManager.markChanged();
+  });
+
+  slugInput?.addEventListener('input', () => {
+    isAutoSlug = false;
+    updateSlugPreview();
+    draftManager.markChanged();
+  });
+
+  toggleSlugBtn?.addEventListener('click', () => {
+    manualSlugContainer?.classList.toggle('hidden');
+    if (!manualSlugContainer?.classList.contains('hidden')) {
+      slugInput?.focus();
+    }
+  });
+
+  resetAutoSlugBtn?.addEventListener('click', () => {
+    isAutoSlug = true;
+    if (slugInput && titleInput) {
+      slugInput.value = slugify(titleInput.value);
+    }
+    updateSlugPreview();
+    draftManager.markChanged();
+  });
+
+  categoryChips.forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const cat = btn.getAttribute('data-form-category') as ActivityCategory | null;
+      if (cat) switchCategory(cat, true);
+    });
+  });
+
+  // Track changes on all standard & specialized inputs
+  [
+    dateInput,
+    locationInput,
+    descInput,
+    cineDirector,
+    cineYear,
+    cineDuration,
+    cineCountry,
+    cineTrailer,
+    lecturaBookTitle,
+    lecturaBookAuthor,
+    lecturaReadings,
+    talleresFacilitator,
+    talleresLevel,
+    talleresCapacity,
+    talleresMaterials,
+    encuentrosGuests,
+    encuentrosFormat,
+  ].forEach((el) => {
+    el?.addEventListener('input', () => draftManager.markChanged());
+    el?.addEventListener('change', () => draftManager.markChanged());
+  });
+
+  // Drag & drop portada
+  ['dragenter', 'dragover'].forEach((evt) => {
+    dropZone?.addEventListener(evt, (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      dropZone.classList.add('border-[#E4572E]', 'bg-[#E4572E]/5');
+    });
+  });
+
+  ['dragleave', 'drop'].forEach((evt) => {
+    dropZone?.addEventListener(evt, (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      dropZone.classList.remove('border-[#E4572E]', 'bg-[#E4572E]/5');
+    });
+  });
+
+  dropZone?.addEventListener('drop', (e: DragEvent) => {
+    const file = e.dataTransfer?.files?.[0];
+    if (file) void handleCoverFileUpload(file);
+  });
+
+  fileInput?.addEventListener('change', () => {
+    const file = fileInput.files?.[0];
+    if (file) void handleCoverFileUpload(file);
+  });
+
+  removeCoverBtn?.addEventListener('click', (e) => {
+    e.preventDefault();
+    e.stopPropagation();
+    resetCoverPreview();
+    draftManager.markChanged();
+  });
+
+  toggleManualUrlBtn?.addEventListener('click', () => {
+    manualUrlContainer?.classList.toggle('hidden');
+    if (!manualUrlContainer?.classList.contains('hidden')) {
+      manualUrlInput?.focus();
+    }
+  });
+
+  manualUrlInput?.addEventListener('input', () => {
+    const val = manualUrlInput.value.trim();
+    if (!val) {
+      resetCoverPreview();
+      draftManager.markChanged();
+      return;
+    }
+    if (val.startsWith('http://') || val.startsWith('https://') || (val.startsWith('/') && !val.startsWith('//'))) {
+      setCoverPreview(val, 'URL externa');
+      draftManager.markChanged();
+    }
+  });
+
+  // Tags
+  addTagBtn?.addEventListener('click', addTagFromInput);
+  tagInput?.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter' || e.key === ',') {
+      e.preventDefault();
+      addTagFromInput();
+    }
+  });
+
+  // Tabs Editor / Vista Previa
+  tabEditorBtn?.addEventListener('click', () => setContentTab('editor'));
+  tabPreviewBtn?.addEventListener('click', () => setContentTab('preview'));
+
+  // Validación cliente y guardado
+  function validateFormClient(): string | null {
+    const title = titleInput?.value.trim() || '';
+    if (!title) {
+      titleInput?.focus();
+      return 'El título de la actividad es obligatorio.';
+    }
+    if (!dateInput?.value) {
+      dateInput?.focus();
+      return 'Debes seleccionar la fecha y hora del evento.';
+    }
+    if (!locationInput?.value.trim()) {
+      locationInput?.focus();
+      return 'El lugar o ubicación del evento es obligatorio.';
+    }
+
+    const coverUrl = coverUrlHidden?.value.trim() || '';
+    if (coverUrl && !/^(https?:\/\/|\/(?!\/))/i.test(coverUrl)) {
+      return 'La URL de portada debe comenzar por https:// o ser una ruta válida.';
+    }
+
+    const category = (categoryInput?.value || 'ciclos-cine') as ActivityCategory;
+    if (category === 'ciclos-cine') {
+      if (cineYear?.value) {
+        const y = Number(cineYear.value);
+        if (!Number.isInteger(y) || y < 1888 || y > 2100) {
+          cineYear.focus();
+          return 'El año de estreno debe estar entre 1888 y 2100.';
+        }
+      }
+      if (cineDuration?.value) {
+        const d = Number(cineDuration.value);
+        if (!Number.isInteger(d) || d < 1 || d > 1000) {
+          cineDuration.focus();
+          return 'La duración debe ser un número entero entre 1 y 1000 minutos.';
+        }
+      }
+      if (cineTrailer?.value.trim() && !/^https?:\/\//i.test(cineTrailer.value.trim())) {
+        cineTrailer.focus();
+        return 'El enlace al tráiler debe iniciar por http:// o https://.';
+      }
+    } else if (category === 'talleres') {
+      if (talleresCapacity?.value) {
+        const c = Number(talleresCapacity.value);
+        if (!Number.isInteger(c) || c < 1 || c > 10000) {
+          talleresCapacity.focus();
+          return 'El aforo debe ser un número entero positivo (1 a 10000).';
+        }
+      }
+    }
+    return null;
+  }
+
+  async function submitActivity(targetStatus: 'publicado' | 'borrador' | 'archivado'): Promise<void> {
+    if (isSaving) return;
+    showAlert('');
+
+    const validationError = validateFormClient();
+    if (validationError) {
+      showAlert(validationError, 'error');
+      showAdminToast(validationError, 'warning');
+      return;
+    }
+
+    const snap = getSnapshot();
+    const isEditing = Boolean(snap.id);
+    const payload = {
+      id: snap.id || undefined,
+      title: snap.title.trim(),
+      slug: snap.slug.trim() || slugify(snap.title),
+      category: snap.category,
+      event_date: bogotaDatetimeLocalToIso(snap.event_date),
+      location: snap.location.trim(),
+      cover_url: snap.cover_url.trim() || undefined,
+      description: snap.description.trim() || undefined,
+      content: snap.content.trim() || undefined,
+      tags: snap.tags,
+      status: targetStatus,
+      is_published: targetStatus === 'publicado',
+      metadata: snap.metadata,
+    };
+
+    isSaving = true;
+    saveSpinner?.classList.remove('hidden');
+    if (saveBtn) saveBtn.disabled = true;
+    if (saveArchiveBtn) saveArchiveBtn.disabled = true;
+    if (saveToDraftBtn) saveToDraftBtn.disabled = true;
+    const prevBtnLabel = saveBtnText?.textContent || 'Guardar Borrador';
+    if (saveBtnText) saveBtnText.textContent = 'Guardando...';
+
+    try {
+      const res = await fetch('/api/admin/activities/save', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data.success) {
+        throw new Error(data.message || 'No se pudo guardar la actividad.');
+      }
+
+      draftManager.clearDraft();
+      forceCloseModal();
+      showAdminToast(
+        data.message || (isEditing ? 'Actividad actualizada.' : 'Borrador guardado.'),
+        'success'
+      );
+      window.setTimeout(() => window.location.reload(), 650);
+    } catch (err: any) {
+      const message = err?.message || 'Error al guardar la actividad.';
+      showAlert(message, 'error');
+      showAdminToast(message, 'error');
+    } finally {
+      isSaving = false;
+      saveSpinner?.classList.add('hidden');
+      if (saveBtn) saveBtn.disabled = false;
+      if (saveArchiveBtn) saveArchiveBtn.disabled = false;
+      if (saveToDraftBtn) saveToDraftBtn.disabled = false;
+      if (saveBtnText) saveBtnText.textContent = prevBtnLabel;
+    }
+  }
+
+  saveBtn?.addEventListener('click', () => {
+    const isEditing = Boolean(idInput?.value);
+    const currentStatus = currentStatusInput?.value || 'borrador';
+    const nextStatus: 'publicado' | 'borrador' =
+      isEditing && currentStatus === 'publicado' ? 'publicado' : 'borrador';
+    void submitActivity(nextStatus);
+  });
+
+  saveArchiveBtn?.addEventListener('click', () => {
+    void submitActivity('archivado');
+  });
+
+  saveToDraftBtn?.addEventListener('click', () => {
+    void submitActivity('borrador');
+  });
+
+  // Eventos globales de apertura y recuperación de borrador
+  window.addEventListener('open-activity-modal', (e: Event) => {
+    const detail = (e as CustomEvent<{
+      mode?: 'create' | 'edit';
+      category?: ActivityCategory;
+      activity?: ActivityRow;
+    }>).detail || {};
+
+    if (detail.mode === 'edit' && detail.activity) {
+      openEditMode(detail.activity);
+    } else {
+      openCreateMode(detail.category || 'ciclos-cine');
+    }
+  });
+
+  window.addEventListener(ADMIN_DRAFT_RESUME_EVENT, (e: Event) => {
+    const detail = (e as CustomEvent<{
+      scope?: string;
+      draft?: StoredFormDraft<ActivityDraftSnapshot>;
+    }>).detail;
+    if (detail?.scope === DRAFT_SCOPE && detail.draft) {
+      restoreFromDraft(detail.draft);
+    }
+  });
+
+  // Restaurar borrador automáticamente si viene por ?restoreDraft=activity-editor
+  const urlParams = new URLSearchParams(window.location.search);
+  if (urlParams.get('restoreDraft') === DRAFT_SCOPE) {
+    const stored = draftManager.getStoredDraft();
+    if (stored) {
+      restoreFromDraft(stored);
+    }
+    urlParams.delete('restoreDraft');
+    const cleanUrl = `${window.location.pathname}${urlParams.toString() ? `?${urlParams.toString()}` : ''}`;
+    window.history.replaceState({}, '', cleanUrl);
+  }
+
+  renderTags();
 </script>

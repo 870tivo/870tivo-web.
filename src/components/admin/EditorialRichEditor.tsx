@@ -442,7 +442,32 @@ const EditorialVideoExt = createEditorialVideoExtension(EditorialVideoNodeView);
 const EditorialCarouselExt = createEditorialCarouselExtension(EditorialCarouselNodeView);
 const EditorialAudioExt = createEditorialAudioExtension(EditorialAudioNodeView);
 
-export const EditorialRichEditor: React.FC = () => {
+export interface EditorialRichEditorProps {
+  /** 'full' (por defecto, Blog) o 'light' (perfil ligero sin carrusel ni audio, p. ej. Actividades) */
+  profile?: 'full' | 'light';
+  /** Texto guía opcional para el lienzo vacío */
+  placeholder?: string;
+  /** Endpoint opcional de subida de imágenes (por defecto lo gestiona el modal padre vía bridge) */
+  uploadEndpoint?: string;
+  /** Clases opcionales de altura para el contenedor del lienzo */
+  minHeightClass?: string;
+}
+
+const DEFAULT_FULL_PLACEHOLDER =
+  'Escribe aquí el cuerpo del artículo o ensayo... Usa la barra superior para dar formato o insertar imágenes, videos, carruseles y audio.';
+const DEFAULT_LIGHT_PLACEHOLDER =
+  'Describe la dinámica del encuentro, itinerario, recomendaciones o invitados... Usa la barra superior para dar formato o insertar imágenes y videos.';
+
+export const EditorialRichEditor: React.FC<EditorialRichEditorProps> = ({
+  profile = 'full',
+  placeholder,
+  uploadEndpoint,
+  minHeightClass = 'min-h-[340px] max-h-[540px]',
+}) => {
+  const isLightProfile = profile === 'light';
+  const resolvedPlaceholder =
+    placeholder ?? (isLightProfile ? DEFAULT_LIGHT_PLACEHOLDER : DEFAULT_FULL_PLACEHOLDER);
+
   const isHydratingRef = useRef(false);
   const lastSelectionRef = useRef<SavedEditorSelection | null>(null);
   const savedLinkSelectionRef = useRef<SavedEditorSelection | null>(null);
@@ -472,15 +497,14 @@ export const EditorialRichEditor: React.FC = () => {
         },
       }),
       Placeholder.configure({
-        placeholder:
-          'Escribe aquí el cuerpo del artículo o ensayo... Usa la barra superior para dar formato o insertar imágenes, videos, carruseles y audio.',
+        placeholder: resolvedPlaceholder,
       }),
       EditorialCarouselExt,
       EditorialAudioExt,
       EditorialVideoExt,
       EditorialImageExt,
     ],
-    []
+    [resolvedPlaceholder]
   );
 
   const editor = useEditor({
@@ -600,6 +624,35 @@ export const EditorialRichEditor: React.FC = () => {
 
     return unregister;
   }, [editor, loadContent]);
+
+  // Si el consumidor pasa uploadEndpoint explícito y el bridge aún no tiene handler, registrar cargador por defecto
+  useEffect(() => {
+    if (!uploadEndpoint || typeof window === 'undefined') return;
+    const bridge = window.__editorialEditorBridge;
+    if (bridge?.handlers?.onUploadImage) return;
+
+    const defaultUploader = async (file: File): Promise<string> => {
+      const formData = new FormData();
+      formData.append('file', file);
+      const res = await fetch(uploadEndpoint, { method: 'POST', body: formData });
+      const data = await res.json().catch(() => ({}));
+      const url = data?.url || data?.publicUrl;
+      if (!res.ok || !url) {
+        throw new Error(data?.message || data?.error || 'No se pudo subir la imagen.');
+      }
+      return String(url);
+    };
+
+    if (!window.__editorialEditorBridge) {
+      window.__editorialEditorBridge = {
+        api: null,
+        pendingLoad: null,
+        handlers: { onUploadImage: defaultUploader },
+      };
+    } else if (!window.__editorialEditorBridge.handlers.onUploadImage) {
+      window.__editorialEditorBridge.handlers.onUploadImage = defaultUploader;
+    }
+  }, [uploadEndpoint]);
 
   // Cerrar popover de enlace al hacer clic fuera o presionar Escape
   useEffect(() => {
@@ -888,7 +941,7 @@ export const EditorialRichEditor: React.FC = () => {
           <svg className="w-3.5 h-3.5 text-[#E4572E]" fill="none" stroke="currentColor" viewBox="0 0 24 24">
             <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z" />
           </svg>
-          <span>+ Imagen Secundaria</span>
+          <span>{isLightProfile ? '+ Imagen' : '+ Imagen Secundaria'}</span>
         </button>
 
         {/* + Video */}
@@ -906,33 +959,37 @@ export const EditorialRichEditor: React.FC = () => {
           <span>+ Video</span>
         </button>
 
-        {/* + Carrusel */}
-        <button
-          type="button"
-          onMouseDown={(e) => e.preventDefault()}
-          onClick={() => handleOpenPanel('carousel')}
-          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#F2B134]/15 hover:bg-[#F2B134]/25 text-[#966B0D] dark:text-[#F2B134] border border-[#F2B134]/35 font-semibold text-xs transition-all cursor-pointer shadow-xs"
-          title="Sube múltiples imágenes e inserta un carrusel en la posición actual del cursor"
-        >
-          <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M4 6h16M4 18h16M7 10h10a1 1 0 011 1v2a1 1 0 01-1 1H7a1 1 0 01-1-1v-2a1 1 0 011-1z" />
-          </svg>
-          <span>+ Carrusel</span>
-        </button>
+        {!isLightProfile && (
+          <>
+            {/* + Carrusel */}
+            <button
+              type="button"
+              onMouseDown={(e) => e.preventDefault()}
+              onClick={() => handleOpenPanel('carousel')}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#F2B134]/15 hover:bg-[#F2B134]/25 text-[#966B0D] dark:text-[#F2B134] border border-[#F2B134]/35 font-semibold text-xs transition-all cursor-pointer shadow-xs"
+              title="Sube múltiples imágenes e inserta un carrusel en la posición actual del cursor"
+            >
+              <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M4 6h16M4 18h16M7 10h10a1 1 0 011 1v2a1 1 0 01-1 1H7a1 1 0 01-1-1v-2a1 1 0 011-1z" />
+              </svg>
+              <span>+ Carrusel</span>
+            </button>
 
-        {/* + Audio */}
-        <button
-          type="button"
-          onMouseDown={(e) => e.preventDefault()}
-          onClick={() => handleOpenPanel('audio')}
-          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#1F1B16]/5 hover:bg-[#1F1B16]/10 dark:bg-white/10 dark:hover:bg-white/15 text-[#1F1B16] dark:text-white border border-[#E5DFD5] dark:border-[#333333] font-semibold text-xs transition-all cursor-pointer shadow-xs"
-          title="Sube un archivo de audio o pega una URL en la posición actual del cursor"
-        >
-          <svg className="w-3.5 h-3.5 text-[#E4572E]" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M9 19V6l12-3v13M9 19c0 1.105-1.343 2-3 2s-3-.895-3-2 1.343-2 3-2 3 .895 3 2zm12-3c0 1.105-1.343 2-3 2s-3-.895-3-2 1.343-2 3-2 3 .895 3 2zM9 10l12-3" />
-          </svg>
-          <span>+ Audio</span>
-        </button>
+            {/* + Audio */}
+            <button
+              type="button"
+              onMouseDown={(e) => e.preventDefault()}
+              onClick={() => handleOpenPanel('audio')}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#1F1B16]/5 hover:bg-[#1F1B16]/10 dark:bg-white/10 dark:hover:bg-white/15 text-[#1F1B16] dark:text-white border border-[#E5DFD5] dark:border-[#333333] font-semibold text-xs transition-all cursor-pointer shadow-xs"
+              title="Sube un archivo de audio o pega una URL en la posición actual del cursor"
+            >
+              <svg className="w-3.5 h-3.5 text-[#E4572E]" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M9 19V6l12-3v13M9 19c0 1.105-1.343 2-3 2s-3-.895-3-2 1.343-2 3-2 3 .895 3 2zm12-3c0 1.105-1.343 2-3 2s-3-.895-3-2 1.343-2 3-2 3 .895 3 2zM9 10l12-3" />
+              </svg>
+              <span>+ Audio</span>
+            </button>
+          </>
+        )}
 
         {/* Popover Integrado para Enlace (cero window.prompt) */}
         {linkPopoverOpen && (
@@ -1035,7 +1092,7 @@ export const EditorialRichEditor: React.FC = () => {
       {/* Lienzo WYSIWYG Editorial */}
       <div
         onMouseDown={handleCanvasContainerMouseDown}
-        className="min-h-[340px] max-h-[540px] overflow-y-auto custom-scrollbar p-4 sm:p-6 bg-white dark:bg-[#181818] border border-[#E5DFD5] dark:border-[#282828] focus-within:border-[#E4572E] focus-within:ring-1 focus-within:ring-[#E4572E] rounded-2xl shadow-inner transition-all cursor-text"
+        className={`${minHeightClass} overflow-y-auto custom-scrollbar p-4 sm:p-6 bg-white dark:bg-[#181818] border border-[#E5DFD5] dark:border-[#282828] focus-within:border-[#E4572E] focus-within:ring-1 focus-within:ring-[#E4572E] rounded-2xl shadow-inner transition-all cursor-text`}
       >
         <EditorContent editor={editor} />
       </div>
