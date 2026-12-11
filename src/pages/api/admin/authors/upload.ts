@@ -1,5 +1,6 @@
 import type { APIRoute } from 'astro';
 import { supabaseAdmin } from '../../../../lib/supabase';
+import { hasPermission } from '../../../../lib/auth';
 
 export const prerender = false;
 
@@ -32,8 +33,33 @@ async function ensureAvatarsBucket() {
  * Sube la fotografía/avatar del autor estrictamente al bucket público 'avatars' de Supabase Storage.
  * Retorna { success: true, url: publicUrl, publicUrl }
  */
-export const POST: APIRoute = async ({ request }) => {
+export const POST: APIRoute = async ({ request, locals }) => {
   try {
+    const user = (locals as any).user;
+    if (!user?.id) {
+      return new Response(
+        JSON.stringify({ success: false, error: 'Unauthorized', message: 'No autorizado. Se requiere iniciar sesión.' }),
+        { status: 401, headers: { 'Content-Type': 'application/json' } }
+      );
+    }
+
+    const canUploadAuthorAvatar =
+      Boolean((locals as any).isSuperAdmin) ||
+      (await hasPermission(user.id, 'publicaciones', 'delete')) ||
+      ((await hasPermission(user.id, 'publicaciones', 'toggle_visibility')) &&
+        (await hasPermission(user.id, 'usuarios', 'update')));
+
+    if (!canUploadAuthorAvatar) {
+      return new Response(
+        JSON.stringify({
+          success: false,
+          error: 'Forbidden',
+          message: 'Acceso denegado: No tienes permisos para subir fotografías de autores.',
+        }),
+        { status: 403, headers: { 'Content-Type': 'application/json' } }
+      );
+    }
+
     const formData = await request.formData();
     const file = formData.get('file') as File | null;
 

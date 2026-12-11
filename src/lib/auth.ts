@@ -8,9 +8,42 @@ import type {
 export { hasModulePermission } from '../types/roles';
 import { hasModulePermission } from '../types/roles';
 
+export const SUPER_ADMIN_ROLE_NAMES = new Set(['super administrador', 'superadmin']);
+export const RESERVED_ADMIN_ROLE_NAMES = new Set([
+  'super administrador',
+  'superadmin',
+  'administrador',
+  'admin',
+]);
+
 /**
- * Valida si un usuario posee privilegios administrativos plenos (Super Administrador, Administrador, Admin
- * o permisos de lectura sobre el módulo de usuarios) para acceder a rutas críticas como /admin/roles y /admin/usuarios.
+ * Normaliza un nombre de rol para comparaciones seguras insensibles a mayúsculas/espacios.
+ */
+export function normalizeRoleName(name: string | null | undefined): string {
+  return (name || '').trim().toLowerCase();
+}
+
+/**
+ * Indica si un nombre o rol corresponde a Super Administrador.
+ */
+export function isSuperAdminRole(role: Role | { name?: string | null } | null | undefined): boolean {
+  return SUPER_ADMIN_ROLE_NAMES.has(normalizeRoleName(role?.name));
+}
+
+/**
+ * Indica si un nombre de rol está reservado para perfiles administrativos elevados
+ * (Super Administrador / Administrador).
+ */
+export function isReservedAdminRoleName(name: string | null | undefined): boolean {
+  return RESERVED_ADMIN_ROLE_NAMES.has(normalizeRoleName(name));
+}
+
+/**
+ * Valida si un usuario puede VISUALIZAR (solo lectura) los módulos administrativos
+ * críticos (/roles, /usuarios, GET /api/admin/roles).
+ *
+ * IMPORTANTE: NO usar esta función para autorizar operaciones de escritura
+ * (POST / PUT / PATCH / DELETE). Para mutaciones usar `hasUsersWritePermission()`.
  */
 export function isUserAdminOrHasAccess(
   role: Role | null | undefined,
@@ -18,20 +51,12 @@ export function isUserAdminOrHasAccess(
 ): boolean {
   if (!role && !permissions) return false;
 
-  // 1. Verificación por nombre de rol
-  if (role?.name) {
-    const normalized = role.name.trim().toLowerCase();
-    if (
-      normalized === 'super administrador' ||
-      normalized === 'superadmin' ||
-      normalized === 'administrador' ||
-      normalized === 'admin'
-    ) {
-      return true;
-    }
+  // 1. Verificación por nombre de rol administrativo
+  if (role?.name && isReservedAdminRoleName(role.name)) {
+    return true;
   }
 
-  // 2. Verificación por matriz de permisos granular (módulo 'usuarios')
+  // 2. Verificación de solo lectura por matriz granular (módulo 'usuarios')
   if (permissions) {
     if (hasModulePermission(permissions, 'usuarios', 'read')) {
       return true;
@@ -39,6 +64,22 @@ export function isUserAdminOrHasAccess(
   }
 
   return false;
+}
+
+/**
+ * Valida si un usuario posee permiso explícito de escritura ('create' | 'update' | 'delete')
+ * sobre el módulo 'usuarios' (Roles & Usuarios), o si es Super Administrador.
+ * Desacopla completamente el permiso de lectura (`usuarios.read`) de las mutaciones.
+ */
+export async function hasUsersWritePermission(
+  userId: string | undefined,
+  role: Role | null | undefined,
+  isSuperAdmin: boolean | undefined,
+  action: 'create' | 'update' | 'delete'
+): Promise<boolean> {
+  if (!userId) return false;
+  if (isSuperAdmin || isSuperAdminRole(role)) return true;
+  return hasPermission(userId, 'usuarios', action);
 }
 
 

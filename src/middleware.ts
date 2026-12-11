@@ -1,6 +1,11 @@
 import { defineMiddleware } from 'astro:middleware';
 import { supabase, supabaseAdmin } from './lib/supabase';
-import { getUserRoleAndPermissions, isUserAdminOrHasAccess } from './lib/auth';
+import {
+  getUserRoleAndPermissions,
+  hasModulePermission,
+  isSuperAdminRole,
+  isUserAdminOrHasAccess,
+} from './lib/auth';
 import type { Role, RolePermissions } from './types/roles';
 
 /**
@@ -45,9 +50,65 @@ const PUBLIC_API_ROUTES = [
   '/api/admin/auth/logout',
 ];
 
+/**
+ * Normaliza y decodifica de forma segura `url.pathname` para prevenir evasiones
+ * de middleware por codificación URL simple/doble, barras duplicadas, dot-segments
+ * (`..` / `.`), backslashes o variaciones de mayúsculas/minúsculas.
+ * Retorna `null` ante secuencias malformadas (la petición debe rechazarse con 400).
+ */
+function normalizeRequestPathname(rawPathname: string): string | null {
+  if (!rawPathname || rawPathname.includes('\0') || rawPathname.includes('\\')) {
+    return null;
+  }
+
+  let decoded = rawPathname;
+  for (let pass = 0; pass < 3; pass++) {
+    let nextDecoded: string;
+    try {
+      nextDecoded = decodeURIComponent(decoded);
+    } catch {
+      return null;
+    }
+    if (nextDecoded.includes('\0') || nextDecoded.includes('\\')) {
+      return null;
+    }
+    if (nextDecoded === decoded) {
+      break;
+    }
+    decoded = nextDecoded;
+  }
+
+  // Colapsar barras duplicadas y resolver segmentos `.` y `..`
+  const segments = decoded.replace(/\/+/g, '/').split('/');
+  const resolved: string[] = [];
+  for (const seg of segments) {
+    if (!seg || seg === '.') continue;
+    if (seg === '..') {
+      resolved.pop();
+      continue;
+    }
+    resolved.push(seg);
+  }
+
+  return resolved.length === 0 ? '/' : `/${resolved.join('/')}`;
+}
+
 export const onRequest = defineMiddleware(async (context, next) => {
   const { url, cookies, redirect, request } = context;
-  const pathname = url.pathname.replace(/\/$/, '') || '/';
+  const normalizedPathname = normalizeRequestPathname(url.pathname);
+
+  if (normalizedPathname === null) {
+    return new Response('Bad Request', {
+      status: 400,
+      statusText: 'Bad Request',
+      headers: {
+        'Content-Type': 'text/plain; charset=utf-8',
+        'X-Robots-Tag': 'noindex, nofollow',
+      },
+    });
+  }
+
+  const pathname = normalizedPathname.toLowerCase();
 
   // =========================================================================
   // 1. OFUSCACIÓN DE SEGURIDAD: RESPUESTA 404 INMEDIATA PARA RUTAS /admin
@@ -58,7 +119,8 @@ export const onRequest = defineMiddleware(async (context, next) => {
   if (
     pathname === '/admin' || 
     pathname.startsWith('/admin/') || 
-    pathname === '/login'
+    pathname === '/login' ||
+    pathname.startsWith('/login/')
   ) {
     return new Response('Not Found', {
       status: 404,
@@ -76,7 +138,7 @@ export const onRequest = defineMiddleware(async (context, next) => {
   // Si la petición no se dirige a la ruta administrativa secreta ni a la API interna,
   // se delega inmediatamente al siguiente manejador para no incurrir en sobrecoste SSR.
   const isAdminRoute = pathname === ADMIN_PATH || pathname.startsWith(`${ADMIN_PATH}/`);
-  const isApiAdminRoute = pathname.startsWith('/api/admin');
+  const isApiAdminRoute = pathname === '/api/admin' || pathname.startsWith('/api/admin/');
 
   if (!isAdminRoute && !isApiAdminRoute) {
     return next();
@@ -277,9 +339,37 @@ export const onRequest = defineMiddleware(async (context, next) => {
   );
 
   if (isCriticalPageRoute || isCriticalApiRoute) {
-    const hasAdminAccess = isUserAdminOrHasAccess(userRole, userPermissions);
+    const requesterIsSuperAdmin = Boolean(isSuperAdmin || isSuperAdminRole(userRole));
+    const method = request.method.toUpperCase();
+    const isMutatingApi =
+      isCriticalApiRoute && !['GET', 'HEAD', 'OPTIONS'].includes(method);
 
-    if (!hasAdminAccess) {
+    let hasAccess = false;
+    if (requesterIsSuperAdmin) {
+      hasAccess = true;
+    } else if (isMutatingApi) {
+      // Desacoplar lectura de escritura en middleware (defensa en profundidad):
+      // usuarios.read nunca autoriza mutaciones en /api/admin/roles o /api/admin/users.
+      if (method === 'DELETE') {
+        hasAccess = hasModulePermission(userPermissions, 'usuarios', 'delete');
+      } else if (
+        method === 'PUT' ||
+        method === 'PATCH' ||
+        pathname.startsWith('/api/admin/users/assign-role')
+      ) {
+        hasAccess = hasModulePermission(userPermissions, 'usuarios', 'update');
+      } else if (pathname.startsWith('/api/admin/users/resend-invite')) {
+        hasAccess =
+          hasModulePermission(userPermissions, 'usuarios', 'create') ||
+          hasModulePermission(userPermissions, 'usuarios', 'update');
+      } else {
+        hasAccess = hasModulePermission(userPermissions, 'usuarios', 'create');
+      }
+    } else {
+      hasAccess = isUserAdminOrHasAccess(userRole, userPermissions);
+    }
+
+    if (!hasAccess) {
       const acceptsJson = request.headers.get('accept')?.includes('application/json');
       if (isCriticalApiRoute || acceptsJson) {
         return new Response(

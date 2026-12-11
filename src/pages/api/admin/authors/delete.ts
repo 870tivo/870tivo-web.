@@ -1,5 +1,6 @@
 import type { APIRoute } from 'astro';
 import { supabaseAdmin } from '../../../../lib/supabase';
+import { hasPermission } from '../../../../lib/auth';
 import { recordAuditLog } from '../../../../lib/auditLog';
 
 export const prerender = false;
@@ -10,6 +11,29 @@ export const prerender = false;
  */
 export const POST: APIRoute = async ({ request, locals }) => {
   try {
+    const user = (locals as any).user;
+    if (!user?.id) {
+      return new Response(
+        JSON.stringify({ success: false, error: 'Unauthorized', message: 'No autorizado. Se requiere iniciar sesión.' }),
+        { status: 401, headers: { 'Content-Type': 'application/json' } }
+      );
+    }
+
+    const canDeleteAuthors =
+      Boolean((locals as any).isSuperAdmin) ||
+      (await hasPermission(user.id, 'publicaciones', 'delete'));
+
+    if (!canDeleteAuthors) {
+      return new Response(
+        JSON.stringify({
+          success: false,
+          error: 'Forbidden',
+          message: 'Acceso denegado: No tienes permisos para eliminar autores.',
+        }),
+        { status: 403, headers: { 'Content-Type': 'application/json' } }
+      );
+    }
+
     const body = await request.json();
     const { id } = body;
 

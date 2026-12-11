@@ -841,10 +841,28 @@ function getRangeUrl(r: 'all' | '7' | '30') {
       `;
 
       modalTitle.textContent = '¿Ocultar artículo del Blog?';
-      modalBody.innerHTML = `
-        <p>¿Estás seguro de que deseas desactivar el artículo <strong class="text-[#1F1B16] dark:text-white">«${title}»</strong>?</p>
-        <p class="text-[#78716A] dark:text-slate-400">Pasará a estado <span class="text-[#966B0D] dark:text-amber-400 font-semibold">Borrador</span> y <strong>dejará de ser visible para el público en la página principal</strong>.</p>
-      `;
+      const p1 = document.createElement('p');
+      p1.append(document.createTextNode('¿Estás seguro de que deseas desactivar el artículo '));
+      const titleStrong = document.createElement('strong');
+      titleStrong.className = 'text-[#1F1B16] dark:text-white';
+      titleStrong.textContent = `«${title}»`;
+      p1.append(titleStrong, document.createTextNode('?'));
+
+      const p2 = document.createElement('p');
+      p2.className = 'text-[#78716A] dark:text-slate-400';
+      const statusSpan = document.createElement('span');
+      statusSpan.className = 'text-[#966B0D] dark:text-amber-400 font-semibold';
+      statusSpan.textContent = 'Borrador';
+      const impactStrong = document.createElement('strong');
+      impactStrong.textContent = 'dejará de ser visible para el público en la página principal';
+      p2.append(
+        document.createTextNode('Pasará a estado '),
+        statusSpan,
+        document.createTextNode(' y '),
+        impactStrong,
+        document.createTextNode('.')
+      );
+      modalBody.replaceChildren(p1, p2);
       modalInfoNote.textContent = 'Esta acción retirará inmediatamente el artículo de la lista pública de la landing en Supabase. Podrás volver a publicarlo en cualquier momento.';
 
       modalConfirmBtn.className = 'px-5 py-2.5 rounded-xl bg-[#F2B134] hover:bg-[#E5A52A] text-[#1F1B16] text-xs font-bold uppercase tracking-wider shadow-sm transition-all cursor-pointer';
@@ -859,10 +877,28 @@ function getRangeUrl(r: 'all' | '7' | '30') {
       `;
 
       modalTitle.textContent = '¿Publicar artículo en el Blog?';
-      modalBody.innerHTML = `
-        <p>¿Estás seguro de que deseas activar el artículo <strong class="text-[#1F1B16] dark:text-white">«${title}»</strong>?</p>
-        <p class="text-[#78716A] dark:text-neutral-400">Pasará a estado <span class="text-[#2F4B3A] dark:text-[#A7C7B3] font-semibold">Publicado</span> y <strong>será visible inmediatamente para todos los visitantes</strong> en la página principal.</p>
-      `;
+      const p1 = document.createElement('p');
+      p1.append(document.createTextNode('¿Estás seguro de que deseas activar el artículo '));
+      const titleStrong = document.createElement('strong');
+      titleStrong.className = 'text-[#1F1B16] dark:text-white';
+      titleStrong.textContent = `«${title}»`;
+      p1.append(titleStrong, document.createTextNode('?'));
+
+      const p2 = document.createElement('p');
+      p2.className = 'text-[#78716A] dark:text-neutral-400';
+      const statusSpan = document.createElement('span');
+      statusSpan.className = 'text-[#2F4B3A] dark:text-[#A7C7B3] font-semibold';
+      statusSpan.textContent = 'Publicado';
+      const impactStrong = document.createElement('strong');
+      impactStrong.textContent = 'será visible inmediatamente para todos los visitantes';
+      p2.append(
+        document.createTextNode('Pasará a estado '),
+        statusSpan,
+        document.createTextNode(' y '),
+        impactStrong,
+        document.createTextNode(' en la página principal.')
+      );
+      modalBody.replaceChildren(p1, p2);
       modalInfoNote.textContent = 'El artículo se mostrará en las entradas destacadas de la revista y en la landing page de 870tivo.';
 
       modalConfirmBtn.className = 'px-5 py-2.5 rounded-xl bg-[#2F4B3A] hover:bg-[#253C2E] text-white text-xs font-bold uppercase tracking-wider transition-all cursor-pointer';
@@ -1044,7 +1080,14 @@ function getRangeUrl(r: 'all' | '7' | '30') {
   function openDeletePostModal(slug: string, title: string, row: HTMLTableRowElement | null) {
     postToDelete = { slug, title, row };
     if (deletePostModalMessage) {
-      deletePostModalMessage.innerHTML = `¿Estás seguro de que deseas eliminar permanentemente el borrador <strong class="text-[#1F1B16] dark:text-white">«${title}»</strong>?`;
+      const strongTitle = document.createElement('strong');
+      strongTitle.className = 'text-[#1F1B16] dark:text-white';
+      strongTitle.textContent = `«${title}»`;
+      deletePostModalMessage.replaceChildren(
+        document.createTextNode('¿Estás seguro de que deseas eliminar permanentemente el borrador '),
+        strongTitle,
+        document.createTextNode('?')
+      );
     }
     deletePostModal?.classList.remove('opacity-0', 'pointer-events-none');
     deletePostModal?.classList.add('opacity-100');

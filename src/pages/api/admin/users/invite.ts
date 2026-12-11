@@ -1,6 +1,10 @@
 import type { APIRoute } from 'astro';
 import { supabaseAdmin } from '../../../../lib/supabase';
-import { isUserAdminOrHasAccess } from '../../../../lib/auth';
+import {
+  hasUsersWritePermission,
+  isReservedAdminRoleName,
+  isSuperAdminRole,
+} from '../../../../lib/auth';
 import { recordAuditLog } from '../../../../lib/auditLog';
 
 export const prerender = false;
@@ -119,17 +123,23 @@ function parseSupabaseAuthError(authError: any, email: string): { message: strin
  */
 export const POST: APIRoute = async ({ request, locals }) => {
   // 1. Control de autenticación
-  if (!locals.user) {
+  if (!locals.user?.id) {
     return jsonResponse(
       { success: false, code: 'UNAUTHORIZED', message: 'No autenticado. Por favor, inicia sesión para continuar.' },
       401
     );
   }
 
-  // 2. Control de autorización de administrador
-  if (!isUserAdminOrHasAccess(locals.role, locals.permissions)) {
+  // 2. Control de autorización explícito para crear/invitar usuarios
+  const canCreateUsers = await hasUsersWritePermission(
+    locals.user.id,
+    locals.role,
+    locals.isSuperAdmin,
+    'create'
+  );
+  if (!canCreateUsers) {
     return jsonResponse(
-      { success: false, code: 'FORBIDDEN', message: 'Acceso denegado: Se requieren privilegios de administrador.' },
+      { success: false, code: 'FORBIDDEN', message: 'Acceso denegado: No tienes permisos para invitar nuevos usuarios.' },
       403
     );
   }
@@ -175,14 +185,14 @@ export const POST: APIRoute = async ({ request, locals }) => {
       }
       targetRole = roleData;
 
-      // Validación estricta: Solo un Super Administrador puede invitar a otro Super Administrador
-      const requesterIsSuperAdmin = Boolean(locals.isSuperAdmin || locals.role?.name === 'Super Administrador');
-      if (targetRole.name === 'Super Administrador' && !requesterIsSuperAdmin) {
+      // Validación estricta: Solo un Super Administrador puede invitar con roles administrativos reservados
+      const requesterIsSuperAdmin = Boolean(locals.isSuperAdmin || isSuperAdminRole(locals.role));
+      if (!requesterIsSuperAdmin && isReservedAdminRoleName(targetRole.name)) {
         return jsonResponse(
           {
             success: false,
             code: 'FORBIDDEN_ROLE_ASSIGNMENT',
-            message: 'Acceso denegado: Solo un Super Administrador puede invitar colaboradores con el rol de Super Administrador.',
+            message: 'Acceso denegado: Solo un Super Administrador puede invitar colaboradores con roles administrativos reservados.',
           },
           403
         );

@@ -1,6 +1,10 @@
 import type { APIRoute } from 'astro';
 import { supabaseAdmin } from '../../../../lib/supabase';
-import { isUserAdminOrHasAccess } from '../../../../lib/auth';
+import {
+  hasUsersWritePermission,
+  isReservedAdminRoleName,
+  isSuperAdminRole,
+} from '../../../../lib/auth';
 import { recordAuditLog } from '../../../../lib/auditLog';
 
 export const prerender = false;
@@ -9,15 +13,21 @@ export const prerender = false;
  * POST: Asignar o cambiar el rol de un usuario
  */
 export const POST: APIRoute = async ({ request, locals }) => {
-  if (!locals.user) {
+  if (!locals.user?.id) {
     return new Response(JSON.stringify({ success: false, message: 'No autenticado.' }), {
       status: 401,
       headers: { 'Content-Type': 'application/json' },
     });
   }
 
-  if (!isUserAdminOrHasAccess(locals.role, locals.permissions)) {
-    return new Response(JSON.stringify({ success: false, message: 'Acceso denegado: Privilegios de administrador requeridos.' }), {
+  const canUpdateUsers = await hasUsersWritePermission(
+    locals.user.id,
+    locals.role,
+    locals.isSuperAdmin,
+    'update'
+  );
+  if (!canUpdateUsers) {
+    return new Response(JSON.stringify({ success: false, message: 'Acceso denegado: No tienes permisos para asignar roles a usuarios.' }), {
       status: 403,
       headers: { 'Content-Type': 'application/json' },
     });
@@ -34,7 +44,18 @@ export const POST: APIRoute = async ({ request, locals }) => {
       );
     }
 
-    const requesterIsSuperAdmin = Boolean(locals.isSuperAdmin || locals.role?.name === 'Super Administrador');
+    const requesterIsSuperAdmin = Boolean(locals.isSuperAdmin || isSuperAdminRole(locals.role));
+
+    // Anti-auto-escalada: un usuario no Super Admin no puede cambiarse su propio rol
+    if (!requesterIsSuperAdmin && userId.trim() === locals.user.id) {
+      return new Response(
+        JSON.stringify({
+          success: false,
+          message: 'Acceso denegado: No está permitido modificar ni reasignar tu propio rol.',
+        }),
+        { status: 403, headers: { 'Content-Type': 'application/json' } }
+      );
+    }
 
     let targetLabel = userId;
     try {
@@ -52,14 +73,24 @@ export const POST: APIRoute = async ({ request, locals }) => {
       .maybeSingle();
 
     const currentRole = Array.isArray(currentUR?.roles) ? currentUR?.roles[0] : currentUR?.roles;
-    const isTargetSuperAdmin = currentRole?.name === 'Super Administrador';
+    const isTargetSuperAdmin = isSuperAdminRole(currentRole);
 
-    // Validación A: Retorna 403 Forbidden si se intenta cambiar o remover el rol de un usuario que ya es 'super_admin'
+    // Validación A: Retorna 403 Forbidden si se intenta cambiar o remover el rol de un usuario que ya es Super Administrador
     if (isTargetSuperAdmin) {
       return new Response(
         JSON.stringify({ 
           success: false, 
           message: 'Acceso denegado: No está permitido modificar el rol de un Super Administrador.' 
+        }),
+        { status: 403, headers: { 'Content-Type': 'application/json' } }
+      );
+    }
+
+    if (!requesterIsSuperAdmin && isReservedAdminRoleName(currentRole?.name)) {
+      return new Response(
+        JSON.stringify({
+          success: false,
+          message: 'Acceso denegado: Solo un Super Administrador puede modificar el rol de un Administrador.',
         }),
         { status: 403, headers: { 'Content-Type': 'application/json' } }
       );
@@ -103,12 +134,12 @@ export const POST: APIRoute = async ({ request, locals }) => {
       );
     }
 
-    // Validación B: Retorna 403 Forbidden si un usuario que NO es 'super_admin' intenta asignar el rol 'super_admin' a alguien más
-    if (targetRole.name === 'Super Administrador' && !requesterIsSuperAdmin) {
+    // Validación B: Solo un Super Administrador puede asignar roles administrativos reservados (Super Administrador / Administrador)
+    if (!requesterIsSuperAdmin && isReservedAdminRoleName(targetRole.name)) {
       return new Response(
         JSON.stringify({ 
           success: false, 
-          message: 'Acceso denegado: Solo un Super Administrador puede asignar el rol de Super Administrador.' 
+          message: 'Acceso denegado: Solo un Super Administrador puede asignar roles administrativos reservados.' 
         }),
         { status: 403, headers: { 'Content-Type': 'application/json' } }
       );

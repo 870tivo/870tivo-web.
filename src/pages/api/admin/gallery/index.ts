@@ -19,8 +19,29 @@ const JSON_HEADERS = { 'Content-Type': 'application/json' };
 /**
  * GET: Obtener listado de items de la galería
  */
-export const GET: APIRoute = async () => {
+export const GET: APIRoute = async (context) => {
   try {
+    const user = await getGalleryAuthenticatedUser(context);
+    if (!user?.id) {
+      return new Response(
+        JSON.stringify({ success: false, error: 'Unauthorized', message: 'No autenticado.' }),
+        { status: 401, headers: JSON_HEADERS }
+      );
+    }
+
+    const isSuperAdmin = Boolean((context.locals as any).isSuperAdmin);
+    const canRead = isSuperAdmin || (await hasPermission(user.id, 'galeria', 'read'));
+    if (!canRead) {
+      return new Response(
+        JSON.stringify({
+          success: false,
+          error: 'Forbidden',
+          message: 'Acceso denegado: No tienes permisos para consultar la galería.',
+        }),
+        { status: 403, headers: JSON_HEADERS }
+      );
+    }
+
     const { data, error } = await supabaseAdmin
       .from('gallery')
       .select('*')

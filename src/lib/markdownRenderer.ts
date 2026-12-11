@@ -1,4 +1,5 @@
 import { Marked } from 'marked';
+import sanitizeHtml, { type IOptions } from 'sanitize-html';
 import { buildResponsiveVideoHtml, parseVideoEmbedUrl } from './videoEmbed';
 
 /**
@@ -37,16 +38,236 @@ editorialMarked.use({
   },
 });
 
-function sanitizeEditorialHtml(html: string): string {
-  return html
-    .replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi, '')
-    .replace(/<style\b[^>]*>[\s\S]*?<\/style>/gi, '')
-    .replace(/<\/?(?:object|embed|applet|meta|link|base)\b[^>]*>/gi, '')
-    .replace(/\s+on[a-z]+\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+)/gi, '')
-    .replace(
-      /(\b(?:href|src)\s*=\s*["'])\s*(?:javascript|vbscript):[^"']*(["'])/gi,
-      '$1#$2'
+const ALLOWED_VIDEO_IFRAME_HOSTS = [
+  'www.youtube.com',
+  'youtube.com',
+  'www.youtube-nocookie.com',
+  'player.vimeo.com',
+  'vimeo.com',
+];
+
+function isSafeRelativeOrHttpUrl(rawUrl: string | undefined): boolean {
+  if (!rawUrl) return false;
+  const trimmed = rawUrl.trim();
+  if (!trimmed) return false;
+  if (trimmed.startsWith('/')) {
+    return !trimmed.startsWith('//');
+  }
+  try {
+    const parsed = new URL(trimmed);
+    return parsed.protocol === 'http:' || parsed.protocol === 'https:';
+  } catch {
+    return false;
+  }
+}
+
+function isSafeLinkUrl(rawUrl: string | undefined): boolean {
+  if (!rawUrl) return false;
+  const trimmed = rawUrl.trim();
+  if (!trimmed) return false;
+  if (trimmed.startsWith('#')) return true;
+  if (trimmed.startsWith('/')) {
+    return !trimmed.startsWith('//');
+  }
+  try {
+    const parsed = new URL(trimmed);
+    return (
+      parsed.protocol === 'http:' ||
+      parsed.protocol === 'https:' ||
+      parsed.protocol === 'mailto:'
     );
+  } catch {
+    return false;
+  }
+}
+
+const EDITORIAL_SANITIZE_OPTIONS: IOptions = {
+  allowedTags: [
+    'h1',
+    'h2',
+    'h3',
+    'h4',
+    'h5',
+    'h6',
+    'p',
+    'strong',
+    'b',
+    'em',
+    'i',
+    'u',
+    's',
+    'del',
+    'blockquote',
+    'ul',
+    'ol',
+    'li',
+    'hr',
+    'br',
+    'code',
+    'pre',
+    'figure',
+    'figcaption',
+    'img',
+    'a',
+    'span',
+    'div',
+    'sub',
+    'sup',
+    'table',
+    'thead',
+    'tbody',
+    'tr',
+    'th',
+    'td',
+    'audio',
+    'source',
+    'iframe',
+  ],
+  disallowedTagsMode: 'discard',
+  allowedAttributes: {
+    a: ['href', 'title', 'target', 'rel'],
+    img: ['src', 'alt', 'title', 'loading', 'width', 'height', 'class'],
+    figure: [
+      'class',
+      'data-video-embed',
+      'data-video-provider',
+      'data-video-src',
+      'data-audio-block',
+      'data-editorial-image',
+    ],
+    figcaption: ['class'],
+    div: ['class', 'data-carousel'],
+    span: ['class'],
+    strong: ['class'],
+    p: ['class'],
+    blockquote: ['class'],
+    code: ['class'],
+    pre: ['class'],
+    h1: ['class'],
+    h2: ['class'],
+    h3: ['class'],
+    h4: ['class'],
+    ul: ['class'],
+    ol: ['class'],
+    li: ['class'],
+    hr: ['class'],
+    audio: ['controls', 'preload', 'class', 'src'],
+    source: ['src', 'type'],
+    iframe: [
+      'src',
+      'title',
+      'loading',
+      'referrerpolicy',
+      'allow',
+      'allowfullscreen',
+    ],
+  },
+  allowedSchemes: ['http', 'https', 'mailto'],
+  allowedSchemesByTag: {
+    img: ['http', 'https'],
+    audio: ['http', 'https'],
+    source: ['http', 'https'],
+    iframe: ['https'],
+  },
+  allowProtocolRelative: false,
+  allowedIframeHostnames: ALLOWED_VIDEO_IFRAME_HOSTS,
+  enforceHtmlBoundary: true,
+  transformTags: {
+    a: (tagName, attribs) => {
+      const nextAttribs: Record<string, string> = {};
+      if (isSafeLinkUrl(attribs.href)) {
+        nextAttribs.href = attribs.href.trim();
+      }
+      if (attribs.title) {
+        nextAttribs.title = attribs.title;
+      }
+      if (attribs.target === '_blank') {
+        nextAttribs.target = '_blank';
+        nextAttribs.rel = 'noopener noreferrer';
+      } else if (attribs.rel) {
+        nextAttribs.rel = 'noopener noreferrer';
+      }
+      return { tagName, attribs: nextAttribs };
+    },
+    img: (tagName, attribs) => {
+      const nextAttribs: Record<string, string> = {};
+      if (isSafeRelativeOrHttpUrl(attribs.src)) {
+        nextAttribs.src = attribs.src.trim();
+      }
+      if (attribs.alt !== undefined) nextAttribs.alt = attribs.alt;
+      if (attribs.title) nextAttribs.title = attribs.title;
+      if (attribs.loading === 'lazy' || attribs.loading === 'eager') {
+        nextAttribs.loading = attribs.loading;
+      }
+      if (attribs.class) nextAttribs.class = attribs.class;
+      return { tagName, attribs: nextAttribs };
+    },
+    audio: (tagName, attribs) => {
+      const nextAttribs: Record<string, string> = {
+        controls: '',
+      };
+      if (attribs.preload === 'none' || attribs.preload === 'metadata' || attribs.preload === 'auto') {
+        nextAttribs.preload = attribs.preload;
+      } else {
+        nextAttribs.preload = 'metadata';
+      }
+      if (attribs.class) nextAttribs.class = attribs.class;
+      if (isSafeRelativeOrHttpUrl(attribs.src)) {
+        nextAttribs.src = attribs.src.trim();
+      }
+      return { tagName, attribs: nextAttribs };
+    },
+    source: (tagName, attribs) => {
+      const nextAttribs: Record<string, string> = {};
+      if (isSafeRelativeOrHttpUrl(attribs.src)) {
+        nextAttribs.src = attribs.src.trim();
+      }
+      if (attribs.type && /^audio\/[a-z0-9.+-]+$/i.test(attribs.type.trim())) {
+        nextAttribs.type = attribs.type.trim();
+      }
+      return { tagName, attribs: nextAttribs };
+    },
+    iframe: (tagName, attribs) => {
+      const parsed = parseVideoEmbedUrl(attribs.src || '');
+      if (!parsed) {
+        const emptyAttribs: Record<string, string> = {};
+        return { tagName, attribs: emptyAttribs };
+      }
+      const safeAttribs: Record<string, string> = {
+        src: parsed.embedUrl,
+        title: (attribs.title || 'Video embebido 870tivo').trim(),
+        loading: 'lazy',
+        referrerpolicy: 'strict-origin-when-cross-origin',
+        allow:
+          'accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share',
+        allowfullscreen: '',
+      };
+      return {
+        tagName,
+        attribs: safeAttribs,
+      };
+    },
+  },
+  exclusiveFilter: (frame) => {
+    if (frame.tag === 'iframe') {
+      return !parseVideoEmbedUrl(frame.attribs.src || '');
+    }
+    if (frame.tag === 'img') {
+      return !isSafeRelativeOrHttpUrl(frame.attribs.src);
+    }
+    if (frame.tag === 'source') {
+      return !isSafeRelativeOrHttpUrl(frame.attribs.src);
+    }
+    return false;
+  },
+};
+
+/**
+ * Sanitiza HTML editorial mediante un parser HTML5 real (sanitize-html / htmlparser2)
+ * con lista blanca estricta de etiquetas, atributos y esquemas seguros.
+ */
+function sanitizeEditorialHtml(html: string): string {
+  return sanitizeHtml(html, EDITORIAL_SANITIZE_OPTIONS);
 }
 
 function extractAttr(attrs: string, attrName: string): string {
@@ -150,6 +371,7 @@ function normalizeVideoEmbeds(html: string): string {
 /**
  * Renderiza contenido editorial (Markdown + HTML embebido) de forma idéntica
  * entre la vista pública SSR y la Vista Previa en Vivo del panel administrativo.
+ * Normaliza embeds de YouTube/Vimeo y sanitiza la salida final con parser HTML5 real.
  */
 export function renderEditorialMarkdown(rawContent: string | null | undefined): string {
   if (!rawContent || typeof rawContent !== 'string' || !rawContent.trim()) {
@@ -158,10 +380,9 @@ export function renderEditorialMarkdown(rawContent: string | null | undefined): 
 
   try {
     const parsedHtml = editorialMarked.parse(rawContent, { async: false }) as string;
-    const sanitized = sanitizeEditorialHtml(parsedHtml);
-    return normalizeVideoEmbeds(sanitized);
+    const withNormalizedVideos = normalizeVideoEmbeds(parsedHtml);
+    return sanitizeEditorialHtml(withNormalizedVideos);
   } catch {
-    return normalizeVideoEmbeds(sanitizeEditorialHtml(rawContent));
+    return sanitizeEditorialHtml(normalizeVideoEmbeds(rawContent));
   }
 }
-
