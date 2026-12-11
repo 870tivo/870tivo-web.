@@ -21,11 +21,55 @@ function escapeHtml(value: string): string {
 }
 
 /**
+ * Traduce errores de Nodemailer / Gmail SMTP a mensajes accionables en español
+ * y elimina cualquier posible aparición de la contraseña SMTP.
+ */
+function sanitizeEmailError(err: unknown, secretToRedact?: string): string {
+  const smtpErr = (err || {}) as {
+    code?: string;
+    responseCode?: number;
+    message?: string;
+  };
+  const code = typeof smtpErr.code === 'string' ? smtpErr.code.toUpperCase() : '';
+  const responseCode = typeof smtpErr.responseCode === 'number' ? smtpErr.responseCode : undefined;
+
+  if (code === 'EAUTH' || responseCode === 535) {
+    return 'Error de autenticación SMTP con Gmail (535). Verifica GMAIL_USER y GMAIL_APP_PASSWORD en el servidor.';
+  }
+
+  if (code === 'ETIMEDOUT' || code === 'ECONNECTION' || code === 'ESOCKET' || code === 'ENOTFOUND') {
+    return 'No se pudo conectar con el servidor SMTP de Gmail (timeout o error de red). Inténtalo nuevamente.';
+  }
+
+  if (code === 'EENVELOPE' || responseCode === 550) {
+    return 'El servidor SMTP rechazó la dirección de correo destino.';
+  }
+
+  let message =
+    typeof smtpErr.message === 'string' && smtpErr.message.trim()
+      ? smtpErr.message.trim()
+      : 'Error inesperado al enviar el correo de invitación.';
+
+  if (secretToRedact) {
+    message = message.split(secretToRedact).join('[REDACTADO]');
+  }
+
+  const metaParts = [code || null, responseCode ? `SMTP ${responseCode}` : null].filter(Boolean);
+  if (metaParts.length > 0 && !message.includes(metaParts[0]!)) {
+    return `${message} (${metaParts.join(' · ')})`;
+  }
+
+  return message;
+}
+
+/**
  * Genera la plantilla HTML responsive de invitación con la estética oscura y minimalista de 870tivo.
  */
 export function buildInvitationEmailTemplate(payload: InvitationEmailPayload): string {
   const siteUrl = getSiteUrl();
+  const { user: gmailUser } = getGmailCredentials();
   const safeSiteUrl = escapeHtml(siteUrl);
+  const safeSenderEmail = escapeHtml(gmailUser.toUpperCase());
   const safeEmail = escapeHtml(payload.email.trim());
   const safeActionLink = escapeHtml(payload.actionLink);
   const safeRoleName = payload.roleName?.trim() ? escapeHtml(payload.roleName.trim()) : null;
@@ -235,7 +279,7 @@ export function buildInvitationEmailTemplate(payload: InvitationEmailPayload): s
 
     <div class="footer" style="padding:24px 32px;background-color:#121214;border-top:1px solid #27272a;font-size:11px;color:#71717a;line-height:1.6;">
       Recibes este correo porque fuiste invitado al panel administrativo de 870tivo.<br/>
-      Remitente oficial: <strong style="color:#a1a1aa;">870COLECTIVO@GMAIL.COM</strong> · Espacio de pensamiento y cultura abierta · <strong style="color:#a1a1aa;">870tivo</strong>.
+      Remitente oficial: <strong style="color:#a1a1aa;">${safeSenderEmail}</strong> · Espacio de pensamiento y cultura abierta · <strong style="color:#a1a1aa;">870tivo</strong>.
     </div>
   </div>
 </body>
@@ -285,17 +329,19 @@ export function buildInvitationEmailText(payload: InvitationEmailPayload): strin
  */
 export async function sendInvitationEmail(
   payload: InvitationEmailPayload
-): Promise<{ success: boolean; message: string; messageId?: string }> {
+): Promise<{ success: boolean; code?: string; message: string; messageId?: string }> {
+  const { user: gmailUser, pass: gmailPass } = getGmailCredentials();
+
   try {
-    const { user: gmailUser } = getGmailCredentials();
     const transporter = createGmailTransporter();
 
     if (!transporter) {
       const msg =
-        'No se pudo enviar el correo: falta configurar GMAIL_APP_PASSWORD en las variables de entorno.';
+        'No se pudo enviar el correo: falta configurar GMAIL_APP_PASSWORD en las variables de entorno del servidor.';
       console.warn(`[Invitations] ${msg} (remitente configurado: ${gmailUser})`);
       return {
         success: false,
+        code: 'SMTP_NOT_CONFIGURED',
         message: msg,
       };
     }
@@ -319,10 +365,17 @@ export async function sendInvitationEmail(
       messageId: info.messageId,
     };
   } catch (err: any) {
-    console.error('[Invitations] Error al enviar correo de invitación con Nodemailer:', err);
+    const safeMessage = sanitizeEmailError(err, gmailPass);
+    console.error('[Invitations] Error SMTP al enviar invitación:', {
+      code: err?.code || null,
+      responseCode: err?.responseCode || null,
+      command: err?.command || null,
+      message: safeMessage,
+    });
     return {
       success: false,
-      message: err?.message || 'Error inesperado al enviar el correo de invitación.',
+      code: typeof err?.code === 'string' && err.code ? err.code : 'SMTP_SEND_ERROR',
+      message: safeMessage,
     };
   }
 }

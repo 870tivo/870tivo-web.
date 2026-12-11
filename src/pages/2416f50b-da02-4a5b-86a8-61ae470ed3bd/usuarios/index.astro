@@ -6,7 +6,12 @@ import Card from '../../../components/common/Card.astro';
 import Button from '../../../components/common/Button.astro';
 import SearchInput from '../../../components/common/SearchInput.astro';
 import { supabaseAdmin } from '../../../lib/supabase';
-import { getAllRoles, isUserAdminOrHasAccess } from '../../../lib/auth';
+import {
+  getAllRoles,
+  hasModulePermission,
+  isSuperAdminRole,
+  isUserAdminOrHasAccess,
+} from '../../../lib/auth';
 import type { AdminUserListItem } from '../../../types/roles';
 
 // 1. SSR Auth & RBAC Guard (Defense in Depth)
@@ -22,7 +27,11 @@ if (!isUserAdminOrHasAccess(role, permissions)) {
 }
 
 // 2. Fetch available roles
-const currentUserIsSuperAdmin = Boolean(Astro.locals.isSuperAdmin || role?.name === 'Super Administrador');
+const currentUserIsSuperAdmin = Boolean(Astro.locals.isSuperAdmin || isSuperAdminRole(role));
+const canResendInvites =
+  currentUserIsSuperAdmin ||
+  hasModulePermission(permissions, 'usuarios', 'create') ||
+  hasModulePermission(permissions, 'usuarios', 'update');
 // Solo un Super Administrador ve/selecciona el rol Super Administrador (el servidor lo vuelve a validar)
 const roles = (await getAllRoles()).filter(
   (r) => currentUserIsSuperAdmin || r.name !== 'Super Administrador'
@@ -398,8 +407,13 @@ function getUserInitials(name?: string | null, email?: string | null): string {
                         type="button"
                         class="resend-invite-btn inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-medium text-amber-700 dark:text-amber-400 bg-amber-500/10 hover:bg-amber-500/20 border border-amber-500/30 transition-all cursor-pointer active:scale-95 shadow-2xs disabled:opacity-60 disabled:cursor-not-allowed"
                         data-user-id={user.id}
-                        data-email={user.email}
-                        title={`Reenviar invitación de activación a ${user.email}`}
+                        data-email={user.email && user.email !== 'Sin correo' ? user.email : ''}
+                        disabled={!canResendInvites}
+                        title={
+                          canResendInvites
+                            ? `Reenviar invitación de activación a ${user.email}`
+                            : 'No tienes permisos de escritura en Usuarios para reenviar invitaciones.'
+                        }
                       >
                         <svg class="w-3.5 h-3.5 resend-icon" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                           <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 8l7.89 5.26a2 2 0 002.22 0L21 8M5 19h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z" />
@@ -645,17 +659,33 @@ function getUserInitials(name?: string | null, email?: string | null): string {
   resendButtons.forEach((btn) => {
     btn.addEventListener('click', async (e) => {
       e.preventDefault();
-      if (btn.disabled) return;
+      if (btn.disabled || btn.dataset.sending === 'true' || isAdminConfirmOpen()) return;
 
-      const userId = btn.getAttribute('data-user-id') || '';
-      const email = btn.getAttribute('data-email') || '';
-      if (!userId && !email) return;
+      const userId = btn.getAttribute('data-user-id')?.trim() || '';
+      const rawEmailAttr = btn.getAttribute('data-email')?.trim() || '';
+      const email = rawEmailAttr && rawEmailAttr !== 'Sin correo' ? rawEmailAttr : '';
+      if (!userId && !email) {
+        showAdminToast('No se encontró un identificador o correo válido para este usuario.', 'error');
+        return;
+      }
+
+      const confirmed = await confirmAdminDialog({
+        title: '¿Reenviar invitación de activación?',
+        message: `Se enviará un nuevo enlace de acceso a ${email || 'este usuario'}.`,
+        detail:
+          'El enlace anterior dejará de ser válido y el usuario podrá crear su contraseña y activar su perfil.',
+        confirmText: 'Sí, reenviar',
+        cancelText: 'Cancelar',
+        variant: 'info',
+      });
+      if (!confirmed) return;
 
       const icon = btn.querySelector('.resend-icon');
       const spinner = btn.querySelector('.resend-spinner');
       const text = btn.querySelector('.resend-text');
 
       btn.disabled = true;
+      btn.dataset.sending = 'true';
       btn.setAttribute('aria-busy', 'true');
       icon?.classList.add('hidden');
       spinner?.classList.remove('hidden');
@@ -666,36 +696,60 @@ function getUserInitials(name?: string | null, email?: string | null): string {
       try {
         const res = await fetch('/api/admin/users/resend-invite', {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
+          credentials: 'same-origin',
+          headers: {
+            'Content-Type': 'application/json',
+            Accept: 'application/json',
+          },
           body: JSON.stringify({
             userId: userId || undefined,
             email: email || undefined,
           }),
         });
 
-        const data = await res.json().catch(() => ({}));
-        if (res.ok && data.success) {
-          showToast(data.message || `Invitación reenviada exitosamente a ${email}`);
+        const rawText = await res.text();
+        let data: any = null;
+        try {
+          data = rawText ? JSON.parse(rawText) : null;
+        } catch {
+          data = null;
+        }
+
+        const serverMessage =
+          (typeof data?.message === 'string' && data.message.trim()) ||
+          (typeof data?.error === 'string' && data.error.trim()) ||
+          '';
+
+        if (res.ok && data?.success) {
+          showAdminToast(serverMessage || `Invitación reenviada exitosamente a ${email}`, 'success');
           if (text) text.textContent = '¡Reenviado!';
           cooldownActive = true;
           setTimeout(() => {
             if (text) text.textContent = 'Reenviar';
             btn.disabled = false;
+            delete btn.dataset.sending;
             btn.removeAttribute('aria-busy');
           }, 2500);
         } else {
-          showToast(data.message || 'No se pudo reenviar la invitación.', true);
+          showAdminToast(
+            serverMessage || `No se pudo reenviar la invitación (HTTP ${res.status}).`,
+            'error'
+          );
           if (text) text.textContent = 'Reenviar';
         }
       } catch (err) {
         console.error('Error al reenviar invitación:', err);
-        showToast('Error de conexión con el servidor. Inténtalo de nuevo.', true);
+        showAdminToast(
+          'Error de conexión con el servidor. Verifica tu conexión e inténtalo de nuevo.',
+          'error'
+        );
         if (text) text.textContent = 'Reenviar';
       } finally {
         spinner?.classList.add('hidden');
         icon?.classList.remove('hidden');
         if (!cooldownActive) {
           btn.disabled = false;
+          delete btn.dataset.sending;
           btn.removeAttribute('aria-busy');
         }
       }

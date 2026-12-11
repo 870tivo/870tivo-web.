@@ -1,7 +1,7 @@
 import type { APIRoute } from 'astro';
 import type { User } from '@supabase/supabase-js';
 import { supabaseAdmin } from '../../../../lib/supabase';
-import { hasUsersWritePermission } from '../../../../lib/auth';
+import { hasUsersWritePermission, isSuperAdminRole } from '../../../../lib/auth';
 import { getSiteUrl } from '../../../../lib/mailer';
 import { sendInvitationEmail } from '../../../../lib/invitations';
 import { recordAuditLog } from '../../../../lib/auditLog';
@@ -199,13 +199,26 @@ export const POST: APIRoute = async ({ request, locals }) => {
       console.warn('[ResendInvite] No se pudo consultar el rol del usuario invitado:', roleLookupErr);
     }
 
+    const requesterIsSuperAdmin = Boolean(locals.isSuperAdmin || isSuperAdminRole(locals.role));
+    if (!requesterIsSuperAdmin && isSuperAdminRole({ name: roleName })) {
+      return jsonResponse(
+        {
+          success: false,
+          code: 'FORBIDDEN',
+          message: 'Acceso denegado: Solo un Super Administrador puede reenviar invitaciones de un Super Administrador.',
+        },
+        403
+      );
+    }
+
     // 4. Generar enlace nuevo y renovar vigencia usando PUBLIC_SITE_URL
     const redirectTo = `${getSiteUrl()}/2416f50b-da02-4a5b-86a8-61ae470ed3bd/setup-profile`;
-    const linkTypes: Array<'invite' | 'magiclink' | 'recovery'> = !targetUser.email_confirmed_at
-      ? ['invite', 'magiclink', 'recovery']
-      : ['magiclink', 'recovery'];
+    const linkTypes: Array<'invite' | 'recovery' | 'magiclink'> = !targetUser.email_confirmed_at
+      ? ['invite', 'recovery', 'magiclink']
+      : ['recovery', 'magiclink'];
 
     let actionLink: string | null = null;
+    let usedLinkType: 'invite' | 'recovery' | 'magiclink' | null = null;
     let lastLinkError: string | null = null;
 
     for (const type of linkTypes) {
@@ -217,14 +230,20 @@ export const POST: APIRoute = async ({ request, locals }) => {
 
       if (!linkErr && linkData?.properties?.action_link) {
         actionLink = linkData.properties.action_link;
+        usedLinkType = type;
         break;
       }
 
       lastLinkError = linkErr?.message || 'No se recibió action_link de Supabase Auth.';
-      console.warn(`[ResendInvite] generateLink(${type}) falló para ${targetEmail}:`, lastLinkError);
+      console.warn(`[ResendInvite] generateLink(${type}) falló para ${targetEmail}:`, {
+        status: linkErr?.status ?? null,
+        code: (linkErr as any)?.code ?? null,
+        message: lastLinkError,
+      });
     }
 
-    if (!actionLink) {
+    if (!actionLink || !usedLinkType) {
+      console.error(`[ResendInvite] No se pudo generar enlace para ${targetEmail}:`, lastLinkError);
       return jsonResponse(
         {
           success: false,
@@ -245,10 +264,14 @@ export const POST: APIRoute = async ({ request, locals }) => {
     });
 
     if (!emailResult.success) {
+      console.error(`[ResendInvite] Error enviando correo a ${targetEmail}:`, {
+        code: emailResult.code || 'EMAIL_SEND_FAILED',
+        message: emailResult.message,
+      });
       return jsonResponse(
         {
           success: false,
-          code: 'EMAIL_SEND_FAILED',
+          code: emailResult.code || 'EMAIL_SEND_FAILED',
           message: emailResult.message,
         },
         502
@@ -284,7 +307,7 @@ export const POST: APIRoute = async ({ request, locals }) => {
       action: 'reenvió la invitación a',
       target: `«${targetEmail}»`,
       entityType: 'user',
-      details: { userId: targetUser.id, email: targetEmail, resendCount },
+      details: { userId: targetUser.id, email: targetEmail, resendCount, linkType: usedLinkType },
     });
 
     return jsonResponse(

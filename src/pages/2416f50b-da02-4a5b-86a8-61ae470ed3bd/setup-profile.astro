@@ -153,7 +153,7 @@ const title = 'Bienvenido — Completa tu Perfil | Galería 870';
               </svg>
               <div class="flex-1 space-y-1">
                 <p class="font-medium text-xs">Enlace de invitación no detectado o expirado</p>
-                <p class="text-[11px] opacity-90 leading-relaxed">
+                <p id="invalidSessionMessage" class="text-[11px] opacity-90 leading-relaxed">
                   Para activar tu perfil, debes ingresar utilizando el enlace exclusivo que recibiste por correo electrónico.
                 </p>
                 <a
@@ -495,6 +495,7 @@ const title = 'Bienvenido — Completa tu Perfil | Galería 870';
       const errorMessage             = document.getElementById('errorMessage') as HTMLElement | null;
       const successContainer         = document.getElementById('successContainer') as HTMLElement | null;
       const invalidSessionAlert      = document.getElementById('invalidSessionAlert') as HTMLElement | null;
+      const invalidSessionMessage    = document.getElementById('invalidSessionMessage') as HTMLElement | null;
       const accountPill              = document.getElementById('accountPill') as HTMLElement | null;
       const accountPillEmail         = document.getElementById('accountPillEmail') as HTMLElement | null;
 
@@ -689,36 +690,143 @@ const title = 'Bienvenido — Completa tu Perfil | Galería 870';
         }
       }
 
+      function showInvalidLinkAlert(customMsg?: string) {
+        if (customMsg && invalidSessionMessage) {
+          invalidSessionMessage.textContent = customMsg;
+        }
+        invalidSessionAlert?.classList.remove('hidden');
+      }
+
+      function cleanAuthParamsFromUrl() {
+        const hash = window.location.hash || '';
+        const search = window.location.search || '';
+        const hasAuthHash =
+          hash.includes('access_token') ||
+          hash.includes('refresh_token') ||
+          hash.includes('type=');
+        const searchParams = new URLSearchParams(search);
+        const hasAuthSearch =
+          searchParams.has('code') ||
+          searchParams.has('token_hash') ||
+          searchParams.has('type');
+        if (hasAuthHash || hasAuthSearch) {
+          window.history.replaceState({}, document.title, window.location.pathname);
+        }
+      }
+
+      async function applyActivatedSession(
+        session: {
+          access_token: string;
+          refresh_token?: string;
+          expires_in?: number;
+          user?: { email?: string; user_metadata?: Record<string, any> };
+        } | null
+      ): Promise<boolean> {
+        if (!session?.access_token) return false;
+        hasValidSession = true;
+        invalidSessionAlert?.classList.add('hidden');
+
+        let synced = await setAuthCookies(session);
+        if (!synced) {
+          synced = await setAuthCookies(session);
+        }
+
+        if (session.user?.email) showAccountEmail(session.user.email);
+        prefillFromMeta(session.user?.user_metadata as Record<string, string> | undefined);
+        cleanAuthParamsFromUrl();
+        return synced;
+      }
+
       supabase.auth.onAuthStateChange(async (_event, session) => {
         if (session) {
-          hasValidSession = true;
-          invalidSessionAlert?.classList.add('hidden');
-          await setAuthCookies(session);
-          if (session.user?.email) showAccountEmail(session.user.email);
-          prefillFromMeta(session.user?.user_metadata as Record<string, string> | undefined);
+          await applyActivatedSession(session);
         }
       });
 
-      setTimeout(async () => {
-        const { data: { session } } = await supabase.auth.getSession();
-        const hash   = window.location.hash || '';
-        const search = window.location.search || '';
-        const hasHashParams = hash && (hash.includes('access_token') || hash.includes('type=invite') || hash.includes('type=magiclink') || hash.includes('type=recovery'));
-        const hasCodeParam  = new URLSearchParams(search).has('code');
+      async function bootstrapActivationSession() {
+        const rawHash = window.location.hash.replace(/^#/, '');
+        const hashParams = new URLSearchParams(rawHash);
+        const queryParams = new URLSearchParams(window.location.search);
 
-        if (session) {
-          hasValidSession = true;
-          invalidSessionAlert?.classList.add('hidden');
-          await setAuthCookies(session);
-          if (session.user?.email) showAccountEmail(session.user.email);
-          prefillFromMeta(session.user?.user_metadata as Record<string, string> | undefined);
-        } else if (hasHashParams || hasCodeParam) {
-          hasValidSession = true;
-          invalidSessionAlert?.classList.add('hidden');
-        } else if (!hasValidSession) {
-          invalidSessionAlert?.classList.remove('hidden');
+        const urlError =
+          hashParams.get('error') ||
+          queryParams.get('error') ||
+          hashParams.get('error_code') ||
+          queryParams.get('error_code');
+        const urlErrorDesc =
+          hashParams.get('error_description') ||
+          queryParams.get('error_description') ||
+          '';
+
+        if (urlError || urlErrorDesc) {
+          const decodedDesc = urlErrorDesc ? decodeURIComponent(urlErrorDesc.replace(/\+/g, ' ')) : '';
+          const friendlyReason =
+            decodedDesc.toLowerCase().includes('expired') || decodedDesc.toLowerCase().includes('invalid')
+              ? 'El enlace de invitación expiró o ya fue utilizado. Solicita a un administrador que te reenvíe la invitación.'
+              : decodedDesc || 'No se pudo validar el enlace de invitación. Solicita un nuevo reenvío.';
+          showInvalidLinkAlert(friendlyReason);
+          return;
         }
-      }, 700);
+
+        const { data: initialData } = await supabase.auth.getSession();
+        let activeSession = initialData?.session || null;
+
+        if (!activeSession) {
+          const code = queryParams.get('code');
+          const tokenHash = queryParams.get('token_hash');
+          const rawType = queryParams.get('type');
+          const accessToken = hashParams.get('access_token');
+          const refreshToken = hashParams.get('refresh_token');
+
+          if (code) {
+            const { data, error } = await supabase.auth.exchangeCodeForSession(code);
+            if (!error && data?.session) {
+              activeSession = data.session;
+            } else if (error) {
+              console.warn('[SetupProfile] Error en exchangeCodeForSession:', error.message);
+            }
+          } else if (
+            tokenHash &&
+            (rawType === 'invite' || rawType === 'recovery' || rawType === 'magiclink' || rawType === 'email')
+          ) {
+            const { data, error } = await supabase.auth.verifyOtp({
+              token_hash: tokenHash,
+              type: rawType,
+            });
+            if (!error && data?.session) {
+              activeSession = data.session;
+            } else if (error) {
+              console.warn('[SetupProfile] Error en verifyOtp:', error.message);
+            }
+          } else if (accessToken && refreshToken) {
+            const { data, error } = await supabase.auth.setSession({
+              access_token: accessToken,
+              refresh_token: refreshToken,
+            });
+            if (!error && data?.session) {
+              activeSession = data.session;
+            } else if (error) {
+              console.warn('[SetupProfile] Error en setSession desde hash:', error.message);
+            }
+          }
+        }
+
+        if (activeSession) {
+          await applyActivatedSession(activeSession);
+        } else if (!hasValidSession) {
+          // Pequeño margen para permitir a detectSessionInUrl completar el ciclo inicial
+          setTimeout(async () => {
+            const { data: retryData } = await supabase.auth.getSession();
+            if (retryData?.session) {
+              await applyActivatedSession(retryData.session);
+            } else if (!hasValidSession) {
+              showInvalidLinkAlert();
+            }
+          }, 450);
+        }
+      }
+
+      void bootstrapActivationSession();
 
       // ── Envío final del formulario (Paso 2) ──
       setupProfileForm?.addEventListener('submit', async (e) => {
@@ -776,6 +884,13 @@ const title = 'Bienvenido — Completa tu Perfil | Galería 870';
           return;
         }
 
+        const { data: preCheckData } = await supabase.auth.getSession();
+        if (!hasValidSession && !preCheckData?.session) {
+          showInvalidLinkAlert();
+          showError('No se detectó una sesión de invitación activa. Abre nuevamente el enlace recibido o solicita un reenvío.');
+          return;
+        }
+
         setLoading(true);
 
         try {
@@ -803,16 +918,22 @@ const title = 'Bienvenido — Completa tu Perfil | Galería 870';
             return;
           }
 
-          // 2. Sincronizar sesión y cookies
+          // 2. Sincronizar sesión y cookies HttpOnly vía POST /api/auth/set-session
           const { data: sessionData } = await supabase.auth.getSession();
           const currentSession = sessionData?.session;
-          if (currentSession) await setAuthCookies(currentSession);
+          if (currentSession) {
+            const cookieSynced = await applyActivatedSession(currentSession);
+            if (!cookieSynced) {
+              console.warn('[SetupProfile] No se pudo sincronizar la cookie de sesión en /api/auth/set-session.');
+            }
+          }
           const accessToken = currentSession?.access_token || '';
 
           // 3. Actualizar public.profiles via endpoint (Service Role, bypasses RLS)
           try {
             const profileResponse = await fetch('/api/admin/profile/update', {
               method: 'POST',
+              credentials: 'same-origin',
               headers: {
                 'Content-Type': 'application/json',
                 ...(accessToken ? { 'Authorization': `Bearer ${accessToken}` } : {}),
