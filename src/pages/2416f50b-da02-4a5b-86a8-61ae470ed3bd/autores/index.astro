@@ -12,6 +12,7 @@ import SearchInput from '../../../components/common/SearchInput.astro';
 import { supabaseAdmin } from '../../../lib/supabase';
 import { hasPermission } from '../../../lib/auth';
 import { getSpecialtiesList } from '../../../lib/specialties';
+import { isMissingRelationError } from '../../../lib/authorsServer';
 
 // 1. Verificar sesión de usuario SSR y permiso de lectura
 const user = Astro.locals.user;
@@ -27,7 +28,8 @@ const canRead =
 const searchQuery = (Astro.url.searchParams.get('search') || Astro.url.searchParams.get('q') || '').trim();
 const safeSearch = searchQuery.replace(/[,()%*_]/g, '').trim();
 
-const authorPostCounts = new Map<string, number>();
+const authorPostSetByAuthorId = new Map<string, Set<string>>();
+const authorPostSetByName = new Map<string, Set<string>>();
 let authorsList: Array<{
   id: string;
   name: string;
@@ -43,16 +45,35 @@ let authorsList: Array<{
 let specialtiesList: Awaited<ReturnType<typeof getSpecialtiesList>> = [];
 
 if (canRead) {
-  // 3. Obtener posts para calcular cuántos artículos tiene cada autor
-  const { data: postsData } = await supabaseAdmin
-    .from('posts')
-    .select('author');
+  // 3. Obtener posts y tabla puente post_authors para calcular artículos por autor (sin duplicados)
+  const [{ data: postsData }, { data: bridgeRows, error: bridgeErr }] = await Promise.all([
+    supabaseAdmin.from('posts').select('id, author'),
+    supabaseAdmin.from('post_authors').select('post_id, author_id'),
+  ]);
+
+  if (bridgeErr && !isMissingRelationError(bridgeErr)) {
+    console.warn('Error consultando post_authors:', bridgeErr.message);
+  }
+
+  const postsWithBridge = new Set<string>();
+  if (bridgeRows) {
+    for (const row of bridgeRows) {
+      if (!row.author_id || !row.post_id) continue;
+      postsWithBridge.add(row.post_id);
+      const set = authorPostSetByAuthorId.get(row.author_id) || new Set<string>();
+      set.add(row.post_id);
+      authorPostSetByAuthorId.set(row.author_id, set);
+    }
+  }
 
   if (postsData) {
     for (const post of postsData) {
       const aName = post.author?.trim();
-      if (aName) {
-        authorPostCounts.set(aName.toLowerCase(), (authorPostCounts.get(aName.toLowerCase()) || 0) + 1);
+      if (aName && post.id && !postsWithBridge.has(post.id)) {
+        const key = aName.toLowerCase();
+        const set = authorPostSetByName.get(key) || new Set<string>();
+        set.add(post.id);
+        authorPostSetByName.set(key, set);
       }
     }
   }
@@ -73,18 +94,26 @@ if (canRead) {
     if (error) {
       console.error('Error al consultar tabla authors:', error);
     } else if (data) {
-      authorsList = data.map((a: any) => ({
-        id: a.id,
-        name: a.name,
-        slug: a.slug || '',
-        specialty: a.specialty || null,
-        bio: a.bio || null,
-        avatar_url: a.avatar_url || null,
-        social_url: a.social_url || null,
-        social_links: a.social_links || null,
-        created_at: a.created_at || new Date().toISOString(),
-        post_count: authorPostCounts.get(a.name.toLowerCase()) || 0,
-      }));
+      authorsList = data.map((a: any) => {
+        const combinedIds = new Set<string>();
+        const byId = authorPostSetByAuthorId.get(a.id);
+        if (byId) byId.forEach((pid) => combinedIds.add(pid));
+        const byName = authorPostSetByName.get(a.name.toLowerCase());
+        if (byName) byName.forEach((pid) => combinedIds.add(pid));
+
+        return {
+          id: a.id,
+          name: a.name,
+          slug: a.slug || '',
+          specialty: a.specialty || null,
+          bio: a.bio || null,
+          avatar_url: a.avatar_url || null,
+          social_url: a.social_url || null,
+          social_links: a.social_links || null,
+          created_at: a.created_at || new Date().toISOString(),
+          post_count: combinedIds.size,
+        };
+      });
     }
   } catch (e) {
     console.error('Error al obtener autores:', e);

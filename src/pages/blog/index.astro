@@ -9,6 +9,8 @@ export const prerender = false;
 import BaseLayout from '../../layouts/BaseLayout.astro';
 import { supabaseAdmin } from '../../lib/supabase';
 import { extractDistinctCategories } from '../../lib/categories';
+import type { AuthorSummary } from '../../lib/authorFormat';
+import { fetchAuthorsMapForEntities } from '../../lib/authorsServer';
 
 // ── Consulta SSR de publicaciones ───────────────────────────────────────────
 const { data: postsData, error: postsError } = await supabaseAdmin
@@ -24,7 +26,17 @@ if (postsError) {
   console.error('[blog/index.astro] Error al cargar posts:', postsError.message);
 }
 
-const posts = postsData ?? [];
+const rawPosts = postsData ?? [];
+const authorsMap = await fetchAuthorsMapForEntities(
+  'post_authors',
+  'post_id',
+  rawPosts.map((p) => p.id)
+);
+
+const posts = rawPosts.map((p) => ({
+  ...p,
+  authors: (authorsMap.get(p.id) || []) as AuthorSummary[],
+}));
 
 // Extraer categorías únicas desde public.posts en Supabase (normalizadas y ordenadas)
 const { data: allCategoryRows } = await supabaseAdmin
@@ -157,9 +169,26 @@ function formatDate(dateStr: string | null) {
                   </p>
                 )}
 
-                <div class="mt-auto pt-4 border-t border-zinc-800/80 flex items-center justify-between text-[11px] font-sans text-zinc-500">
-                  <span class="font-medium text-zinc-400">por {post.author}</span>
-                  <span>{formatDate(post.created_at)}</span>
+                <div class="mt-auto pt-4 border-t border-zinc-800/80 flex items-center justify-between gap-3 text-[11px] font-sans text-zinc-500">
+                  <span class="font-medium text-zinc-400 truncate">
+                    por{' '}
+                    {post.authors.length > 0 ? (
+                      post.authors.map((a, idx) => (
+                        <>
+                          {idx > 0 && (idx === post.authors.length - 1 ? ' y ' : ', ')}
+                          <a
+                            href={`/autores/${a.slug || a.id}`}
+                            class="hover:text-[#E4572E] transition-colors"
+                          >
+                            {a.name}
+                          </a>
+                        </>
+                      ))
+                    ) : (
+                      post.author
+                    )}
+                  </span>
+                  <span class="shrink-0">{formatDate(post.created_at)}</span>
                 </div>
               </div>
             </article>

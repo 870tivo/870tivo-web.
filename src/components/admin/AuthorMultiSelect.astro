@@ -1,0 +1,630 @@
+---
+/**
+ * src/components/admin/AuthorMultiSelect.astro
+ * Selector múltiple reutilizable de autores para Blog, Galería y Actividades.
+ * Coherente con el sistema de diseño oscuro (.admin-*) y AdminSelect.
+ * Expone API tipada vía authorMultiSelectRegistry (getAuthorIds, setAuthorIds, reset).
+ */
+interface Props {
+  id: string;
+  label?: string;
+  required?: boolean;
+  placeholder?: string;
+  helperText?: string;
+  canCreateAuthor?: boolean;
+  inputName?: string;
+}
+
+const {
+  id,
+  label = 'Autor(es)',
+  required = false,
+  placeholder = 'Buscar y añadir autor...',
+  helperText = '',
+  canCreateAuthor = false,
+  inputName = 'author_ids',
+} = Astro.props;
+
+const searchInputId = `${id}-search`;
+const listboxId = `${id}-listbox`;
+---
+
+<div
+  id={id}
+  data-author-multi-select
+  data-ams-required={required ? 'true' : 'false'}
+  class="space-y-1.5"
+>
+  <div class="flex items-center justify-between gap-2">
+    <label for={searchInputId} class="block admin-label text-[#1F1B16] dark:text-neutral-200">
+      {label}{' '}
+      {required ? (
+        <span class="text-[#E4572E]">*</span>
+      ) : (
+        <span class="text-[#78716A] dark:text-neutral-400 font-normal normal-case tracking-normal">(Opcional)</span>
+      )}
+    </label>
+
+    {canCreateAuthor && (
+      <button
+        type="button"
+        data-ams-create-btn
+        class="admin-tab text-[#E4572E] hover:text-[#CF4821] hover:underline flex items-center gap-1 cursor-pointer shrink-0"
+        title="Abre el formulario para crear un nuevo autor"
+      >
+        <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M12 4v16m8-8H4" />
+        </svg>
+        <span>Crear Autor</span>
+      </button>
+    )}
+  </div>
+
+  <!-- Estado oculto serializado (JSON array de UUIDs) -->
+  <input type="hidden" name={inputName} data-ams-value value="[]" />
+
+  <!-- Subcontenedor relativo exclusivo para anclar el dropdown al input -->
+  <div class="relative">
+    <!-- Caja del buscador / selector (tag-input inline) -->
+    <div
+      data-ams-shell
+      class="min-h-[44px] flex items-center gap-2 px-3 py-1.5 rounded-xl bg-white dark:bg-[#141414] border border-[#E5DFD5] dark:border-[#282828] focus-within:border-[#E4572E] focus-within:ring-1 focus-within:ring-[#E4572E] transition-all duration-200 shadow-xs cursor-text"
+    >
+      <svg
+        class="w-4 h-4 text-[#78716A] dark:text-neutral-400 shrink-0 pointer-events-none"
+        fill="none"
+        stroke="currentColor"
+        viewBox="0 0 24 24"
+        aria-hidden="true"
+      >
+        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0z" />
+      </svg>
+
+      <!-- Flujo flexible: chips seleccionados + buscador inline -->
+      <div class="flex-1 flex flex-wrap items-center gap-1.5 min-w-0">
+        <div data-ams-chips class="contents"></div>
+
+        <input
+          type="text"
+          id={searchInputId}
+          data-ams-search
+          data-ams-placeholder-empty={placeholder}
+          placeholder={placeholder}
+          autocomplete="off"
+          spellcheck="false"
+          role="combobox"
+          aria-expanded="false"
+          aria-controls={listboxId}
+          aria-autocomplete="list"
+          class="flex-1 min-w-[110px] py-1 bg-transparent border-0 outline-none focus:outline-none focus:ring-0 admin-input text-[#1F1B16] dark:text-white"
+        />
+      </div>
+
+      <button
+        type="button"
+        data-ams-toggle-btn
+        tabindex="-1"
+        aria-label="Mostrar lista de autores"
+        class="shrink-0 p-1 text-[#78716A] dark:text-neutral-400 hover:text-[#E4572E] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#E4572E]/60 rounded transition-colors duration-200 cursor-pointer"
+      >
+        <svg class="w-4 h-4 transition-transform duration-200" data-ams-chevron fill="none" stroke="currentColor" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7" />
+        </svg>
+      </button>
+    </div>
+
+    <!-- Dropdown de opciones filtradas (pegado 4px debajo del input) -->
+    <div
+      id={listboxId}
+      role="listbox"
+      data-ams-dropdown
+      aria-hidden="true"
+      class="invisible opacity-0 -translate-y-1 pointer-events-none absolute left-0 right-0 top-[calc(100%+4px)] z-50 max-h-60 overflow-y-auto custom-scrollbar rounded-xl bg-white dark:bg-[#181818] border border-[#D6CEC2] dark:border-[#3A3A3A] shadow-2xl shadow-black/25 dark:shadow-black/75 ring-1 ring-black/5 dark:ring-white/10 p-1.5 space-y-0.5 transition-all duration-200"
+    ></div>
+  </div>
+
+  {helperText && (
+    <span class="admin-helper-text text-[#78716A] dark:text-neutral-400 block">
+      {helperText}
+    </span>
+  )}
+</div>
+
+<script>
+  import {
+    consumeActiveAuthorCreateTarget,
+    getAuthorMultiSelect,
+    listRegisteredAuthorMultiSelectIds,
+    registerAuthorMultiSelect,
+    setActiveAuthorCreateTarget,
+    type AuthorCatalogOption,
+    type AuthorMultiSelectApi,
+  } from '../../lib/authorMultiSelectRegistry';
+
+  let sharedCatalog: AuthorCatalogOption[] | null = null;
+  let sharedCatalogPromise: Promise<AuthorCatalogOption[]> | null = null;
+  let globalEventsBound = false;
+
+  async function fetchAuthorsCatalog(force = false): Promise<AuthorCatalogOption[]> {
+    if (!force && sharedCatalog) return sharedCatalog;
+    if (!force && sharedCatalogPromise) return sharedCatalogPromise;
+
+    sharedCatalogPromise = (async () => {
+      try {
+        const res = await fetch('/api/admin/posts/authors', {
+          cache: 'no-store',
+          credentials: 'same-origin',
+        });
+        const data = await res.json().catch(() => ({}));
+        if (res.ok && data?.success && Array.isArray(data.authors)) {
+          sharedCatalog = data.authors.map((a: any) => ({
+            id: String(a.id),
+            name: String(a.name || ''),
+            slug: a.slug ?? null,
+            avatarUrl: a.avatarUrl || undefined,
+            socialUrl: a.socialUrl || undefined,
+            specialty: a.specialty || undefined,
+          }));
+          return sharedCatalog!;
+        }
+      } catch (err) {
+        console.warn('[AuthorMultiSelect] No se pudo cargar el catálogo de autores:', err);
+      } finally {
+        sharedCatalogPromise = null;
+      }
+      return sharedCatalog || [];
+    })();
+
+    return sharedCatalogPromise;
+  }
+
+  function normalizeSearch(value: string): string {
+    return value
+      .toLowerCase()
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .trim();
+  }
+
+  function bindGlobalAuthorCreatedListener(): void {
+    if (globalEventsBound) return;
+    globalEventsBound = true;
+
+    window.addEventListener('author-created', async (event: Event) => {
+      const detail = (event as CustomEvent<any>).detail;
+      const newId = detail?.id || detail?.author?.id;
+      const targetId = consumeActiveAuthorCreateTarget();
+
+      sharedCatalog = null;
+      const ids = listRegisteredAuthorMultiSelectIds();
+      await Promise.all(
+        ids.map(async (instId) => {
+          const api = getAuthorMultiSelect(instId);
+          if (api) await api.refreshCatalog();
+        })
+      );
+
+      if (targetId && newId) {
+        const targetApi = getAuthorMultiSelect(targetId);
+        targetApi?.addAuthorById(String(newId));
+      }
+    });
+  }
+
+  function initAuthorMultiSelectRoot(root: HTMLElement): void {
+    if (root.dataset.amsInitialized === 'true') return;
+    root.dataset.amsInitialized = 'true';
+
+    const id = root.id;
+    const hiddenInput = root.querySelector<HTMLInputElement>('[data-ams-value]');
+    const shell = root.querySelector<HTMLElement>('[data-ams-shell]');
+    const chipsWrap = root.querySelector<HTMLElement>('[data-ams-chips]');
+    const searchInput = root.querySelector<HTMLInputElement>('[data-ams-search]');
+    const toggleBtn = root.querySelector<HTMLButtonElement>('[data-ams-toggle-btn]');
+    const chevron = root.querySelector<SVGElement>('[data-ams-chevron]');
+    const dropdown = root.querySelector<HTMLElement>('[data-ams-dropdown]');
+    const createBtn = root.querySelector<HTMLButtonElement>('[data-ams-create-btn]');
+    const emptyPlaceholder =
+      searchInput?.dataset.amsPlaceholderEmpty ||
+      searchInput?.getAttribute('placeholder') ||
+      'Buscar y añadir autor(es)...';
+
+    let catalog: AuthorCatalogOption[] = [];
+    let selectedIds: string[] = [];
+    let fallbackAuthors: AuthorCatalogOption[] = [];
+    let isOpen = false;
+    let activeIdx = -1;
+    const changeListeners = new Set<(ids: string[], authors: AuthorCatalogOption[]) => void>();
+
+    function getCatalogMap(): Map<string, AuthorCatalogOption> {
+      const map = new Map<string, AuthorCatalogOption>();
+      for (const item of fallbackAuthors) {
+        map.set(item.id.toLowerCase(), item);
+      }
+      for (const item of catalog) {
+        map.set(item.id.toLowerCase(), item);
+      }
+      return map;
+    }
+
+    function getSelectedAuthors(): AuthorCatalogOption[] {
+      const map = getCatalogMap();
+      const result: AuthorCatalogOption[] = [];
+      for (const sid of selectedIds) {
+        const found = map.get(sid.toLowerCase());
+        if (found) result.push(found);
+      }
+      return result;
+    }
+
+    function syncHiddenAndNotify(silent = false): void {
+      if (hiddenInput) {
+        hiddenInput.value = JSON.stringify(selectedIds);
+      }
+      if (!silent) {
+        const selected = getSelectedAuthors();
+        changeListeners.forEach((cb) => cb([...selectedIds], selected));
+        hiddenInput?.dispatchEvent(new Event('change', { bubbles: true }));
+      }
+    }
+
+    function renderChips(): void {
+      if (!chipsWrap) return;
+      const selected = getSelectedAuthors();
+      chipsWrap.innerHTML = '';
+
+      if (searchInput) {
+        searchInput.placeholder = selected.length > 0 ? 'Añadir otro...' : emptyPlaceholder;
+      }
+
+      if (selected.length === 0) {
+        return;
+      }
+
+      const showPrimaryBadge = selected.length > 1;
+
+      selected.forEach((author, index) => {
+        const chip = document.createElement('span');
+        chip.className =
+          'inline-flex items-center gap-1.5 px-2 py-0.5 rounded-lg bg-[#FAF6F0] dark:bg-[#222222] border border-[#E5DFD5] dark:border-[#383838] text-[#1F1B16] dark:text-[#FAF6F0] max-w-full';
+
+        const nameEl = document.createElement('span');
+        nameEl.className = 'admin-meta truncate max-w-[160px]';
+        nameEl.textContent = author.name;
+        nameEl.title = author.name;
+        chip.appendChild(nameEl);
+
+        if (showPrimaryBadge && index === 0) {
+          const badge = document.createElement('span');
+          badge.className =
+            'admin-micro px-1.5 py-0.5 rounded bg-[#E4572E]/15 text-[#E4572E] border border-[#E4572E]/30 shrink-0';
+          badge.textContent = 'Principal';
+          chip.appendChild(badge);
+        }
+
+        const removeBtn = document.createElement('button');
+        removeBtn.type = 'button';
+        removeBtn.setAttribute('data-ams-chip-remove', '');
+        removeBtn.className =
+          'w-4 h-4 rounded flex items-center justify-center text-[#78716A] dark:text-neutral-400 hover:text-red-500 hover:bg-red-500/10 transition-colors cursor-pointer shrink-0';
+        removeBtn.setAttribute('aria-label', `Quitar a ${author.name}`);
+        removeBtn.textContent = '×';
+        removeBtn.addEventListener('mousedown', (e) => {
+          e.preventDefault();
+          e.stopPropagation();
+        });
+        removeBtn.addEventListener('click', (e) => {
+          e.preventDefault();
+          e.stopPropagation();
+          api.removeAuthorById(author.id);
+        });
+
+        chip.appendChild(removeBtn);
+        chipsWrap.appendChild(chip);
+      });
+    }
+
+    function getFilteredAvailable(): AuthorCatalogOption[] {
+      const selectedSet = new Set(selectedIds.map((s) => s.toLowerCase()));
+      const query = normalizeSearch(searchInput?.value || '');
+
+      return catalog.filter((a) => {
+        if (selectedSet.has(a.id.toLowerCase())) return false;
+        if (!query) return true;
+        const nameMatch = normalizeSearch(a.name).includes(query);
+        const specMatch = a.specialty ? normalizeSearch(a.specialty).includes(query) : false;
+        return nameMatch || specMatch;
+      });
+    }
+
+    function renderDropdown(): void {
+      if (!dropdown) return;
+      dropdown.innerHTML = '';
+      const available = getFilteredAvailable();
+
+      if (available.length === 0) {
+        const empty = document.createElement('div');
+        empty.className = 'px-3 py-2.5 admin-helper-text text-[#78716A] dark:text-neutral-400 text-center';
+        empty.textContent =
+          catalog.length === 0
+            ? 'No hay autores registrados aún.'
+            : searchInput?.value.trim()
+              ? 'No hay coincidencias disponibles.'
+              : 'Todos los autores disponibles ya están seleccionados.';
+        dropdown.appendChild(empty);
+        activeIdx = -1;
+        return;
+      }
+
+      if (activeIdx >= available.length) {
+        activeIdx = available.length - 1;
+      }
+
+      available.forEach((author, idx) => {
+        const opt = document.createElement('button');
+        opt.type = 'button';
+        opt.role = 'option';
+        opt.setAttribute('aria-selected', 'false');
+        opt.className = `w-full flex items-center justify-between gap-2 px-3 py-2 rounded-lg text-left transition-all duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#E4572E]/60 cursor-pointer ${
+          idx === activeIdx
+            ? 'bg-[#E4572E]/15 text-[#E4572E]'
+            : 'text-[#1F1B16] dark:text-[#FAF6F0] hover:bg-[#FAF6F0] dark:hover:bg-[#242424]'
+        }`;
+
+        const left = document.createElement('div');
+        left.className = 'min-w-0 flex-1';
+
+        const nameSpan = document.createElement('span');
+        nameSpan.className = 'admin-meta block truncate';
+        nameSpan.textContent = author.name;
+        left.appendChild(nameSpan);
+
+        if (author.specialty) {
+          const specSpan = document.createElement('span');
+          specSpan.className = 'admin-micro text-[#78716A] dark:text-neutral-400 block truncate';
+          specSpan.textContent = author.specialty;
+          left.appendChild(specSpan);
+        }
+
+        const addHint = document.createElement('span');
+        addHint.className = 'admin-micro text-[#E4572E] shrink-0';
+        addHint.textContent = '+ Añadir';
+
+        opt.appendChild(left);
+        opt.appendChild(addHint);
+
+        opt.addEventListener('mouseenter', () => {
+          activeIdx = idx;
+        });
+
+        opt.addEventListener('mousedown', (e) => {
+          e.preventDefault();
+          api.addAuthorById(author.id);
+          if (searchInput) searchInput.value = '';
+          activeIdx = -1;
+          renderDropdown();
+          searchInput?.focus();
+        });
+
+        dropdown.appendChild(opt);
+      });
+    }
+
+    function openDropdown(): void {
+      if (isOpen || !dropdown) return;
+      isOpen = true;
+      dropdown.classList.remove('invisible', 'opacity-0', '-translate-y-1', 'pointer-events-none');
+      dropdown.classList.add('visible', 'opacity-100', 'translate-y-0', 'pointer-events-auto');
+      dropdown.setAttribute('aria-hidden', 'false');
+      searchInput?.setAttribute('aria-expanded', 'true');
+      chevron?.classList.add('rotate-180');
+      renderDropdown();
+    }
+
+    function closeDropdown(): void {
+      if (!isOpen || !dropdown) return;
+      isOpen = false;
+      activeIdx = -1;
+      dropdown.classList.remove('visible', 'opacity-100', 'translate-y-0', 'pointer-events-auto');
+      dropdown.classList.add('invisible', 'opacity-0', '-translate-y-1', 'pointer-events-none');
+      dropdown.setAttribute('aria-hidden', 'true');
+      searchInput?.setAttribute('aria-expanded', 'false');
+      chevron?.classList.remove('rotate-180');
+    }
+
+    const api: AuthorMultiSelectApi = {
+      getAuthorIds: () => [...selectedIds],
+      getSelectedAuthors: () => getSelectedAuthors(),
+      async setAuthorIds(ids, options) {
+        if (catalog.length === 0) {
+          catalog = await fetchAuthorsCatalog();
+        }
+
+        const cleanIds: string[] = [];
+        const seen = new Set<string>();
+        for (const raw of ids || []) {
+          const val = String(raw || '').trim();
+          if (!val) continue;
+          const lower = val.toLowerCase();
+          if (!seen.has(lower)) {
+            seen.add(lower);
+            cleanIds.push(val);
+          }
+        }
+
+        // Fallback por nombre cuando el registro legacy aún no tenía author_id
+        if (cleanIds.length === 0 && Array.isArray(options?.fallbackNames)) {
+          for (const rawName of options.fallbackNames) {
+            const cleanName = String(rawName || '').trim().toLowerCase();
+            if (!cleanName) continue;
+            const match = catalog.find((c) => c.name.trim().toLowerCase() === cleanName);
+            if (match && !seen.has(match.id.toLowerCase())) {
+              seen.add(match.id.toLowerCase());
+              cleanIds.push(match.id);
+            }
+          }
+        }
+
+        fallbackAuthors = cleanIds
+          .filter((cid) => !catalog.some((c) => c.id.toLowerCase() === cid.toLowerCase()))
+          .map((cid, i) => ({
+            id: cid,
+            name: options?.fallbackNames?.[i] || cid,
+          }));
+
+        selectedIds = cleanIds;
+        renderChips();
+        if (isOpen) renderDropdown();
+        syncHiddenAndNotify(Boolean(options?.silent));
+      },
+      addAuthorById(authorId, options) {
+        const val = String(authorId || '').trim();
+        if (!val) return;
+        const exists = selectedIds.some((s) => s.toLowerCase() === val.toLowerCase());
+        if (exists) return;
+
+        const match = catalog.find((c) => c.id.toLowerCase() === val.toLowerCase());
+        selectedIds.push(match ? match.id : val);
+        renderChips();
+        if (isOpen) renderDropdown();
+        syncHiddenAndNotify(Boolean(options?.silent));
+      },
+      removeAuthorById(authorId, options) {
+        const target = String(authorId || '').trim().toLowerCase();
+        const next = selectedIds.filter((s) => s.toLowerCase() !== target);
+        if (next.length === selectedIds.length) return;
+        selectedIds = next;
+        renderChips();
+        if (isOpen) renderDropdown();
+        syncHiddenAndNotify(Boolean(options?.silent));
+      },
+      async refreshCatalog() {
+        catalog = await fetchAuthorsCatalog(true);
+        renderChips();
+        if (isOpen) renderDropdown();
+        return catalog;
+      },
+      reset(options) {
+        selectedIds = [];
+        fallbackAuthors = [];
+        if (searchInput) searchInput.value = '';
+        closeDropdown();
+        renderChips();
+        syncHiddenAndNotify(Boolean(options?.silent));
+      },
+      onChange(cb) {
+        changeListeners.add(cb);
+        return () => changeListeners.delete(cb);
+      },
+    };
+
+    registerAuthorMultiSelect(id, api);
+    bindGlobalAuthorCreatedListener();
+
+    void fetchAuthorsCatalog().then((loaded) => {
+      catalog = loaded;
+      renderChips();
+      if (isOpen) renderDropdown();
+    });
+
+    searchInput?.addEventListener('focus', () => {
+      openDropdown();
+    });
+
+    searchInput?.addEventListener('input', () => {
+      activeIdx = 0;
+      if (!isOpen) openDropdown();
+      else renderDropdown();
+    });
+
+    searchInput?.addEventListener('keydown', (e) => {
+      const available = getFilteredAvailable();
+
+      if (e.key === 'ArrowDown') {
+        e.preventDefault();
+        if (!isOpen) {
+          openDropdown();
+          activeIdx = 0;
+        } else if (available.length > 0) {
+          activeIdx = (activeIdx + 1) % available.length;
+        }
+        renderDropdown();
+      } else if (e.key === 'ArrowUp') {
+        e.preventDefault();
+        if (!isOpen) {
+          openDropdown();
+          activeIdx = Math.max(0, available.length - 1);
+        } else if (available.length > 0) {
+          activeIdx = (activeIdx - 1 + available.length) % available.length;
+        }
+        renderDropdown();
+      } else if (e.key === 'Enter') {
+        if (isOpen && available.length > 0) {
+          e.preventDefault();
+          const chosen = available[activeIdx >= 0 ? activeIdx : 0];
+          if (chosen) {
+            api.addAuthorById(chosen.id);
+            if (searchInput) searchInput.value = '';
+            activeIdx = -1;
+            renderDropdown();
+          }
+        }
+      } else if (e.key === 'Backspace' && !searchInput.value && selectedIds.length > 0) {
+        e.preventDefault();
+        api.removeAuthorById(selectedIds[selectedIds.length - 1]);
+      } else if (e.key === 'Escape') {
+        if (isOpen) {
+          e.preventDefault();
+          e.stopPropagation();
+          e.stopImmediatePropagation();
+          closeDropdown();
+        }
+      }
+    });
+
+    shell?.addEventListener('click', (e) => {
+      const target = e.target as HTMLElement | null;
+      if (target?.closest('[data-ams-toggle-btn], [data-ams-chip-remove]')) return;
+      searchInput?.focus();
+      if (!isOpen) openDropdown();
+    });
+
+    toggleBtn?.addEventListener('click', (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      if (isOpen) {
+        closeDropdown();
+      } else {
+        openDropdown();
+        searchInput?.focus();
+      }
+    });
+
+    createBtn?.addEventListener('click', (e) => {
+      e.preventDefault();
+      closeDropdown();
+      setActiveAuthorCreateTarget(id);
+      if (typeof (window as any).__openCreateAuthorModal === 'function') {
+        (window as any).__openCreateAuthorModal();
+      }
+    });
+
+    document.addEventListener('pointerdown', (e) => {
+      if (!isOpen) return;
+      const target = e.target as Node | null;
+      if (target && !root.contains(target)) {
+        closeDropdown();
+      }
+    });
+  }
+
+  function initAllAuthorMultiSelects(): void {
+    document
+      .querySelectorAll<HTMLElement>('[data-author-multi-select]')
+      .forEach((el) => initAuthorMultiSelectRoot(el));
+  }
+
+  initAllAuthorMultiSelects();
+  document.addEventListener('astro:page-load', initAllAuthorMultiSelects);
+</script>
+

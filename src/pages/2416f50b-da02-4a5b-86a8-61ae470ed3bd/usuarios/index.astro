@@ -32,10 +32,8 @@ const canResendInvites =
   currentUserIsSuperAdmin ||
   hasModulePermission(permissions, 'usuarios', 'create') ||
   hasModulePermission(permissions, 'usuarios', 'update');
-// Solo un Super Administrador ve/selecciona el rol Super Administrador (el servidor lo vuelve a validar)
-const roles = (await getAllRoles()).filter(
-  (r) => currentUserIsSuperAdmin || r.name !== 'Super Administrador'
-);
+// El rol Super Administrador es único del sistema y no es asignable desde selectores
+const roles = (await getAllRoles()).filter((r) => !isSuperAdminRole(r));
 
 // 2. Fetch all users from Supabase Auth via admin client
 let usersList: AdminUserListItem[] = [];
@@ -121,7 +119,7 @@ try {
 
 // Ocultar de la vista a los Super Administradores cuando quien consulta no lo es
 if (!currentUserIsSuperAdmin) {
-  usersList = usersList.filter((u) => u.roleName !== 'Super Administrador');
+  usersList = usersList.filter((u) => !isSuperAdminRole({ name: u.roleName }));
 }
 
 const totalUsers = usersList.length;
@@ -300,13 +298,11 @@ function getUserInitials(name?: string | null, email?: string | null): string {
         <tbody class="divide-y divide-[#E5DFD5] dark:divide-slate-800/60" id="usersTableBody">
           {usersList.map((user) => {
             const hasRole = Boolean(user.roleId);
-            const isSuperAdmin = user.roleName === 'Super Administrador';
-            const isRoleSelectDisabled = isSuperAdmin || !currentUserIsSuperAdmin;
-            const roleSelectTitle = isSuperAdmin 
-              ? 'El rol de Super Administrador no se puede cambiar.' 
-              : (!currentUserIsSuperAdmin 
-                ? 'Solo un Super Administrador puede modificar los roles de usuario.' 
-                : undefined);
+            const isSuperAdmin = isSuperAdminRole({ name: user.roleName });
+            const isRoleSelectDisabled = !currentUserIsSuperAdmin;
+            const roleSelectTitle = !currentUserIsSuperAdmin
+              ? 'Solo un Super Administrador puede modificar los roles de usuario.'
+              : undefined;
             const userInitial = getUserInitials(user.full_name, user.email);
             const dateFormatted = new Date(user.created_at).toLocaleDateString('es-ES', {
               year: 'numeric',
@@ -366,37 +362,54 @@ function getUserInitials(name?: string | null, email?: string | null): string {
                   </div>
                 </td>
 
-                <!-- Rol (Interactive Select) -->
+                <!-- Rol (Badge fijo para Super Admin / Interactive Select para demás usuarios) -->
                 <td class="py-4 px-6 whitespace-nowrap">
-                  <div class="relative w-52" title={roleSelectTitle}>
-                    <select 
-                      data-admin-select
-                      class="role-select w-full pl-3 pr-8 py-2 bg-white dark:bg-[#141414] border border-[#E5DFD5] dark:border-[#282828] hover:border-[#E4572E]/50 focus:border-[#E4572E] rounded-xl admin-input font-medium text-[#1F1B16] dark:text-neutral-200 focus:outline-none focus:ring-1 focus:ring-[#E4572E] cursor-pointer transition-all duration-150 disabled:opacity-60 disabled:cursor-not-allowed disabled:bg-neutral-100 dark:disabled:bg-[#181818] disabled:hover:border-[#E5DFD5] dark:disabled:hover:border-[#282828]"
-                      data-user-id={user.id}
-                      data-user-email={user.email}
-                      data-original-role={user.roleId || ''}
-                      disabled={isRoleSelectDisabled}
-                      title={roleSelectTitle}
+                  {isSuperAdmin ? (
+                    <div
+                      class="inline-flex items-center gap-2 px-3 py-1.5 rounded-xl bg-[#E4572E]/10 border border-[#E4572E]/30 text-[#E4572E] select-none"
+                      title="Rol único del sistema. No se puede modificar ni asignar a otros usuarios."
                     >
-                      <option value="" class="bg-white dark:bg-[#181818] text-[#78716A] dark:text-neutral-400" selected={!user.roleId}>
-                        Sin Rol Asignado
-                      </option>
-                      {roles.map((r) => (
-                        <option 
-                          value={r.id} 
-                          selected={user.roleId === r.id}
-                          class="bg-white dark:bg-[#181818] text-[#1F1B16] dark:text-white"
-                        >
-                          {r.name} {r.name === 'Super Administrador' ? '★' : ''}
-                        </option>
-                      ))}
-                    </select>
-
-                    <!-- Loading spinner on the select (hidden by default) -->
-                    <div class="select-spinner hidden absolute right-9 top-1/2 -translate-y-1/2 pointer-events-none z-10">
-                      <span class="w-3.5 h-3.5 border-2 border-[#E4572E] border-t-transparent rounded-full animate-spin block"></span>
+                      <svg class="w-3.5 h-3.5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z" />
+                      </svg>
+                      <span class="admin-status-pill">Super Administrador</span>
+                      <span class="admin-badge px-1.5 py-0.5 rounded-md bg-[#E4572E]/15 border border-[#E4572E]/25">
+                        Protegido
+                      </span>
                     </div>
-                  </div>
+                  ) : (
+                    <div class="relative w-52" title={roleSelectTitle}>
+                      <select 
+                        data-admin-select
+                        class="role-select w-full pl-3 pr-8 py-2 bg-white dark:bg-[#141414] border border-[#E5DFD5] dark:border-[#282828] hover:border-[#E4572E]/50 focus:border-[#E4572E] rounded-xl admin-input font-medium text-[#1F1B16] dark:text-neutral-200 focus:outline-none focus:ring-1 focus:ring-[#E4572E] cursor-pointer transition-all duration-150 disabled:opacity-60 disabled:cursor-not-allowed disabled:bg-neutral-100 dark:disabled:bg-[#181818] disabled:hover:border-[#E5DFD5] dark:disabled:hover:border-[#282828]"
+                        data-user-id={user.id}
+                        data-user-name={user.full_name || ''}
+                        data-user-email={user.email}
+                        data-previous-role={user.roleId || ''}
+                        data-previous-role-label={user.roleName || 'Sin Rol Asignado'}
+                        disabled={isRoleSelectDisabled}
+                        title={roleSelectTitle}
+                      >
+                        <option value="" class="bg-white dark:bg-[#181818] text-[#78716A] dark:text-neutral-400" selected={!user.roleId}>
+                          Sin Rol Asignado
+                        </option>
+                        {roles.map((r) => (
+                          <option 
+                            value={r.id} 
+                            selected={user.roleId === r.id}
+                            class="bg-white dark:bg-[#181818] text-[#1F1B16] dark:text-white"
+                          >
+                            {r.name}
+                          </option>
+                        ))}
+                      </select>
+
+                      <!-- Loading spinner on the select (hidden by default) -->
+                      <div class="select-spinner hidden absolute right-9 top-1/2 -translate-y-1/2 pointer-events-none z-10">
+                        <span class="w-3.5 h-3.5 border-2 border-[#E4572E] border-t-transparent rounded-full animate-spin block"></span>
+                      </div>
+                    </div>
+                  )}
                 </td>
 
                 <!-- Acciones (Botones de acción rápida) -->
@@ -551,38 +564,55 @@ function getUserInitials(name?: string | null, email?: string | null): string {
 
   roleSelects.forEach((select) => {
     select.addEventListener('change', async () => {
-      const userId = select.getAttribute('data-user-id');
-      const userEmail = select.getAttribute('data-user-email') || 'este usuario';
-      const originalRoleId = select.getAttribute('data-original-role') || '';
-      const newRoleId = select.value.trim() || null;
+      const userId = select.getAttribute('data-user-id') || '';
+      const userName = (select.getAttribute('data-user-name') || '').trim();
+      const rawEmail = (select.getAttribute('data-user-email') || '').trim();
+      const userEmail = rawEmail && rawEmail !== 'Sin correo' ? rawEmail : '';
+      const userDisplay =
+        userName && userEmail
+          ? `${userName} (${userEmail})`
+          : userName || userEmail || 'este usuario';
+
+      const previousRoleId = (select.getAttribute('data-previous-role') || '').trim();
+      const previousRoleLabel =
+        (select.getAttribute('data-previous-role-label') || '').trim() || 'Sin Rol Asignado';
+      const newRoleId = select.value.trim();
+      const newRoleLabel =
+        (select.options[select.selectedIndex]?.textContent || '').trim() || 'Sin Rol Asignado';
       const visualTarget = getSelectVisualTarget(select);
 
-      // Add visual modified ring indicator immediately
+      if (newRoleId === previousRoleId) return;
+
+      if (select.dataset.saving === 'true' || isAdminConfirmOpen()) {
+        select.value = previousRoleId;
+        refreshAdminSelect(select);
+        return;
+      }
+
+      // Add visual modified ring indicator while awaiting confirmation
       visualTarget.classList.add('ring-2', 'ring-amber-400/40');
+
+      const confirmed = await confirmAdminDialog({
+        title: '¿Confirmar cambio de rol?',
+        message: `¿Seguro que deseas cambiar el rol de ${userDisplay} de «${previousRoleLabel}» a «${newRoleLabel}»?`,
+        detail: 'El cambio se aplicará de inmediato y actualizará los permisos del usuario en el panel.',
+        confirmText: 'Sí, cambiar rol',
+        cancelText: 'Cancelar',
+        variant: 'warning',
+      });
+
+      if (!confirmed) {
+        select.value = previousRoleId;
+        refreshAdminSelect(select);
+        visualTarget.classList.remove('ring-2', 'ring-amber-400/40');
+        return;
+      }
 
       const row = select.closest('.user-row') as HTMLTableRowElement | null;
       const spinner = select.parentElement?.querySelector('.select-spinner');
 
-      // Confirmation if assigning Super Admin
-      const selectedOptionText = select.options[select.selectedIndex]?.text || '';
-      if (selectedOptionText.includes('Super Administrador')) {
-        const confirmed = await confirmAdminDialog({
-          title: '¿Asignar Super Administrador?',
-          message: `Estás a punto de otorgar permisos de «Super Administrador» a ${userEmail}.`,
-          detail: 'Este rol concede acceso total e irrestricto al sistema y no podrá modificarse desde la tabla.',
-          confirmText: 'Sí, asignar rol',
-          cancelText: 'Cancelar',
-          variant: 'warning',
-        });
-        if (!confirmed) {
-          select.value = originalRoleId;
-          refreshAdminSelect(select);
-          visualTarget.classList.remove('ring-2', 'ring-amber-400/40');
-          return;
-        }
-      }
-
       // Show spinner and disable select during request
+      select.dataset.saving = 'true';
       select.disabled = true;
       refreshAdminSelect(select);
       spinner?.classList.remove('hidden');
@@ -590,15 +620,33 @@ function getUserInitials(name?: string | null, email?: string | null): string {
       try {
         const res = await fetch('/api/admin/users/assign-role', {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ userId, roleId: newRoleId }),
+          credentials: 'same-origin',
+          headers: {
+            'Content-Type': 'application/json',
+            Accept: 'application/json',
+          },
+          body: JSON.stringify({ userId, roleId: newRoleId || null }),
         });
 
-        const data = await res.json();
+        const rawText = await res.text();
+        let data: any = null;
+        try {
+          data = rawText ? JSON.parse(rawText) : null;
+        } catch {
+          data = null;
+        }
 
-        if (data.success) {
-          // Update original role attribute
-          select.setAttribute('data-original-role', newRoleId || '');
+        const serverMessage =
+          (typeof data?.message === 'string' && data.message.trim()) ||
+          (typeof data?.error === 'string' && data.error.trim()) ||
+          '';
+
+        if (res.ok && data?.success) {
+          const updatedRoleId = data.role?.id || '';
+          const updatedRoleLabel = data.role?.name || newRoleLabel || 'Sin Rol Asignado';
+          select.setAttribute('data-previous-role', updatedRoleId);
+          select.setAttribute('data-previous-role-label', updatedRoleLabel);
+
           // Clear modified indicator and show success ring briefly
           visualTarget.classList.remove('ring-2', 'ring-amber-400/40');
           visualTarget.classList.add('ring-2', 'ring-emerald-400/50');
@@ -609,11 +657,8 @@ function getUserInitials(name?: string | null, email?: string | null): string {
           const avatar = row?.querySelector('.admin-avatar-hover');
 
           if (data.role) {
-            const isSA = data.role.name === 'Super Administrador';
             if (avatar) {
-              avatar.className = `admin-avatar-hover w-10 h-10 rounded-xl flex items-center justify-center text-white font-bold text-sm shrink-0 shadow-sm group-hover:scale-105 group-hover:ring-2 group-hover:ring-[#E4572E]/40 ${
-                isSA ? 'bg-[#E4572E]' : 'bg-[#2F4B3A]'
-              }`;
+              avatar.className = 'admin-avatar-hover w-10 h-10 rounded-xl flex items-center justify-center text-white font-bold text-sm shrink-0 shadow-sm group-hover:scale-105 group-hover:ring-2 group-hover:ring-[#E4572E]/40 bg-[#2F4B3A]';
             }
             row?.setAttribute('data-has-role', 'true');
             row?.setAttribute('data-role-id', data.role.id);
@@ -625,29 +670,27 @@ function getUserInitials(name?: string | null, email?: string | null): string {
             row?.setAttribute('data-role-id', '');
           }
 
-          showToast(data.message || `Rol actualizado para ${userEmail}`);
+          showAdminToast(serverMessage || `Rol actualizado para ${userDisplay}`, 'success');
           updateUserCounts();
           applyFilters();
         } else {
-          showToast(data.message || 'No se pudo asignar el rol', true);
-          select.value = originalRoleId;
+          showAdminToast(
+            serverMessage || `No se pudo asignar el rol (HTTP ${res.status}).`,
+            'error'
+          );
+          select.value = previousRoleId;
           refreshAdminSelect(select);
           visualTarget.classList.remove('ring-2', 'ring-amber-400/40');
         }
       } catch (err: any) {
         console.error('Error al asignar rol:', err);
-        showToast('Error al conectar con el servidor.', true);
-        select.value = originalRoleId;
+        showAdminToast('Error al conectar con el servidor.', 'error');
+        select.value = previousRoleId;
         refreshAdminSelect(select);
         visualTarget.classList.remove('ring-2', 'ring-amber-400/40');
       } finally {
-        const isNowSuperAdmin = select.options[select.selectedIndex]?.text?.includes('Super Administrador');
-        if (!isNowSuperAdmin) {
-          select.disabled = false;
-        } else {
-          select.disabled = true;
-          select.title = 'El rol de Super Administrador no se puede cambiar.';
-        }
+        delete select.dataset.saving;
+        select.disabled = false;
         refreshAdminSelect(select);
         spinner?.classList.add('hidden');
       }

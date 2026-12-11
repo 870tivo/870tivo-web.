@@ -9,6 +9,8 @@
  */
 import AdminLayout from '../../../layouts/AdminLayout.astro';
 import UploadMediaModal from '../../../components/admin/UploadMediaModal.astro';
+import CreateAuthorModal from '../../../components/admin/CreateAuthorModal.astro';
+import AuthorMultiSelect from '../../../components/admin/AuthorMultiSelect.astro';
 import Card from '../../../components/common/Card.astro';
 import Button from '../../../components/common/Button.astro';
 import Pagination from '../../../components/common/Pagination.astro';
@@ -16,6 +18,8 @@ import SearchInput from '../../../components/common/SearchInput.astro';
 import { supabaseAdmin } from '../../../lib/supabase';
 import { hasPermission } from '../../../lib/auth';
 import { extractDistinctCategories } from '../../../lib/categories';
+import { formatAuthorsCompact } from '../../../lib/authorFormat';
+import { canManageAuthors, fetchAuthorsMapForEntities } from '../../../lib/authorsServer';
 import { getGalleryImages, type GalleryItem } from '../../../types/gallery';
 
 // 1. Verificar sesión de usuario SSR
@@ -31,6 +35,7 @@ const canCreate = isSuperAdmin || (await hasPermission(user.id, 'galeria', 'crea
 const canDelete = isSuperAdmin || (await hasPermission(user.id, 'galeria', 'delete'));
 const canUpdate = isSuperAdmin || (await hasPermission(user.id, 'galeria', 'update'));
 const canToggle = isSuperAdmin || (await hasPermission(user.id, 'galeria', 'toggle_visibility'));
+const canCreateAuthors = await canManageAuthors(user.id, isSuperAdmin);
 
 // 3. Parámetros de paginación y búsqueda Server-Side (5 Ítems por Página)
 const PAGE_SIZE = 5;
@@ -93,6 +98,21 @@ if (canRead) {
       dbError = error.message;
     } else {
       items = (data as GalleryItem[]) || [];
+      if (items.length > 0) {
+        const authorsMap = await fetchAuthorsMapForEntities(
+          'gallery_authors',
+          'gallery_id',
+          items.map((item) => item.id)
+        );
+        items = items.map((item) => {
+          const itemAuthors = authorsMap.get(item.id) || [];
+          return {
+            ...item,
+            authors: itemAuthors,
+            author_ids: itemAuthors.map((a) => a.id),
+          };
+        });
+      }
       totalFiltered = count || 0;
       totalPages = Math.max(1, Math.ceil(totalFiltered / PAGE_SIZE));
       currentPage = Math.min(pageParam, totalPages);
@@ -348,6 +368,8 @@ function formatDate(dateStr: string) {
         {items.map((item) => {
           const itemImages = getGalleryImages(item);
           const coverUrl = itemImages[0] || item.image_url;
+          const itemAuthors = item.authors || [];
+          const compactAuthors = formatAuthorsCompact(itemAuthors, '');
 
           return (
           <div 
@@ -424,6 +446,18 @@ function formatDate(dateStr: string) {
                 ) : (
                   <p class="text-xs text-neutral-400 dark:text-slate-600 mt-1 italic">Sin descripción registrada.</p>
                 )}
+                {itemAuthors.length > 0 && (
+                  <div class="mt-2 flex items-center gap-1.5 min-w-0" title={compactAuthors.fullText}>
+                    <span class="admin-micro text-[#78716A] dark:text-neutral-400 truncate">
+                      {compactAuthors.primary}
+                    </span>
+                    {compactAuthors.extraCount > 0 && (
+                      <span class="admin-micro font-mono tabular-nums px-1.5 py-0.5 rounded bg-[#E4572E]/10 text-[#E4572E] border border-[#E4572E]/25 shrink-0">
+                        +{compactAuthors.extraCount}
+                      </span>
+                    )}
+                  </div>
+                )}
               </div>
 
               {/* Barra inferior: Fecha y Acciones */}
@@ -467,6 +501,7 @@ function formatDate(dateStr: string) {
                       data-description={item.description || ''}
                       data-status={item.status}
                       data-images={JSON.stringify(itemImages)}
+                      data-author-ids={JSON.stringify(item.author_ids || [])}
                     >
                       <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                         <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z" />
@@ -535,7 +570,9 @@ function formatDate(dateStr: string) {
   )}
 
   {/* Modal de Carga de Obras (UploadMediaModal) */}
-  <UploadMediaModal categories={dynamicCategories} canPublish={canToggle} />
+  <UploadMediaModal categories={dynamicCategories} canPublish={canToggle} canCreateAuthors={canCreateAuthors} />
+
+  {canRead && canCreateAuthors && <CreateAuthorModal />}
 
   {/* Modal de Visualización Ampliada (Lightbox) */}
   <div 
@@ -717,6 +754,16 @@ function formatDate(dateStr: string) {
           ></textarea>
         </div>
 
+        <!-- Autores / Artistas -->
+        <AuthorMultiSelect
+          id="editGalleryAuthorsSelect"
+          label="Autores / Artistas"
+          required={false}
+          placeholder="Asignar autor(es) o artista(s)..."
+          helperText="Opcional. Acredita a los creadores de esta obra."
+          canCreateAuthor={canCreateAuthors}
+        />
+
         <!-- Estado -->
         <div>
           <label class="block admin-label mb-1.5 text-neutral-700 dark:text-neutral-200">
@@ -811,6 +858,8 @@ function formatDate(dateStr: string) {
 </AdminLayout>
 
 <script>
+  import { getAuthorMultiSelect } from '../../../lib/authorMultiSelectRegistry';
+
   // ─── Referencias DOM ──────────────────────────────────────────────────
   const searchForm = document.getElementById('gallerySearchForm') as HTMLFormElement | null;
   const searchInput = document.getElementById('gallerySearchInput') as HTMLInputElement | null;
@@ -1266,10 +1315,21 @@ function formatDate(dateStr: string) {
     editModal.classList.add('opacity-0', 'pointer-events-none');
     editModal.classList.remove('opacity-100');
     editImages = [];
+    getAuthorMultiSelect('editGalleryAuthorsSelect')?.reset({ silent: true });
   }
 
   closeEditModalBtn?.addEventListener('click', closeEditModal);
   cancelEditModalBtn?.addEventListener('click', closeEditModal);
+
+  document.addEventListener('keydown', (e) => {
+    const createAuthorEl = document.getElementById('createAuthorModal');
+    if (createAuthorEl && !createAuthorEl.classList.contains('pointer-events-none')) {
+      return;
+    }
+    if (e.key === 'Escape' && editModal && !editModal.classList.contains('pointer-events-none')) {
+      closeEditModal();
+    }
+  });
 
   document.querySelectorAll('.edit-metadata-btn').forEach((btn) => {
     btn.addEventListener('click', (e) => {
@@ -1280,6 +1340,7 @@ function formatDate(dateStr: string) {
       const description = btn.getAttribute('data-description') || '';
       const status = btn.getAttribute('data-status') || 'borrador';
       const rawImages = btn.getAttribute('data-images') || '[]';
+      const rawAuthorIds = btn.getAttribute('data-author-ids') || '[]';
 
       try {
         const parsed = JSON.parse(rawImages);
@@ -1288,6 +1349,17 @@ function formatDate(dateStr: string) {
         editImages = [];
       }
       renderEditImages();
+
+      let parsedAuthorIds: string[] = [];
+      try {
+        const parsedAuthors = JSON.parse(rawAuthorIds);
+        if (Array.isArray(parsedAuthors)) {
+          parsedAuthorIds = parsedAuthors.filter((aid) => typeof aid === 'string' && aid.trim().length > 0);
+        }
+      } catch {
+        parsedAuthorIds = [];
+      }
+      void getAuthorMultiSelect('editGalleryAuthorsSelect')?.setAuthorIds(parsedAuthorIds, { silent: true });
 
       if (editIdInput) editIdInput.value = id;
       if (editTitleInput) editTitleInput.value = title;
@@ -1337,12 +1409,14 @@ function formatDate(dateStr: string) {
         saveEditModalBtn.textContent = 'Guardando...';
       }
 
+      const authorIds = getAuthorMultiSelect('editGalleryAuthorsSelect')?.getAuthorIds() || [];
       const patchPayload: Record<string, unknown> = {
         id,
         title,
         category,
         description,
         images: editImages,
+        author_ids: authorIds,
       };
       if (canChangeStatus) {
         patchPayload.status = status;

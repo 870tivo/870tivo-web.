@@ -1,3 +1,5 @@
+import type { AuthorSummary } from '../lib/authorFormat';
+
 /**
  * Tipo que representa una publicación de la tabla public.posts de Supabase.
  * Campos según el schema real de la base de datos.
@@ -11,6 +13,8 @@ export interface SupabasePost {
   author: string;
   author_social_url: string | null;
   author_id: string | null;
+  authors?: AuthorSummary[];
+  author_ids?: string[];
   cover_image: string | null;
   content: string;
   read_time: string;

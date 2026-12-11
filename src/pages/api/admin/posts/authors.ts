@@ -25,7 +25,13 @@ export const GET: APIRoute = async ({ locals }) => {
       Boolean((locals as any).isSuperAdmin) ||
       (await hasPermission(user.id, 'publicaciones', 'read')) ||
       (await hasPermission(user.id, 'publicaciones', 'create')) ||
-      (await hasPermission(user.id, 'publicaciones', 'update'));
+      (await hasPermission(user.id, 'publicaciones', 'update')) ||
+      (await hasPermission(user.id, 'galeria', 'read')) ||
+      (await hasPermission(user.id, 'galeria', 'create')) ||
+      (await hasPermission(user.id, 'galeria', 'update')) ||
+      (await hasPermission(user.id, 'actividades', 'read')) ||
+      (await hasPermission(user.id, 'actividades', 'create')) ||
+      (await hasPermission(user.id, 'actividades', 'update'));
 
     if (!canListAuthors) {
       return new Response(
@@ -41,7 +47,7 @@ export const GET: APIRoute = async ({ locals }) => {
 
     const { data: authorsData, error: authorsErr } = await supabaseAdmin
       .from('authors')
-      .select('id, name, social_url, created_at')
+      .select('id, name, slug, avatar_url, social_url, specialty, created_at')
       .order('name', { ascending: true });
 
     if (authorsErr) {
@@ -52,10 +58,13 @@ export const GET: APIRoute = async ({ locals }) => {
       );
     }
 
-    const authors = (authorsData || []).map(a => ({
+    const authors = (authorsData || []).map((a) => ({
       id: a.id,
       name: a.name,
+      slug: a.slug || undefined,
+      avatarUrl: a.avatar_url || undefined,
       socialUrl: a.social_url || undefined,
+      specialty: a.specialty || undefined,
       createdAt: a.created_at,
     }));
 

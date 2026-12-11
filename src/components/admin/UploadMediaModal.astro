@@ -3,14 +3,17 @@
  * UploadMediaModal.astro
  * Modal de carga / creación de obras para la Galería de Arte & Proyectos.
  * Incluye Drag & Drop, validación de archivos (tipo y peso), inputs de título,
- * descripción, categoría dinámica (permite crear nuevas categorías) y estado.
+ * descripción, categoría dinámica (permite crear nuevas categorías), múltiples autores y estado.
  */
+import AuthorMultiSelect from './AuthorMultiSelect.astro';
+
 interface Props {
   categories?: string[];
   canPublish?: boolean;
+  canCreateAuthors?: boolean;
 }
 
-const { categories = [], canPublish = false } = Astro.props;
+const { categories = [], canPublish = false, canCreateAuthors = false } = Astro.props;
 const categoryOptions = categories.length > 0 ? categories : ['General'];
 const quickGalleryChips = categoryOptions.slice(0, 6);
 ---
@@ -211,6 +214,16 @@ const quickGalleryChips = categoryOptions.slice(0, 6);
         ></textarea>
       </div>
 
+      <!-- Autores / Artistas -->
+      <AuthorMultiSelect
+        id="uploadGalleryAuthorsSelect"
+        label="Autores / Artistas"
+        required={false}
+        placeholder="Asignar autor(es) o artista(s)..."
+        helperText="Opcional. Acredita a los creadores de esta obra."
+        canCreateAuthor={canCreateAuthors}
+      />
+
       <!-- Estado -->
       <div>
         <label for="uploadMediaStatus" class="block admin-label text-neutral-700 dark:text-slate-200 mb-1.5">
@@ -307,6 +320,8 @@ const quickGalleryChips = categoryOptions.slice(0, 6);
 </style>
 
 <script>
+  import { getAuthorMultiSelect } from '../../lib/authorMultiSelectRegistry';
+
   // ─── DOM References ───────────────────────────────────────────────────
   const modal = document.getElementById('uploadMediaModal') as HTMLElement;
   const modalCard = document.getElementById('uploadMediaModalCard') as HTMLElement;
@@ -479,6 +494,7 @@ const quickGalleryChips = categoryOptions.slice(0, 6);
     fileInput.value = '';
     revokeSelectedPreviews();
     renderSelectedFiles();
+    getAuthorMultiSelect('uploadGalleryAuthorsSelect')?.reset({ silent: true });
     hideError();
     hideSuccess();
     submitBtn.disabled = false;
@@ -500,6 +516,10 @@ const quickGalleryChips = categoryOptions.slice(0, 6);
 
   // Close on Escape key
   document.addEventListener('keydown', (e) => {
+    const createAuthorEl = document.getElementById('createAuthorModal');
+    if (createAuthorEl && !createAuthorEl.classList.contains('pointer-events-none')) {
+      return;
+    }
     if (e.key === 'Escape' && !modal.classList.contains('pointer-events-none')) {
       closeUploadModal();
     }
@@ -600,6 +620,8 @@ const quickGalleryChips = categoryOptions.slice(0, 6);
     formData.append('category', category);
     formData.append('description', description);
     formData.append('status', status);
+    const authorIds = getAuthorMultiSelect('uploadGalleryAuthorsSelect')?.getAuthorIds() || [];
+    formData.append('author_ids', JSON.stringify(authorIds));
     selectedFiles.forEach((entry) => {
       formData.append('files', entry.file);
     });

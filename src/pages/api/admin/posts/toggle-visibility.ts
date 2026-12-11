@@ -3,6 +3,7 @@ import { supabaseAdmin } from '../../../../lib/supabase';
 import { hasPermission } from '../../../../lib/auth';
 import { notifySubscribersOnPublish } from '../../../../lib/newsletter';
 import { recordAuditLog } from '../../../../lib/auditLog';
+import { fetchAuthorsMapForEntities } from '../../../../lib/authorsServer';
 
 export const prerender = false;
 
@@ -68,7 +69,7 @@ export const POST: APIRoute = async ({ request, locals }) => {
       .from('posts')
       .update({ status: newStatus, updated_at: new Date().toISOString() })
       .eq('slug', cleanSlug)
-      .select('title, slug, subtitle, category, author, cover_image, status, newsletter_sent_at')
+      .select('id, title, slug, subtitle, category, author, cover_image, status, newsletter_sent_at')
       .maybeSingle();
 
     if (updateError) {
@@ -94,12 +95,16 @@ export const POST: APIRoute = async ({ request, locals }) => {
 
     if (isPublished && !updatedPost.newsletter_sent_at) {
       try {
+        const authorsMap = await fetchAuthorsMapForEntities('post_authors', 'post_id', [updatedPost.id]);
+        const postAuthors = authorsMap.get(updatedPost.id) || [];
+
         const notifyResult = await notifySubscribersOnPublish({
           title: updatedPost.title,
           slug: updatedPost.slug,
           subtitle: updatedPost.subtitle,
           category: updatedPost.category,
           author: updatedPost.author,
+          authors: postAuthors.length > 0 ? postAuthors.map((a) => a.name) : undefined,
           coverImage: updatedPost.cover_image,
         });
 

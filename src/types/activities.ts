@@ -5,8 +5,14 @@
  */
 
 import type { ActivityCategory, ActivityRow, ActivityInsert, ActivityUpdate } from './database';
+import type { AuthorSummary } from '../lib/authorFormat';
 
 export type { ActivityCategory, ActivityRow, ActivityInsert, ActivityUpdate };
+
+export type ActivityWithAuthors = ActivityRow & {
+  authors?: AuthorSummary[];
+  author_ids?: string[];
+};
 
 export type ActivityStatus = 'publicado' | 'borrador' | 'archivado';
 
@@ -73,6 +79,7 @@ export interface ActivityFormData {
   location: string;
   cover_url: string;
   tags: string[];
+  author_ids?: string[];
   status: ActivityStatus;
   is_published: boolean;
 

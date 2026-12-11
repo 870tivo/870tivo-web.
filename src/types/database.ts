@@ -408,7 +408,7 @@ export interface Database {
             foreignKeyName: "posts_author_id_fkey";
             columns: ["author_id"];
             isOneToOne: false;
-            referencedRelation: "authors";
+            referencedRelation: "users";
             referencedColumns: ["id"];
           }
         ];
@@ -441,6 +441,114 @@ export interface Database {
             columns: ["post_id"];
             isOneToOne: false;
             referencedRelation: "posts";
+            referencedColumns: ["id"];
+          }
+        ];
+      };
+      post_authors: {
+        Row: {
+          post_id: string;
+          author_id: string;
+          position: number;
+          created_at: string;
+        };
+        Insert: {
+          post_id: string;
+          author_id: string;
+          position?: number;
+          created_at?: string;
+        };
+        Update: {
+          post_id?: string;
+          author_id?: string;
+          position?: number;
+          created_at?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "post_authors_post_id_fkey";
+            columns: ["post_id"];
+            isOneToOne: false;
+            referencedRelation: "posts";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "post_authors_author_id_fkey";
+            columns: ["author_id"];
+            isOneToOne: false;
+            referencedRelation: "authors";
+            referencedColumns: ["id"];
+          }
+        ];
+      };
+      gallery_authors: {
+        Row: {
+          gallery_id: string;
+          author_id: string;
+          position: number;
+          created_at: string;
+        };
+        Insert: {
+          gallery_id: string;
+          author_id: string;
+          position?: number;
+          created_at?: string;
+        };
+        Update: {
+          gallery_id?: string;
+          author_id?: string;
+          position?: number;
+          created_at?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "gallery_authors_gallery_id_fkey";
+            columns: ["gallery_id"];
+            isOneToOne: false;
+            referencedRelation: "gallery";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "gallery_authors_author_id_fkey";
+            columns: ["author_id"];
+            isOneToOne: false;
+            referencedRelation: "authors";
+            referencedColumns: ["id"];
+          }
+        ];
+      };
+      activity_authors: {
+        Row: {
+          activity_id: string;
+          author_id: string;
+          position: number;
+          created_at: string;
+        };
+        Insert: {
+          activity_id: string;
+          author_id: string;
+          position?: number;
+          created_at?: string;
+        };
+        Update: {
+          activity_id?: string;
+          author_id?: string;
+          position?: number;
+          created_at?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "activity_authors_activity_id_fkey";
+            columns: ["activity_id"];
+            isOneToOne: false;
+            referencedRelation: "activities";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "activity_authors_author_id_fkey";
+            columns: ["author_id"];
+            isOneToOne: false;
+            referencedRelation: "authors";
             referencedColumns: ["id"];
           }
         ];
@@ -520,6 +628,15 @@ export type CommentUpdate = TablesUpdate<'comments'>;
 export type GalleryRow    = Tables<'gallery'>;
 export type GalleryInsert = TablesInsert<'gallery'>;
 export type GalleryUpdate = TablesUpdate<'gallery'>;
+
+export type PostAuthorRow    = Tables<'post_authors'>;
+export type PostAuthorInsert = TablesInsert<'post_authors'>;
+
+export type GalleryAuthorRow    = Tables<'gallery_authors'>;
+export type GalleryAuthorInsert = TablesInsert<'gallery_authors'>;
+
+export type ActivityAuthorRow    = Tables<'activity_authors'>;
+export type ActivityAuthorInsert = TablesInsert<'activity_authors'>;
 
 export type AuditLogRow    = Tables<'audit_log'>;
 export type AuditLogInsert = TablesInsert<'audit_log'>;

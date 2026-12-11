@@ -16,6 +16,8 @@ import SearchInput from '../../../components/common/SearchInput.astro';
 import { hasPermission } from '../../../lib/auth';
 import { supabaseAdmin } from '../../../lib/supabase';
 import { extractDistinctCategories } from '../../../lib/categories';
+import { formatAuthorsCompact, type AuthorSummary } from '../../../lib/authorFormat';
+import { canManageAuthors, fetchAuthorsMapForEntities } from '../../../lib/authorsServer';
 import type { SupabasePost } from '../../../types/posts';
 import { getAuthorInitials, formatPostDate } from '../../../types/posts';
 
@@ -30,6 +32,7 @@ const canRead =
   isSuperAdmin || (await hasPermission(user.id, 'publicaciones', 'read'));
 const canPublish =
   isSuperAdmin || (await hasPermission(user.id, 'publicaciones', 'toggle_visibility'));
+const canCreateAuthors = await canManageAuthors(user.id, isSuperAdmin);
 
 // 2. Parámetros de paginación y búsqueda Server-Side
 const PAGE_SIZE = 5;
@@ -131,6 +134,22 @@ if (canRead) {
   postsError = queryError;
   posts = (postsData as SupabasePost[]) || [];
   totalFiltered = filteredCount || 0;
+
+  if (posts.length > 0) {
+    const authorsMap = await fetchAuthorsMapForEntities(
+      'post_authors',
+      'post_id',
+      posts.map((p) => p.id)
+    );
+    posts = posts.map((post) => {
+      const bridgeAuthors: AuthorSummary[] = authorsMap.get(post.id) || [];
+      return {
+        ...post,
+        authors: bridgeAuthors,
+        author_ids: bridgeAuthors.map((a) => a.id),
+      };
+    });
+  }
 }
 
 const totalPages = Math.max(1, Math.ceil(totalFiltered / PAGE_SIZE));
@@ -367,7 +386,7 @@ function getRangeUrl(r: 'all' | '7' | '30') {
           <tr>
             <th class="py-3.5 px-3 xl:px-4">Artículo / Ensayo</th>
             <th class="py-3.5 px-2.5 xl:px-3.5">Categoría</th>
-            <th class="py-3.5 px-2.5 xl:px-3.5">Autor</th>
+            <th class="py-3.5 px-2.5 xl:px-3.5">Autor(es)</th>
             <th class="py-3.5 px-2.5 xl:px-3.5">Fecha</th>
             <th class="py-3.5 px-2.5 xl:px-3.5 whitespace-nowrap">Estado & Visibilidad</th>
             <th class="py-3.5 px-3 xl:px-4 text-right">Acciones</th>
@@ -377,6 +396,12 @@ function getRangeUrl(r: 'all' | '7' | '30') {
           {posts.map((post) => {
             const isPublished = post.status === 'publicado';
             const isArchived = post.status === 'archivado';
+            const postAuthors = post.authors || [];
+            const authorIds = post.author_ids || [];
+            const compactAuthors =
+              postAuthors.length > 0
+                ? formatAuthorsCompact(postAuthors, post.author || 'Sin autor')
+                : formatAuthorsCompact(post.author ? [post.author] : [], 'Sin autor');
             return (
               <tr 
                 class="hover:bg-[#FAF6F0]/80 dark:hover:bg-slate-850/50 transition-colors group post-row" 
@@ -384,7 +409,8 @@ function getRangeUrl(r: 'all' | '7' | '30') {
                 data-title={post.title} 
                 data-subtitle={post.subtitle || ''}
                 data-category={post.category || 'EDITORIAL'}
-                data-author={post.author}
+                data-author={compactAuthors.fullText}
+                data-author-ids={JSON.stringify(authorIds)}
                 data-author-social={post.author_social_url || ''}
                 data-hero-image={post.cover_image || ''}
                 data-content={post.content || ''}
@@ -424,13 +450,20 @@ function getRangeUrl(r: 'all' | '7' | '30') {
                   </span>
                 </td>
 
-                <!-- Author -->
+                <!-- Author(s) -->
                 <td class="py-3.5 px-2.5 xl:px-3.5">
-                  <div class="flex items-center gap-2 min-w-0">
+                  <div class="flex items-center gap-2 min-w-0" title={compactAuthors.fullText}>
                     <span class="hidden xl:flex w-6 h-6 rounded-full bg-[#FAF6F0] dark:bg-slate-800 border border-[#E5DFD5] dark:border-slate-700 text-[#1F1B16] dark:text-slate-300 items-center justify-center text-[10px] font-bold shrink-0">
-                      {getAuthorInitials(post.author)}
+                      {getAuthorInitials(compactAuthors.primary)}
                     </span>
-                    <span class="admin-meta text-[#1F1B16] dark:text-slate-200 truncate max-w-[115px] xl:max-w-[140px]" title={post.author}>{post.author}</span>
+                    <span class="admin-meta text-[#1F1B16] dark:text-slate-200 truncate max-w-[115px] xl:max-w-[140px]">
+                      {compactAuthors.primary}
+                    </span>
+                    {compactAuthors.extraCount > 0 && (
+                      <span class="admin-micro font-mono tabular-nums px-1.5 py-0.5 rounded-md bg-[#E4572E]/10 text-[#E4572E] border border-[#E4572E]/25 shrink-0">
+                        +{compactAuthors.extraCount}
+                      </span>
+                    )}
                   </div>
                 </td>
 
@@ -728,10 +761,10 @@ function getRangeUrl(r: 'all' | '7' | '30') {
   </div>
 
   <!-- MODAL / DRAWER INTERACTIVO DE REDACCIÓN EDITORIAL -->
-  <PublicationEditorModal categories={dynamicCategories} canPublish={canPublish} />
+  <PublicationEditorModal categories={dynamicCategories} canPublish={canPublish} canCreateAuthors={canCreateAuthors} />
 
   <!-- MODAL INDEPENDIENTE PARA CREAR AUTORES -->
-  <CreateAuthorModal />
+  {canCreateAuthors && <CreateAuthorModal />}
 
   <!-- MODAL DE DETALLE Y MÉTRICAS ("VER") -->
   <PostInfoModal />
@@ -1090,6 +1123,16 @@ function getRangeUrl(r: 'all' | '7' | '30') {
       const subtitle = row.getAttribute('data-subtitle') || '';
       const badge = row.getAttribute('data-category') || 'EDITORIAL';
       const author = row.getAttribute('data-author') || '';
+      const rawAuthorIds = row.getAttribute('data-author-ids') || '[]';
+      let authorIds: string[] = [];
+      try {
+        const parsed = JSON.parse(rawAuthorIds);
+        if (Array.isArray(parsed)) {
+          authorIds = parsed.filter((id) => typeof id === 'string' && id.trim().length > 0);
+        }
+      } catch {
+        authorIds = [];
+      }
       const authorSocial = row.getAttribute('data-author-social') || '';
       const heroImage = row.getAttribute('data-hero-image') || '';
       const content = row.getAttribute('data-content') || '';
@@ -1102,6 +1145,7 @@ function getRangeUrl(r: 'all' | '7' | '30') {
           subtitle,
           badge,
           author,
+          authorIds,
           authorSocial,
           heroImage,
           content,

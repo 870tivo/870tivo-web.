@@ -1,3 +1,5 @@
+import type { AuthorSummary } from '../lib/authorFormat';
+
 /**
  * Tipos para el módulo de Galería de Arte & Proyectos
  */
@@ -19,6 +21,8 @@ export interface GalleryItem {
   category: string;
   status: GalleryStatus;
   created_at: string;
+  authors?: AuthorSummary[];
+  author_ids?: string[];
 }
 
 /**
@@ -49,6 +53,7 @@ export interface GalleryFormInput {
   description?: string | null;
   category?: string;
   status?: GalleryStatus;
+  author_ids?: string[];
 }
 
 /**

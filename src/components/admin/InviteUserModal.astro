@@ -1,5 +1,6 @@
 ---
 import type { Role } from '../../types/roles';
+import { isSuperAdminRole } from '../../lib/auth';
 import Modal from '../common/Modal.astro';
 import Button from '../common/Button.astro';
 
@@ -9,9 +10,10 @@ interface Props {
 
 const { roles = [] } = Astro.props;
 
+const assignableRoles = roles.filter((r) => !isSuperAdminRole(r));
+
 // Determine default role with lowest privileges
 function getRolePrivilegeScore(r: Role): number {
-  if (r.name === 'Super Administrador') return 999;
   let score = 0;
   if (r.permissions) {
     for (const modKey of Object.keys(r.permissions)) {
@@ -26,7 +28,7 @@ function getRolePrivilegeScore(r: Role): number {
   return score;
 }
 
-const sortedRoles = [...roles].sort((a, b) => getRolePrivilegeScore(a) - getRolePrivilegeScore(b));
+const sortedRoles = [...assignableRoles].sort((a, b) => getRolePrivilegeScore(a) - getRolePrivilegeScore(b));
 const viewerRole = sortedRoles.find(r => /viewer|lector|invitado|visualizador/i.test(r.name));
 const defaultRoleId = viewerRole ? viewerRole.id : '';
 ---
@@ -99,7 +101,7 @@ const defaultRoleId = viewerRole ? viewerRole.id : '';
               selected={role.id === defaultRoleId}
               class="bg-white dark:bg-[#181818] text-[#1F1B16] dark:text-white"
             >
-              {role.name} {role.name === 'Super Administrador' ? '★ (Acceso Total)' : ''}
+              {role.name}
             </option>
           ))}
         </select>
