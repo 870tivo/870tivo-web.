@@ -167,7 +167,7 @@ export async function hasPermission(
     if (!roleData) return false;
 
     // Super Administrador tiene todos los privilegios
-    if (roleData.name === 'Super Administrador') {
+    if (isSuperAdminRole(roleData)) {
       return true;
     }
 
@@ -210,7 +210,7 @@ export async function getUserRoleAndPermissions(userId: string): Promise<{
     }
 
     const role = (Array.isArray(data.roles) ? data.roles[0] : data.roles) as Role;
-    const isSuperAdmin = role.name === 'Super Administrador';
+    const isSuperAdmin = isSuperAdminRole(role);
     const permissions: RolePermissions = isSuperAdmin
       ? FULL_SUPERADMIN_PERMISSIONS
       : (role.permissions as RolePermissions);
