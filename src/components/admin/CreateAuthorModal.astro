@@ -2,22 +2,27 @@
 /**
  * src/components/admin/CreateAuthorModal.astro
  * Modal editorial simplificado y compacto para crear y editar autores.
- * Incluye: Fotografía/Avatar (subida directa a bucket 'avatars' o URL externa),
+ * Incluye: Fotografía/Avatar (subida directa o URL externa),
  * Nombre completo, Especialidad editorial dinámica (desde catálogo Supabase),
  * Biografía y Enlace/Red Social.
  * Emite evento 'author-created' al guardar exitosamente.
  */
+import { getSpecialtiesList } from '../../lib/specialties';
+
 interface Props {
   specialties?: string[];
 }
 
-const { specialties = [] } = Astro.props;
+const { specialties } = Astro.props;
+const resolvedSpecialties = Array.isArray(specialties)
+  ? specialties
+  : await getSpecialtiesList();
 ---
 
 <!-- MODAL OVERLAY -->
 <div 
   id="createAuthorModal" 
-  class="fixed inset-0 z-[60] flex items-center justify-center p-4 bg-black/75 backdrop-blur-sm opacity-0 pointer-events-none transition-all duration-300"
+  class="fixed inset-0 z-[70] flex items-center justify-center p-4 bg-black/75 backdrop-blur-sm opacity-0 pointer-events-none transition-all duration-300"
   role="dialog"
   aria-modal="true"
   aria-labelledby="createAuthorModalTitle"
@@ -151,7 +156,7 @@ const { specialties = [] } = Astro.props;
             </div>
             
             <p class="admin-helper-text text-[#78716A] dark:text-neutral-400">
-              Sube directamente al bucket <code class="font-mono text-[#E4572E]">avatars</code> (JPG, PNG, WEBP, máx. 5MB).
+              Formatos admitidos: JPG, PNG, WEBP, AVIF &mdash; máx. 5 MB.
             </p>
           </div>
         </div>
@@ -200,10 +205,11 @@ const { specialties = [] } = Astro.props;
 
           <select 
             id="createAuthorSpecialtySelect" 
+            data-admin-select
             class="w-full px-3.5 py-2 bg-white dark:bg-[#181818] border border-[#E5DFD5] dark:border-[#282828] focus:border-[#E4572E] rounded-xl admin-input text-[#1F1B16] dark:text-white focus:outline-none focus:ring-1 focus:ring-[#E4572E] transition-all shadow-xs cursor-pointer"
           >
             <option value="">Seleccionar especialidad (opcional)</option>
-            {specialties.map((spec) => (
+            {resolvedSpecialties.map((spec) => (
               <option value={spec}>{spec}</option>
             ))}
           </select>
@@ -251,7 +257,7 @@ const { specialties = [] } = Astro.props;
           <label for="createAuthorBioInput" class="block admin-label text-[#1F1B16] dark:text-neutral-200">
             Biografía / Reseña <span class="text-[#78716A] dark:text-neutral-400 font-normal">(Opcional)</span>
           </label>
-          <span id="createAuthorBioCounter" class="text-[10px] font-sans tabular-nums text-[#78716A] dark:text-neutral-400">
+          <span id="createAuthorBioCounter" class="text-[10px] font-mono tabular-nums text-[#78716A] dark:text-neutral-400">
             0 / 500
           </span>
         </div>
@@ -311,6 +317,9 @@ const { specialties = [] } = Astro.props;
 </div>
 
 <script>
+  import { refreshAdminSelect } from '../../lib/adminSelect';
+  import { showAdminToast } from '../../lib/adminToast';
+
   interface AuthorFormData {
     id?: string;
     name?: string;
@@ -491,14 +500,14 @@ const { specialties = [] } = Astro.props;
       const uploadedUrl = data.url || data.publicUrl;
 
       if (!res.ok || !data.success || !uploadedUrl) {
-        throw new Error(data.message || 'Error al subir la imagen al bucket avatars.');
+        throw new Error(data.message || 'Error al subir la fotografía del autor.');
       }
 
       // 1. Asignar inmediatamente la URL al estado y previsualizar la foto
       updateAvatarVisual(uploadedUrl);
 
       // 2. Notificación en estilo de éxito limpio
-      showAuthorNotice('Avatar subido exitosamente al bucket avatars.', 'success');
+      showAuthorNotice('Fotografía subida exitosamente.', 'success');
     } catch (err: any) {
       showAuthorNotice(err.message || 'No se pudo subir la foto de autor.', 'error');
     } finally {
@@ -563,6 +572,91 @@ const { specialties = [] } = Astro.props;
     }
   });
 
+  function upsertSpecialtyOption(rawName: string, selectIt = false) {
+    if (!authorSpecialtySelect) return;
+    const cleanName = rawName.trim();
+    if (!cleanName) return;
+
+    let foundIndex = -1;
+    for (let i = 0; i < authorSpecialtySelect.options.length; i++) {
+      if (authorSpecialtySelect.options[i].value.toLowerCase() === cleanName.toLowerCase()) {
+        foundIndex = i;
+        break;
+      }
+    }
+
+    if (foundIndex >= 0) {
+      if (selectIt) authorSpecialtySelect.selectedIndex = foundIndex;
+      return;
+    }
+
+    const opt = document.createElement('option');
+    opt.value = cleanName;
+    opt.textContent = cleanName;
+
+    const existingOptions = Array.from(authorSpecialtySelect.options).slice(1);
+    const insertBeforeOpt = existingOptions.find(
+      (existing) => (existing.textContent || '').localeCompare(cleanName, 'es', { sensitivity: 'base' }) > 0
+    );
+
+    if (insertBeforeOpt) {
+      authorSpecialtySelect.insertBefore(opt, insertBeforeOpt);
+    } else {
+      authorSpecialtySelect.appendChild(opt);
+    }
+
+    if (selectIt) {
+      authorSpecialtySelect.value = opt.value;
+    }
+    refreshAdminSelect(authorSpecialtySelect);
+  }
+
+  async function syncSpecialtiesFromApi(preferredSpecialty?: string) {
+    if (!authorSpecialtySelect) return;
+    try {
+      const res = await fetch('/api/admin/authors/specialties', { cache: 'no-store' });
+      const data = await res.json();
+      if (!res.ok || !data?.success || !Array.isArray(data.specialties)) return;
+
+      const activeSelection = authorSpecialtySelect.value.trim() || preferredSpecialty?.trim() || '';
+
+      const uniqueMap = new Map<string, string>();
+      for (const item of data.specialties) {
+        const raw = typeof item === 'string' ? item : item?.name;
+        const clean = typeof raw === 'string' ? raw.trim() : '';
+        if (!clean) continue;
+        const key = clean.toLowerCase();
+        if (!uniqueMap.has(key)) uniqueMap.set(key, clean);
+      }
+
+      const sortedNames = Array.from(uniqueMap.values()).sort((a, b) =>
+        a.localeCompare(b, 'es', { sensitivity: 'base' })
+      );
+
+      authorSpecialtySelect.innerHTML = '';
+      const placeholderOpt = document.createElement('option');
+      placeholderOpt.value = '';
+      placeholderOpt.textContent = 'Seleccionar especialidad (opcional)';
+      authorSpecialtySelect.appendChild(placeholderOpt);
+
+      for (const specName of sortedNames) {
+        const opt = document.createElement('option');
+        opt.value = specName;
+        opt.textContent = specName;
+        authorSpecialtySelect.appendChild(opt);
+      }
+
+      if (activeSelection) {
+        upsertSpecialtyOption(activeSelection, true);
+      } else {
+        authorSpecialtySelect.value = '';
+        refreshAdminSelect(authorSpecialtySelect);
+      }
+    } catch {
+      // Silencioso: conserva las opciones SSR existentes si falla la red
+    }
+  }
+
   async function handleCreateSpecialty() {
     const val = inlineSpecialtyNameInput?.value.trim() || '';
     if (!val) {
@@ -589,31 +683,17 @@ const { specialties = [] } = Astro.props;
       }
 
       const createdName = data.specialty?.name || val;
-
-      if (authorSpecialtySelect) {
-        // Verificar si la opción ya existe en el <select>
-        let foundIndex = -1;
-        for (let i = 0; i < authorSpecialtySelect.options.length; i++) {
-          if (authorSpecialtySelect.options[i].value.toLowerCase() === createdName.toLowerCase()) {
-            foundIndex = i;
-            break;
-          }
-        }
-
-        if (foundIndex >= 0) {
-          authorSpecialtySelect.selectedIndex = foundIndex;
-        } else {
-          const opt = document.createElement('option');
-          opt.value = createdName;
-          opt.textContent = createdName;
-          authorSpecialtySelect.appendChild(opt);
-          authorSpecialtySelect.value = createdName;
-        }
-      }
+      upsertSpecialtyOption(createdName, true);
+      showAdminToast(`Especialidad «${createdName}» creada.`, 'success');
 
       // Limpiar y ocultar popover flotante
       closeInlineSpecialtyBox();
-      authorSpecialtySelect?.focus();
+      const triggerEl = authorSpecialtySelect?.nextElementSibling as HTMLElement | null;
+      if (triggerEl?.classList.contains('admin-select-trigger')) {
+        triggerEl.focus();
+      } else {
+        authorSpecialtySelect?.focus();
+      }
     } catch (err: any) {
       if (inlineSpecialtyNotice) {
         inlineSpecialtyNotice.textContent = err.message || 'Error al guardar';
@@ -653,25 +733,15 @@ const { specialties = [] } = Astro.props;
     const currentSpec = authorData?.specialty?.trim() || '';
     if (authorSpecialtySelect) {
       if (currentSpec) {
-        let optionExists = false;
-        for (let i = 0; i < authorSpecialtySelect.options.length; i++) {
-          if (authorSpecialtySelect.options[i].value.toLowerCase() === currentSpec.toLowerCase()) {
-            authorSpecialtySelect.selectedIndex = i;
-            optionExists = true;
-            break;
-          }
-        }
-        if (!optionExists) {
-          const opt = document.createElement('option');
-          opt.value = currentSpec;
-          opt.textContent = currentSpec;
-          authorSpecialtySelect.appendChild(opt);
-          authorSpecialtySelect.value = currentSpec;
-        }
+        upsertSpecialtyOption(currentSpec, true);
       } else {
         authorSpecialtySelect.value = '';
+        refreshAdminSelect(authorSpecialtySelect);
       }
     }
+
+    // Sincronizar catálogo actualizado desde la API (sin bloquear la apertura)
+    void syncSpecialtiesFromApi(currentSpec);
 
     let social = authorData?.socialUrl || authorData?.social_url || '';
     if (!social && (authorData as any)?.socialLinks) {
@@ -725,6 +795,7 @@ const { specialties = [] } = Astro.props;
         return;
       }
       if (!authorModal.classList.contains('pointer-events-none')) {
+        e.stopPropagation();
         closeCreateAuthorModal();
       }
     }
@@ -790,20 +861,11 @@ const { specialties = [] } = Astro.props;
 
       closeCreateAuthorModal();
 
-      // Toast feedback
-      const toast = document.getElementById('toastNotification');
-      const toastText = document.getElementById('toastMessage');
-      if (toast && toastText) {
-        toastText.textContent = id
-          ? `Autor «${name}» actualizado exitosamente`
-          : `Autor «${name}» creado exitosamente`;
-        toast.classList.remove('opacity-0', 'pointer-events-none', 'translate-y-10');
-        toast.classList.add('opacity-100', 'translate-y-0');
-        setTimeout(() => {
-          toast.classList.remove('opacity-100', 'translate-y-0');
-          toast.classList.add('opacity-0', 'pointer-events-none', 'translate-y-10');
-        }, 3500);
-      }
+      // Toast global por encima de cualquier modal abierto
+      showAdminToast(
+        id ? `Autor «${name}» actualizado exitosamente.` : `Autor «${name}» creado exitosamente.`,
+        'success'
+      );
     } catch (err: any) {
       showAuthorNotice(err.message || 'Error inesperado al guardar el autor.', 'error');
     } finally {

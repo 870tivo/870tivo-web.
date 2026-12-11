@@ -1,5 +1,7 @@
 import type { APIRoute } from 'astro';
 import { supabaseAdmin } from '../../../../lib/supabase';
+import { hasPermission } from '../../../../lib/auth';
+import { recordAuditLog } from '../../../../lib/auditLog';
 
 export const prerender = false;
 
@@ -44,8 +46,33 @@ async function getUniqueSlug(baseSlug: string, currentAuthorId?: string): Promis
  * Crea o actualiza un autor en la tabla public.authors sincronizando todos sus campos:
  * name, slug, specialty, bio, avatar_url, social_url, social_links.
  */
-export const POST: APIRoute = async ({ request }) => {
+export const POST: APIRoute = async ({ request, locals }) => {
   try {
+    const user = (locals as any).user;
+    if (!user?.id) {
+      return new Response(
+        JSON.stringify({ success: false, error: 'Unauthorized', message: 'No autorizado. Se requiere iniciar sesión.' }),
+        { status: 401, headers: { 'Content-Type': 'application/json' } }
+      );
+    }
+
+    const canManageAuthors =
+      Boolean((locals as any).isSuperAdmin) ||
+      (await hasPermission(user.id, 'publicaciones', 'delete')) ||
+      ((await hasPermission(user.id, 'publicaciones', 'toggle_visibility')) &&
+        (await hasPermission(user.id, 'usuarios', 'update')));
+
+    if (!canManageAuthors) {
+      return new Response(
+        JSON.stringify({
+          success: false,
+          error: 'Forbidden',
+          message: 'Acceso denegado: No tienes permisos para crear o editar autores.',
+        }),
+        { status: 403, headers: { 'Content-Type': 'application/json' } }
+      );
+    }
+
     const body = await request.json();
     const { id, name, bio, specialty, avatarUrl, socialUrl, socialLinks } = body;
 
@@ -193,6 +220,14 @@ export const POST: APIRoute = async ({ request }) => {
       }
       result = data;
     }
+
+    await recordAuditLog({
+      userEmail: (locals as any)?.user?.email || 'Equipo Editorial',
+      action: id ? 'actualizó el autor' : 'creó el autor',
+      target: `«${result.name}»`,
+      entityType: 'author',
+      details: { id: result.id, slug: result.slug, specialty: result.specialty ?? null },
+    });
 
     return new Response(
       JSON.stringify({ success: true, author: result, message: `Autor «${result.name}» guardado exitosamente.` }),

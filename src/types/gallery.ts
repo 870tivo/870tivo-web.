@@ -15,9 +15,30 @@ export interface GalleryItem {
   title: string;
   description: string | null;
   image_url: string;
+  images?: string[] | null;
   category: string;
   status: GalleryStatus;
   created_at: string;
+}
+
+/**
+ * Devuelve el listado normalizado de URLs de imagen de una obra,
+ * manteniendo retrocompatibilidad con registros antiguos que solo tienen `image_url`.
+ */
+export function getGalleryImages(item: {
+  image_url?: string | null;
+  images?: string[] | null;
+}): string[] {
+  const fromArray = Array.isArray(item.images)
+    ? item.images.map((u) => (typeof u === 'string' ? u.trim() : '')).filter(Boolean)
+    : [];
+
+  if (fromArray.length > 0) {
+    return fromArray;
+  }
+
+  const fallback = typeof item.image_url === 'string' ? item.image_url.trim() : '';
+  return fallback ? [fallback] : [];
 }
 
 /**

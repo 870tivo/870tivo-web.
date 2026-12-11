@@ -6,12 +6,22 @@
  * El botón "+ Crear Autor" abre CreateAuthorModal (modal independiente, fuera del form).
  */
 import Button from '../common/Button.astro';
+import EditorialRichEditor from './EditorialRichEditor';
+
+interface Props {
+  categories?: string[];
+  canPublish?: boolean;
+}
+
+const { categories = [], canPublish = false } = Astro.props;
+const editorCategories = categories.length > 0 ? categories : ['EDITORIAL'];
 ---
 
 <!-- MODAL OVERLAY -->
 <div 
   id="publicationEditorModal" 
-  class="fixed inset-0 z-50 flex items-center justify-center p-2 sm:p-4 md:p-6 bg-black/80 backdrop-blur-sm opacity-0 pointer-events-none transition-all duration-300"
+  data-can-publish={canPublish ? 'true' : 'false'}
+  class="fixed inset-0 z-[60] flex items-center justify-center p-2 sm:p-4 md:p-6 bg-black/80 backdrop-blur-sm opacity-0 pointer-events-none transition-all duration-300"
   role="dialog"
   aria-modal="true"
   aria-labelledby="editorModalTitle"
@@ -28,11 +38,8 @@ import Button from '../common/Button.astro';
           <span class="admin-eyebrow text-[#78716A] dark:text-neutral-400">
             Revista 870tivo &bull; Redacción
           </span>
-          <span class="text-[10px] px-2 py-0.5 rounded-full bg-[#2F4B3A]/10 dark:bg-[#2F4B3A]/20 border border-[#2F4B3A]/30 text-[#2F4B3A] dark:text-[#A7C7B3] font-mono">
-            bucket: blog-media
-          </span>
           <span id="editorModalModeBadge" class="admin-badge px-2.5 py-0.5 rounded-full bg-[#E4572E]/10 dark:bg-[#E4572E]/20 text-[#E4572E] border border-[#E4572E]/30">
-            Nueva Publicación
+            Nuevo Artículo
           </span>
         </div>
         <h3 id="editorModalTitle" class="admin-modal-title text-[#1F1B16] dark:text-white truncate">
@@ -153,14 +160,16 @@ import Button from '../common/Button.astro';
             <div class="relative">
               <select 
                 id="postAuthorSelect" 
+                data-admin-select
+                data-admin-select-icon="left"
                 class="w-full pl-9 pr-9 py-2.5 bg-white dark:bg-[#181818] border border-[#E5DFD5] dark:border-[#282828] focus:border-[#E4572E] dark:focus:border-[#E4572E] rounded-xl admin-input text-[#1F1B16] dark:text-white focus:outline-none focus:ring-1 focus:ring-[#E4572E] transition-all cursor-pointer appearance-none shadow-xs"
               >
-                <option value="" disabled selected>Cargando autores...</option>
+                <option value="">Seleccionar autor...</option>
               </select>
-              <svg class="w-4 h-4 text-[#78716A] dark:text-neutral-400 absolute left-3 top-3 pointer-events-none" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <svg class="w-4 h-4 text-[#78716A] dark:text-neutral-400 absolute left-3 top-3 pointer-events-none z-10" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                 <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z" />
               </svg>
-              <svg class="w-4 h-4 text-[#78716A] dark:text-neutral-400 absolute right-3 top-3 pointer-events-none" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <svg data-admin-select-native-chevron class="w-4 h-4 text-[#78716A] dark:text-neutral-400 absolute right-3 top-3 pointer-events-none" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                 <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7" />
               </svg>
             </div>
@@ -190,32 +199,82 @@ import Button from '../common/Button.astro';
             <span class="admin-helper-text text-[#78716A] dark:text-neutral-400 mt-1 block">Se sincroniza automáticamente con el autor seleccionado.</span>
           </div>
 
-          <!-- Categoría / Etiqueta -->
-          <div class="sm:col-span-2 lg:col-span-1">
-            <label for="postCategoryInput" class="block admin-label text-[#1F1B16] dark:text-neutral-200 mb-1.5">
-              Categoría / Sección
-            </label>
-            <input 
-              type="text" 
-              id="postCategoryInput" 
-              name="badge" 
-              list="categorySuggestions"
-              placeholder="Ej: ENSAYO DE PORTADA" 
-              class="w-full px-3.5 py-2.5 bg-white dark:bg-[#181818] border border-[#E5DFD5] dark:border-[#282828] focus:border-[#E4572E] dark:focus:border-[#E4572E] rounded-xl admin-input text-[#1F1B16] dark:text-white focus:outline-none focus:ring-1 focus:ring-[#E4572E] transition-all uppercase shadow-xs"
-            />
-            <datalist id="categorySuggestions">
-              <option value="ENSAYO DE PORTADA"></option>
-              <option value="FOTOGRAFÍA & ARQUITECTURA"></option>
-              <option value="PAISAJE SONORO"></option>
-              <option value="CRÍTICA DE CINE"></option>
-              <option value="RESEÑA EDITORIAL"></option>
-              <option value="INSTALACIÓN VISUAL"></option>
-            </datalist>
-            <div class="flex items-center gap-1.5 mt-1.5 overflow-x-auto pb-1 text-[10px]">
-              <span class="text-[#78716A] dark:text-neutral-400 shrink-0">Sugerencias:</span>
-              <button type="button" class="category-chip text-[#E4572E] hover:text-[#CF4821] bg-[#E4572E]/10 border border-[#E4572E]/25 px-1.5 py-0.5 rounded cursor-pointer whitespace-nowrap" data-cat="ENSAYO DE PORTADA">Ensayo</button>
-              <button type="button" class="category-chip text-[#2F4B3A] dark:text-[#A7C7B3] hover:opacity-80 bg-[#2F4B3A]/10 border border-[#2F4B3A]/25 px-1.5 py-0.5 rounded cursor-pointer whitespace-nowrap" data-cat="FOTOGRAFÍA & ARQUITECTURA">Fotografía</button>
-              <button type="button" class="category-chip text-[#966B0D] dark:text-[#F2B134] hover:opacity-80 bg-[#F2B134]/15 border border-[#F2B134]/30 px-1.5 py-0.5 rounded cursor-pointer whitespace-nowrap" data-cat="PAISAJE SONORO">Sonoro</button>
+          <!-- Categoría / Sección -->
+          <div class="relative sm:col-span-2 lg:col-span-1">
+            <div class="flex items-center justify-between mb-1.5">
+              <label for="postCategorySelect" class="block admin-label text-[#1F1B16] dark:text-neutral-200">
+                Categoría / Sección
+              </label>
+              <button
+                type="button"
+                id="toggleCreateCategoryBtn"
+                class="admin-tab text-[#E4572E] hover:text-[#CF4821] hover:underline transition-colors cursor-pointer inline-flex items-center gap-1"
+              >
+                <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M12 4v16m8-8H4" />
+                </svg>
+                <span>Crear categoría</span>
+              </button>
+            </div>
+
+            <div class="relative">
+              <select
+                id="postCategorySelect"
+                name="badge"
+                data-admin-select
+                data-admin-select-icon="left"
+                class="w-full pl-9 pr-9 py-2.5 bg-white dark:bg-[#181818] border border-[#E5DFD5] dark:border-[#282828] focus:border-[#E4572E] dark:focus:border-[#E4572E] rounded-xl admin-input text-[#1F1B16] dark:text-white focus:outline-none focus:ring-1 focus:ring-[#E4572E] transition-all cursor-pointer appearance-none shadow-xs"
+              >
+                <option value="">Seleccionar categoría</option>
+                {editorCategories.map((cat) => (
+                  <option value={cat}>{cat}</option>
+                ))}
+              </select>
+              <svg class="w-4 h-4 text-[#78716A] dark:text-neutral-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none z-10" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M7 7h.01M7 3h5c.512 0 1.024.195 1.414.586l7 7a2 2 0 010 2.828l-7 7a2 2 0 01-2.828 0l-7-7A1.994 1.994 0 013 12V7a4 4 0 014-4z" />
+              </svg>
+              <svg data-admin-select-native-chevron class="w-4 h-4 text-[#78716A] dark:text-neutral-400 absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7" />
+              </svg>
+            </div>
+
+            <span class="admin-helper-text text-[#78716A] dark:text-neutral-400 mt-1 block">
+              Selecciona o crea una categoría editorial.
+            </span>
+
+            <!-- Popover Flotante para crear nueva categoría (no desplaza el formulario) -->
+            <div
+              id="inlineCreateCategoryBox"
+              class="hidden absolute left-0 right-0 top-full mt-1.5 z-50 p-3 rounded-xl bg-white dark:bg-[#18181b] border border-[#E5DFD5] dark:border-zinc-700/80 shadow-2xl space-y-2.5"
+            >
+              <div class="flex items-center justify-between gap-2">
+                <span class="admin-table-head text-[#78716A] dark:text-neutral-400">
+                  Nueva categoría
+                </span>
+                <span id="inlineCategoryNotice" class="admin-error-text text-red-500 hidden"></span>
+              </div>
+              <input
+                type="text"
+                id="inlineCategoryNameInput"
+                placeholder="Ej: Crónica, Ensayo, Fotografía..."
+                class="w-full px-3 py-1.5 bg-[#FAF6F0] dark:bg-[#121214] border border-[#E5DFD5] dark:border-zinc-700 focus:border-[#E4572E] rounded-lg admin-input text-[#1F1B16] dark:text-white focus:outline-none focus:ring-1 focus:ring-[#E4572E]"
+              />
+              <div class="flex items-center justify-end gap-2 pt-0.5">
+                <button
+                  type="button"
+                  id="cancelInlineCategoryBtn"
+                  class="admin-helper-text px-2.5 py-1 text-[#78716A] hover:text-[#1F1B16] dark:text-neutral-400 dark:hover:text-white rounded-md transition-colors cursor-pointer"
+                >
+                  Cancelar
+                </button>
+                <button
+                  type="button"
+                  id="saveInlineCategoryBtn"
+                  class="inline-flex items-center gap-1 px-3 py-1 bg-[#E4572E] hover:bg-[#CF4821] text-white admin-tab rounded-md shadow-sm transition-colors cursor-pointer"
+                >
+                  <span>Crear</span>
+                </button>
+              </div>
             </div>
           </div>
         </div>
@@ -234,11 +293,11 @@ import Button from '../common/Button.astro';
           ></textarea>
         </div>
 
-        <!-- 4. GESTIÓN DE IMAGEN DE PORTADA PRINCIPAL (DRAG & DROP A SUPABASE STORAGE 'blog-media') -->
+        <!-- 4. GESTIÓN DE IMAGEN DE PORTADA PRINCIPAL -->
         <div>
           <div class="flex items-center justify-between mb-1.5">
             <label class="block admin-label text-[#1F1B16] dark:text-neutral-200">
-              Imagen de Portada Principal <span class="text-[#78716A] dark:text-neutral-400 font-normal">(Supabase Storage: blog-media)</span>
+              Imagen de Portada Principal
             </label>
             <button 
               type="button" 
@@ -277,7 +336,7 @@ import Button from '../common/Button.astro';
                   Arrastra tu imagen de portada aquí o <span class="text-[#E4572E] underline underline-offset-2">examina tus archivos</span>
                 </p>
                 <p class="admin-helper-text text-[#78716A] dark:text-neutral-400 mt-1">
-                  Se subirá automáticamente al bucket <strong class="text-[#E4572E]">blog-media</strong> (JPG, PNG, WEBP, AVIF &mdash; máx 12 MB)
+                  Formatos admitidos: JPG, PNG, WEBP, AVIF &mdash; máx. 12 MB
                 </p>
               </div>
             </div>
@@ -285,7 +344,7 @@ import Button from '../common/Button.astro';
             <!-- Uploading Spinner State (hidden by default) -->
             <div id="heroDropUploading" class="hidden pointer-events-none py-4 space-y-2">
               <div class="w-8 h-8 mx-auto border-3 border-[#E4572E] border-t-transparent rounded-full animate-spin"></div>
-              <p class="text-xs font-semibold text-[#E4572E]">Subiendo portada a Supabase Storage...</p>
+              <p class="text-xs font-semibold text-[#E4572E]">Subiendo imagen de portada...</p>
             </div>
 
             <!-- Preview State (hidden by default) -->
@@ -326,15 +385,15 @@ import Button from '../common/Button.astro';
           </div>
         </div>
 
-        <!-- 5. EDITOR DE CONTENIDO AMPLIO (MARKDOWN / HTML / IFRAME Y BOTÓN IMAGEN SECUNDARIA) -->
-        <div class="space-y-2">
+        <!-- 5. EDITOR DE CONTENIDO AMPLIO (WYSIWYG TIPTAP Y GESTORES MULTIMEDIA) -->
+        <div class="space-y-2.5">
           <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
             <div>
               <label for="postContentInput" class="block admin-label text-[#1F1B16] dark:text-neutral-200">
                 Cuerpo del Ensayo / Contenido Enriquecido
               </label>
               <span class="admin-helper-text text-[#78716A] dark:text-neutral-400">
-                Compatible con Markdown, formato editorial y etiquetas <code>&lt;iframe&gt;</code> para videos.
+                Redacta con formato visual, pega desde Word o Google Docs e inserta imágenes, videos, carruseles o audio.
               </span>
             </div>
 
@@ -357,106 +416,323 @@ import Button from '../common/Button.astro';
             </div>
           </div>
 
-          <!-- RICH FORMATTING TOOLBAR CON TONOS CÁLIDOS -->
-          <div id="editorToolbar" class="flex flex-wrap items-center gap-1.5 p-2 rounded-2xl bg-white dark:bg-[#181818] border border-[#E5DFD5] dark:border-[#282828] text-xs shadow-xs">
-            <!-- Negrita -->
-            <button type="button" data-action="bold" title="Negrita (**texto**)" class="toolbar-btn px-2.5 py-1.5 rounded-lg bg-[#FAF6F0] hover:bg-[#F5EFE6] dark:bg-[#141414] dark:hover:bg-[#222222] text-[#1F1B16] dark:text-neutral-300 border border-[#E5DFD5] dark:border-[#282828] font-bold cursor-pointer">
-              B
-            </button>
-            <!-- Cursiva -->
-            <button type="button" data-action="italic" title="Cursiva (*texto*)" class="toolbar-btn px-2.5 py-1.5 rounded-lg bg-[#FAF6F0] hover:bg-[#F5EFE6] dark:bg-[#141414] dark:hover:bg-[#222222] text-[#1F1B16] dark:text-neutral-300 border border-[#E5DFD5] dark:border-[#282828] italic font-serif cursor-pointer">
-              I
-            </button>
-            <!-- Título H2 -->
-            <button type="button" data-action="h2" title="Encabezado H2" class="toolbar-btn px-2.5 py-1.5 rounded-lg bg-[#FAF6F0] hover:bg-[#F5EFE6] dark:bg-[#141414] dark:hover:bg-[#222222] text-[#1F1B16] dark:text-neutral-300 border border-[#E5DFD5] dark:border-[#282828] font-semibold cursor-pointer">
-              H2
-            </button>
-            <!-- Título H3 -->
-            <button type="button" data-action="h3" title="Subtítulo H3" class="toolbar-btn px-2.5 py-1.5 rounded-lg bg-[#FAF6F0] hover:bg-[#F5EFE6] dark:bg-[#141414] dark:hover:bg-[#222222] text-[#1F1B16] dark:text-neutral-300 border border-[#E5DFD5] dark:border-[#282828] font-semibold cursor-pointer">
-              H3
-            </button>
-            <!-- Cita Editorial -->
-            <button type="button" data-action="quote" title="Cita reflexiva (> ...)" class="toolbar-btn px-2.5 py-1.5 rounded-lg bg-[#F2B134]/15 hover:bg-[#F2B134]/25 text-[#966B0D] dark:text-[#F2B134] border border-[#F2B134]/30 font-serif cursor-pointer">
-              « » Cita
-            </button>
-            <!-- Lista -->
-            <button type="button" data-action="list" title="Lista con viñetas" class="toolbar-btn px-2.5 py-1.5 rounded-lg bg-[#FAF6F0] hover:bg-[#F5EFE6] dark:bg-[#141414] dark:hover:bg-[#222222] text-[#1F1B16] dark:text-neutral-300 border border-[#E5DFD5] dark:border-[#282828] cursor-pointer">
-              &bull; Lista
-            </button>
-            <!-- Enlace -->
-            <button type="button" data-action="link" title="Insertar enlace" class="toolbar-btn px-2.5 py-1.5 rounded-lg bg-[#FAF6F0] hover:bg-[#F5EFE6] dark:bg-[#141414] dark:hover:bg-[#222222] text-[#1F1B16] dark:text-neutral-300 border border-[#E5DFD5] dark:border-[#282828] cursor-pointer">
-              🔗 Enlace
-            </button>
+          <!-- Hidden input for secondary image upload (disparado desde EditorialRichEditor) -->
+          <input 
+            type="file" 
+            id="secondaryImageFileInput" 
+            accept="image/jpeg,image/png,image/webp,image/gif,image/avif" 
+            class="hidden" 
+          />
 
-            <span class="w-px h-5 bg-[#E5DFD5] dark:bg-[#282828] mx-1"></span>
+          <!-- PANEL VISUAL INSERTAR VIDEO (YOUTUBE / VIMEO) -->
+          <div
+            id="videoBuilderPanel"
+            class="hidden p-4 sm:p-5 rounded-2xl bg-white dark:bg-[#181818] border border-[#E5DFD5] dark:border-[#282828] space-y-4 shadow-sm"
+          >
+            <div class="flex items-center justify-between gap-3">
+              <div>
+                <h4 class="admin-section-title text-[#1F1B16] dark:text-white">
+                  Insertar Video Embebido
+                </h4>
+                <p class="admin-helper-text text-[#78716A] dark:text-neutral-400">
+                  Pega un enlace normal de YouTube o Vimeo (o código embebido) y previsualízalo antes de insertarlo.
+                </p>
+              </div>
+              <button
+                type="button"
+                id="closeVideoBuilderBtn"
+                class="p-1.5 rounded-lg text-[#78716A] hover:text-[#1F1B16] dark:text-neutral-400 dark:hover:text-white hover:bg-[#FAF6F0] dark:hover:bg-[#222222] transition-colors cursor-pointer"
+                aria-label="Cerrar panel de video"
+              >
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12" />
+                </svg>
+              </button>
+            </div>
 
-            <!-- BOTÓN DESTACADO: INSERTAR IMAGEN SECUNDARIA (SUBIDA A BLOG-MEDIA) -->
-            <button 
-              type="button" 
-              id="insertSecondaryImageBtn" 
-              class="toolbar-special-btn inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#E4572E]/10 hover:bg-[#E4572E]/20 text-[#E4572E] border border-[#E4572E]/30 font-semibold text-xs transition-all cursor-pointer shadow-xs"
-              title="Sube una imagen adicional al bucket 'blog-media' e inserta su etiqueta en el texto"
-            >
-              <svg class="w-3.5 h-3.5 text-[#E4572E]" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z" />
-              </svg>
-              <span>+ Imagen Secundaria</span>
-            </button>
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div>
+                <label for="videoSourceInput" class="block admin-label text-[#1F1B16] dark:text-neutral-200 mb-1">
+                  Enlace de YouTube o Vimeo <span class="text-[#E4572E]">*</span>
+                </label>
+                <input
+                  type="text"
+                  id="videoSourceInput"
+                  placeholder="Ej: https://www.youtube.com/watch?v=... o https://vimeo.com/..."
+                  class="w-full px-3 py-2 bg-[#FAF6F0] dark:bg-[#141414] border border-[#E5DFD5] dark:border-[#282828] rounded-xl admin-input text-[#1F1B16] dark:text-white focus:outline-none focus:border-[#E4572E]"
+                />
+                <p id="videoValidationNotice" class="hidden admin-error-text text-red-500 mt-1"></p>
+              </div>
 
-            <!-- Hidden input for secondary image upload -->
-            <input 
-              type="file" 
-              id="secondaryImageFileInput" 
-              accept="image/jpeg,image/png,image/webp,image/gif,image/avif" 
-              class="hidden" 
-            />
+              <div>
+                <label for="videoCaptionInput" class="block admin-label text-[#1F1B16] dark:text-neutral-200 mb-1">
+                  Título / Pie del video <span class="text-[#78716A] dark:text-neutral-400 font-normal">(Opcional)</span>
+                </label>
+                <input
+                  type="text"
+                  id="videoCaptionInput"
+                  placeholder="Ej: Conversatorio de cine independiente, 2026"
+                  class="w-full px-3 py-2 bg-[#FAF6F0] dark:bg-[#141414] border border-[#E5DFD5] dark:border-[#282828] rounded-xl admin-input text-[#1F1B16] dark:text-white focus:outline-none focus:border-[#E4572E]"
+                />
+              </div>
+            </div>
 
-            <!-- BOTÓN INSERTAR VIDEO / IFRAME -->
-            <button 
-              type="button" 
-              id="insertVideoIframeBtn" 
-              class="toolbar-special-btn inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#2F4B3A]/10 hover:bg-[#2F4B3A]/20 dark:bg-[#2F4B3A]/20 text-[#2F4B3A] dark:text-[#A7C7B3] border border-[#2F4B3A]/30 font-semibold text-xs transition-all cursor-pointer shadow-xs"
-              title="Inserta un contenedor responsive de YouTube / Vimeo con código <iframe>"
-            >
-              <svg class="w-3.5 h-3.5 text-[#2F4B3A] dark:text-[#A7C7B3]" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M14.752 11.168l-3.197-2.132A1 1 0 0010 9.87v4.263a1 1 0 001.555.832l3.197-2.132a1 1 0 000-1.664z" />
-                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
-              </svg>
-              <span>+ Video &lt;iframe&gt;</span>
-            </button>
+            <div id="videoPreviewWrap" class="hidden space-y-2">
+              <div class="flex items-center justify-between gap-2">
+                <span id="videoProviderBadge" class="admin-badge px-2.5 py-0.5 rounded-full bg-[#2F4B3A]/15 text-[#2F4B3A] dark:text-[#A7C7B3] border border-[#2F4B3A]/30">
+                  YouTube
+                </span>
+                <span class="admin-micro text-[#78716A] dark:text-neutral-400">
+                  Vista previa en vivo
+                </span>
+              </div>
+              <div class="aspect-video w-full max-w-xl rounded-xl overflow-hidden bg-black border border-[#E5DFD5] dark:border-[#282828]">
+                <iframe
+                  id="videoPreviewIframe"
+                  src=""
+                  title="Vista previa del video"
+                  class="w-full h-full border-0"
+                  loading="lazy"
+                  referrerpolicy="strict-origin-when-cross-origin"
+                  allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
+                  allowfullscreen
+                ></iframe>
+              </div>
+            </div>
+
+            <div class="flex items-center justify-end gap-3 pt-3 border-t border-[#E5DFD5] dark:border-[#282828]">
+              <button
+                type="button"
+                id="insertVideoBlockBtn"
+                disabled
+                class="px-4 py-2 rounded-xl bg-[#2F4B3A] hover:bg-[#253C2E] text-white text-xs font-semibold transition-colors cursor-pointer disabled:opacity-40 disabled:pointer-events-none"
+              >
+                Insertar video en el artículo
+              </button>
+            </div>
           </div>
 
-          <!-- Editor Textarea Area -->
+          <!-- PANEL GESTOR DE CARRUSEL DE IMÁGENES -->
+          <div
+            id="carouselBuilderPanel"
+            class="hidden p-4 sm:p-5 rounded-2xl bg-white dark:bg-[#181818] border border-[#E5DFD5] dark:border-[#282828] space-y-4 shadow-sm"
+          >
+            <div class="flex items-center justify-between gap-3">
+              <div>
+                <h4 class="admin-section-title text-[#1F1B16] dark:text-white">
+                  Gestor de Carrusel Deslizable
+                </h4>
+                <p class="admin-helper-text text-[#78716A] dark:text-neutral-400">
+                  Sube varias imágenes o agrega URLs, reordénalas y edita su pie de foto antes de insertarlas.
+                </p>
+              </div>
+              <button
+                type="button"
+                id="closeCarouselBuilderBtn"
+                class="p-1.5 rounded-lg text-[#78716A] hover:text-[#1F1B16] dark:text-neutral-400 dark:hover:text-white hover:bg-[#FAF6F0] dark:hover:bg-[#222222] transition-colors cursor-pointer"
+                aria-label="Cerrar gestor de carrusel"
+              >
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12" />
+                </svg>
+              </button>
+            </div>
+
+            <div class="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5">
+              <input
+                type="file"
+                id="carouselFilesInput"
+                multiple
+                accept="image/jpeg,image/png,image/webp,image/gif,image/avif"
+                class="hidden"
+              />
+              <button
+                type="button"
+                id="carouselSelectFilesBtn"
+                class="inline-flex items-center justify-center gap-2 px-4 py-2 rounded-xl bg-[#E4572E] hover:bg-[#CF4821] text-white text-xs font-semibold transition-colors cursor-pointer shrink-0"
+              >
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12" />
+                </svg>
+                <span>Subir Imágenes</span>
+              </button>
+
+              <div class="flex flex-1 items-center gap-2">
+                <input
+                  type="text"
+                  id="carouselManualUrlInput"
+                  placeholder="O pega URL de imagen (https://...)"
+                  class="flex-1 px-3 py-2 bg-[#FAF6F0] dark:bg-[#141414] border border-[#E5DFD5] dark:border-[#282828] rounded-xl admin-input text-[#1F1B16] dark:text-white focus:outline-none focus:border-[#E4572E]"
+                />
+                <button
+                  type="button"
+                  id="carouselAddUrlBtn"
+                  class="px-3 py-2 rounded-xl bg-[#FAF6F0] hover:bg-[#F5EFE6] dark:bg-[#222222] dark:hover:bg-[#2a2a2a] border border-[#E5DFD5] dark:border-[#282828] text-xs font-semibold text-[#1F1B16] dark:text-white cursor-pointer shrink-0"
+                >
+                  Añadir URL
+                </button>
+              </div>
+            </div>
+
+            <div id="carouselUploadStatus" class="hidden items-center gap-2 text-xs font-medium text-[#E4572E]">
+              <span class="w-4 h-4 border-2 border-[#E4572E] border-t-transparent rounded-full animate-spin"></span>
+              <span id="carouselUploadStatusText">Subiendo imágenes...</span>
+            </div>
+
+            <div id="carouselSlidesList" class="space-y-2.5 max-h-60 overflow-y-auto custom-scrollbar"></div>
+
+            <div class="flex items-center justify-between gap-3 pt-3 border-t border-[#E5DFD5] dark:border-[#282828]">
+              <span id="carouselSlidesCount" class="admin-helper-text text-[#78716A] dark:text-neutral-400">
+                0 imágenes agregadas (se recomienda 2 o más).
+              </span>
+              <button
+                type="button"
+                id="insertCarouselBlockBtn"
+                disabled
+                class="px-4 py-2 rounded-xl bg-[#2F4B3A] hover:bg-[#253C2E] text-white text-xs font-semibold transition-colors cursor-pointer disabled:opacity-40 disabled:pointer-events-none"
+              >
+                Insertar carrusel en el artículo
+              </button>
+            </div>
+          </div>
+
+          <!-- PANEL INSERTAR FRAGMENTO DE AUDIO -->
+          <div
+            id="audioBuilderPanel"
+            class="hidden p-4 sm:p-5 rounded-2xl bg-white dark:bg-[#181818] border border-[#E5DFD5] dark:border-[#282828] space-y-4 shadow-sm"
+          >
+            <div class="flex items-center justify-between gap-3">
+              <div>
+                <h4 class="admin-section-title text-[#1F1B16] dark:text-white">
+                  Insertar Fragmento de Audio
+                </h4>
+                <p class="admin-helper-text text-[#78716A] dark:text-neutral-400">
+                  Sube un audio (MP3, OGG, WAV, M4A &mdash; máx. 25 MB) o pega una URL directa.
+                </p>
+              </div>
+              <button
+                type="button"
+                id="closeAudioBuilderBtn"
+                class="p-1.5 rounded-lg text-[#78716A] hover:text-[#1F1B16] dark:text-neutral-400 dark:hover:text-white hover:bg-[#FAF6F0] dark:hover:bg-[#222222] transition-colors cursor-pointer"
+                aria-label="Cerrar panel de audio"
+              >
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12" />
+                </svg>
+              </button>
+            </div>
+
+            <div class="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5">
+              <input
+                type="file"
+                id="audioFileInput"
+                accept="audio/mpeg,audio/mp3,audio/ogg,audio/wav,audio/x-wav,audio/mp4,audio/x-m4a,audio/aac,.mp3,.ogg,.wav,.m4a"
+                class="hidden"
+              />
+              <button
+                type="button"
+                id="audioSelectFileBtn"
+                class="inline-flex items-center justify-center gap-2 px-4 py-2 rounded-xl bg-[#E4572E] hover:bg-[#CF4821] text-white text-xs font-semibold transition-colors cursor-pointer shrink-0"
+              >
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12" />
+                </svg>
+                <span>Subir Audio</span>
+              </button>
+
+              <input
+                type="text"
+                id="audioUrlInput"
+                placeholder="O pega la URL pública del audio (.mp3, .ogg, .wav, .m4a)"
+                class="flex-1 px-3 py-2 bg-[#FAF6F0] dark:bg-[#141414] border border-[#E5DFD5] dark:border-[#282828] rounded-xl admin-input text-[#1F1B16] dark:text-white focus:outline-none focus:border-[#E4572E]"
+              />
+            </div>
+
+            <div id="audioUploadStatus" class="hidden items-center gap-2 text-xs font-medium text-[#E4572E]">
+              <span class="w-4 h-4 border-2 border-[#E4572E] border-t-transparent rounded-full animate-spin"></span>
+              <span>Subiendo archivo de audio...</span>
+            </div>
+
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div>
+                <label for="audioTitleInput" class="block admin-label text-[#1F1B16] dark:text-neutral-200 mb-1">
+                  Título del fragmento <span class="text-[#78716A] dark:text-neutral-400 font-normal">(Opcional)</span>
+                </label>
+                <input
+                  type="text"
+                  id="audioTitleInput"
+                  placeholder="Ej. Paisaje sonoro — Calle 26"
+                  class="w-full px-3 py-2 bg-[#FAF6F0] dark:bg-[#141414] border border-[#E5DFD5] dark:border-[#282828] rounded-xl admin-input text-[#1F1B16] dark:text-white focus:outline-none focus:border-[#E4572E]"
+                />
+              </div>
+              <div>
+                <label for="audioCaptionInput" class="block admin-label text-[#1F1B16] dark:text-neutral-200 mb-1">
+                  Pie / descripción <span class="text-[#78716A] dark:text-neutral-400 font-normal">(Opcional)</span>
+                </label>
+                <input
+                  type="text"
+                  id="audioCaptionInput"
+                  placeholder="Ej. Grabación de campo, 2026"
+                  class="w-full px-3 py-2 bg-[#FAF6F0] dark:bg-[#141414] border border-[#E5DFD5] dark:border-[#282828] rounded-xl admin-input text-[#1F1B16] dark:text-white focus:outline-none focus:border-[#E4572E]"
+                />
+              </div>
+            </div>
+
+            <div id="audioPreviewWrap" class="hidden p-3 rounded-xl bg-[#FAF6F0] dark:bg-[#141414] border border-[#E5DFD5] dark:border-[#282828]">
+              <audio id="audioPreviewPlayer" controls preload="metadata" class="w-full h-10"></audio>
+            </div>
+
+            <div class="flex items-center justify-end gap-3 pt-3 border-t border-[#E5DFD5] dark:border-[#282828]">
+              <button
+                type="button"
+                id="insertAudioBlockBtn"
+                disabled
+                class="px-4 py-2 rounded-xl bg-[#2F4B3A] hover:bg-[#253C2E] text-white text-xs font-semibold transition-colors cursor-pointer disabled:opacity-40 disabled:pointer-events-none"
+              >
+                Insertar audio en el artículo
+              </button>
+            </div>
+          </div>
+
+          <!-- Editor WYSIWYG Area -->
           <div id="editorInputArea" class="relative">
-            <textarea 
-              id="postContentInput" 
-              name="content" 
-              rows="14" 
-              placeholder="Escribe aquí el cuerpo del artículo o ensayo...
-
-## I. Introducción estética
-El asfalto húmedo refracta las luces mortecinas del atardecer...
-
-> «La memoria inmaterial no busca catalogar certezas, sino registrar la fragilidad.»
-
-Puedes insertar código <iframe> para videos de YouTube, listas y subtítulos." 
-              class="w-full p-4 sm:p-5 bg-white dark:bg-[#181818] border border-[#E5DFD5] dark:border-[#282828] focus:border-[#E4572E] dark:focus:border-[#E4572E] rounded-2xl text-xs sm:text-sm font-mono text-[#1F1B16] dark:text-neutral-200 placeholder-[#A8A29E] dark:placeholder-neutral-600 focus:outline-none focus:ring-1 focus:ring-[#E4572E] transition-all resize-y leading-relaxed custom-scrollbar shadow-inner"
+            <textarea
+              id="postContentInput"
+              name="content"
+              class="hidden"
+              aria-hidden="true"
             ></textarea>
 
+            <EditorialRichEditor client:only="react" />
+
             <!-- Loading overlay when secondary image is uploading -->
-            <div id="secondaryImageUploadingOverlay" class="hidden absolute inset-0 bg-[#FAF6F0]/85 dark:bg-[#111111]/85 backdrop-blur-xs rounded-2xl flex items-center justify-center gap-3 text-[#E4572E] text-xs font-semibold">
+            <div id="secondaryImageUploadingOverlay" class="hidden absolute inset-0 z-20 bg-[#FAF6F0]/85 dark:bg-[#111111]/85 backdrop-blur-xs rounded-2xl flex items-center justify-center gap-3 text-[#E4572E] text-xs font-semibold">
               <span class="w-5 h-5 border-2 border-[#E4572E] border-t-transparent rounded-full animate-spin"></span>
-              <span>Subiendo imagen secundaria a Supabase (blog-media)...</span>
+              <span>Subiendo imagen secundaria...</span>
             </div>
           </div>
 
           <!-- Live Preview Container (hidden by default) -->
-          <div 
-            id="editorPreviewArea" 
-            class="hidden p-6 sm:p-8 bg-white dark:bg-[#181818] border border-[#E5DFD5] dark:border-[#282828] rounded-2xl min-h-[320px] max-h-[500px] overflow-y-auto custom-scrollbar text-[#1F1B16] dark:text-neutral-200 leading-relaxed space-y-4 shadow-xs"
+          <div
+            id="editorPreviewArea"
+            class="hidden rounded-2xl border border-[#282828] bg-[#111111] text-slate-100 overflow-hidden shadow-lg"
           >
+            <div class="px-4 py-2.5 bg-[#181818] border-b border-[#282828] flex items-center justify-between gap-3">
+              <div class="flex items-center gap-2 min-w-0">
+                <span class="w-2 h-2 rounded-full bg-[#E4572E] shrink-0"></span>
+                <span class="admin-micro uppercase tracking-widest text-neutral-400 truncate">
+                  Vista previa fiel de la landing pública
+                </span>
+              </div>
+              <span id="previewUrlBadge" class="admin-micro font-mono text-neutral-400 truncate max-w-[240px]">
+                /blog/nuevo-articulo
+              </span>
+            </div>
             <!-- Injected via JS preview generator -->
-            <div id="livePreviewContent" class="prose dark:prose-invert max-w-none"></div>
+            <div
+              id="livePreviewContent"
+              class="max-h-[65vh] overflow-y-auto custom-scrollbar bg-[#111111] text-slate-100"
+            ></div>
           </div>
         </div>
 
@@ -464,16 +740,16 @@ Puedes insertar código <iframe> para videos de YouTube, listas y subtítulos."
 
     </div>
 
-    <!-- MODAL FOOTER (Acciones con Button.astro) -->
+    <!-- MODAL FOOTER (Acciones con Button.astro — Flujo Borrador/Archivo primero) -->
     <div class="px-6 sm:px-8 py-4 bg-white dark:bg-[#141414] border-t border-[#E5DFD5] dark:border-[#282828] flex flex-col sm:flex-row sm:items-center justify-between gap-3 shrink-0 transition-colors">
       <!-- Status Hint -->
       <div class="flex items-center gap-2 text-xs text-[#78716A] dark:text-neutral-400">
-        <span class="w-2 h-2 rounded-full bg-[#2F4B3A]"></span>
-        <span id="footerStatusHint">Elige guardar como borrador o publicar directamente en el sitio.</span>
+        <span class="w-2 h-2 rounded-full bg-[#2F4B3A] shrink-0"></span>
+        <span id="footerStatusHint">Guarda como borrador o archiva; la publicación se aprueba desde la tabla principal.</span>
       </div>
 
       <!-- Action Buttons -->
-      <div class="flex items-center justify-end gap-3">
+      <div class="flex items-center justify-end gap-2.5 flex-wrap">
         <!-- Cancelar -->
         <Button 
           variant="ghost" 
@@ -483,19 +759,7 @@ Puedes insertar código <iframe> para videos de YouTube, listas y subtítulos."
           Cancelar
         </Button>
 
-        <!-- Guardar Borrador (Editorial Neutro / Secundario) -->
-        <Button 
-          variant="secondary" 
-          id="saveDraftBtn"
-          size="md"
-        >
-          <svg class="w-4 h-4 text-[#78716A] dark:text-neutral-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 7H5a2 2 0 00-2 2v9a2 2 0 002 2h14a2 2 0 002-2V9a2 2 0 00-2-2h-3m-1 4l-3 3m0 0l-3-3m3 3V4" />
-          </svg>
-          <span class="btn-text">Guardar Borrador</span>
-        </Button>
-
-        <!-- Archivar (Neutro Outline) -->
+        <!-- Archivar (Neutro Ghost) -->
         <Button 
           variant="ghost" 
           id="archivePostBtn"
@@ -507,17 +771,29 @@ Puedes insertar código <iframe> para videos de YouTube, listas y subtítulos."
           <span class="btn-text">Archivar</span>
         </Button>
 
-        <!-- Publicar Ahora (Naranja Quemado Primario) -->
+        <!-- Guardar Borrador / Pasar a Borrador -->
         <Button 
           variant="primary" 
-          id="publishNowBtn"
+          id="saveDraftBtn"
           size="md"
         >
-          <svg class="w-4 h-4 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
-            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z" />
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 7H5a2 2 0 00-2 2v9a2 2 0 002 2h14a2 2 0 002-2V9a2 2 0 00-2-2h-3m-1 4l-3 3m0 0l-3-3m3 3V4" />
           </svg>
-          <span class="btn-text">Publicar Ahora</span>
+          <span class="btn-text">Guardar Borrador</span>
+        </Button>
+
+        <!-- Guardar Cambios (solo visible al editar un artículo ya publicado) -->
+        <Button 
+          variant="primary" 
+          id="savePublishedBtn"
+          size="md"
+          class="hidden"
+        >
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7" />
+          </svg>
+          <span class="btn-text">Guardar cambios</span>
         </Button>
       </div>
     </div>
@@ -525,6 +801,28 @@ Puedes insertar código <iframe> para videos de YouTube, listas y subtítulos."
 </div>
 
 <script>
+  import { initPostCarousels } from '../../lib/postCarousel';
+  import { confirmAdminDialog, isAdminConfirmOpen } from '../../lib/adminConfirm';
+  import { refreshAdminSelect, closeAllAdminSelects } from '../../lib/adminSelect';
+  import { showAdminToast, type AdminToastVariant } from '../../lib/adminToast';
+  import { EDITORIAL_PROSE_CLASSES, renderEditorialMarkdown } from '../../lib/markdownRenderer';
+  import { calculateReadingTime } from '../../lib/customPosts';
+  import { parseVideoEmbedUrl } from '../../lib/videoEmbed';
+  import {
+    configureEditorialEditorHandlers,
+    getEditorialEditorHtml,
+    insertEditorialAudio,
+    insertEditorialCarousel,
+    insertEditorialImage,
+    insertEditorialVideo,
+    loadEditorialEditorContent,
+  } from '../../lib/editorialEditorBridge';
+  import {
+    ADMIN_DRAFT_RESUME_EVENT,
+    createFormDraftManager,
+    type StoredFormDraft,
+  } from '../../lib/formDraftManager';
+
   // ─── Referencias DOM ──────────────────────────────────────────────────────────
   const modal = document.getElementById('publicationEditorModal') as HTMLElement;
   const modalCard = document.getElementById('publicationEditorModalCard') as HTMLElement;
@@ -550,7 +848,13 @@ Puedes insertar código <iframe> para videos de YouTube, listas y subtítulos."
   const authorSocialInput = document.getElementById('postAuthorSocialInput') as HTMLInputElement;
   const openCreateAuthorBtn = document.getElementById('openCreateAuthorFromEditorBtn') as HTMLButtonElement;
 
-  const categoryInput = document.getElementById('postCategoryInput') as HTMLInputElement;
+  const categorySelect = document.getElementById('postCategorySelect') as HTMLSelectElement;
+  const toggleCreateCategoryBtn = document.getElementById('toggleCreateCategoryBtn') as HTMLButtonElement;
+  const inlineCreateCategoryBox = document.getElementById('inlineCreateCategoryBox') as HTMLElement;
+  const inlineCategoryNameInput = document.getElementById('inlineCategoryNameInput') as HTMLInputElement;
+  const inlineCategoryNotice = document.getElementById('inlineCategoryNotice') as HTMLElement;
+  const cancelInlineCategoryBtn = document.getElementById('cancelInlineCategoryBtn') as HTMLButtonElement;
+  const saveInlineCategoryBtn = document.getElementById('saveInlineCategoryBtn') as HTMLButtonElement;
   const subtitleInput = document.getElementById('postSubtitleInput') as HTMLTextAreaElement;
   const contentInput = document.getElementById('postContentInput') as HTMLTextAreaElement;
 
@@ -568,11 +872,43 @@ Puedes insertar código <iframe> para videos de YouTube, listas y subtítulos."
   const manualHeroUrlContainer = document.getElementById('manualHeroUrlContainer') as HTMLElement;
   const manualHeroUrlInput = document.getElementById('manualHeroUrlInput') as HTMLInputElement;
 
-  // Secondary Image & Video
-  const insertSecondaryImageBtn = document.getElementById('insertSecondaryImageBtn') as HTMLButtonElement;
+  // Secondary Image, Video, Carousel & Audio
   const secondaryImageFileInput = document.getElementById('secondaryImageFileInput') as HTMLInputElement;
   const secondaryImageUploadingOverlay = document.getElementById('secondaryImageUploadingOverlay') as HTMLElement;
-  const insertVideoIframeBtn = document.getElementById('insertVideoIframeBtn') as HTMLButtonElement;
+
+  const videoBuilderPanel = document.getElementById('videoBuilderPanel') as HTMLElement;
+  const closeVideoBuilderBtn = document.getElementById('closeVideoBuilderBtn') as HTMLButtonElement;
+  const videoSourceInput = document.getElementById('videoSourceInput') as HTMLInputElement;
+  const videoValidationNotice = document.getElementById('videoValidationNotice') as HTMLElement;
+  const videoCaptionInput = document.getElementById('videoCaptionInput') as HTMLInputElement;
+  const videoPreviewWrap = document.getElementById('videoPreviewWrap') as HTMLElement;
+  const videoProviderBadge = document.getElementById('videoProviderBadge') as HTMLElement;
+  const videoPreviewIframe = document.getElementById('videoPreviewIframe') as HTMLIFrameElement;
+  const insertVideoBlockBtn = document.getElementById('insertVideoBlockBtn') as HTMLButtonElement;
+
+  const carouselBuilderPanel = document.getElementById('carouselBuilderPanel') as HTMLElement;
+  const closeCarouselBuilderBtn = document.getElementById('closeCarouselBuilderBtn') as HTMLButtonElement;
+  const carouselFilesInput = document.getElementById('carouselFilesInput') as HTMLInputElement;
+  const carouselSelectFilesBtn = document.getElementById('carouselSelectFilesBtn') as HTMLButtonElement;
+  const carouselManualUrlInput = document.getElementById('carouselManualUrlInput') as HTMLInputElement;
+  const carouselAddUrlBtn = document.getElementById('carouselAddUrlBtn') as HTMLButtonElement;
+  const carouselUploadStatus = document.getElementById('carouselUploadStatus') as HTMLElement;
+  const carouselUploadStatusText = document.getElementById('carouselUploadStatusText') as HTMLElement;
+  const carouselSlidesList = document.getElementById('carouselSlidesList') as HTMLElement;
+  const carouselSlidesCount = document.getElementById('carouselSlidesCount') as HTMLElement;
+  const insertCarouselBlockBtn = document.getElementById('insertCarouselBlockBtn') as HTMLButtonElement;
+
+  const audioBuilderPanel = document.getElementById('audioBuilderPanel') as HTMLElement;
+  const closeAudioBuilderBtn = document.getElementById('closeAudioBuilderBtn') as HTMLButtonElement;
+  const audioFileInput = document.getElementById('audioFileInput') as HTMLInputElement;
+  const audioSelectFileBtn = document.getElementById('audioSelectFileBtn') as HTMLButtonElement;
+  const audioUrlInput = document.getElementById('audioUrlInput') as HTMLInputElement;
+  const audioUploadStatus = document.getElementById('audioUploadStatus') as HTMLElement;
+  const audioTitleInput = document.getElementById('audioTitleInput') as HTMLInputElement;
+  const audioCaptionInput = document.getElementById('audioCaptionInput') as HTMLInputElement;
+  const audioPreviewWrap = document.getElementById('audioPreviewWrap') as HTMLElement;
+  const audioPreviewPlayer = document.getElementById('audioPreviewPlayer') as HTMLAudioElement;
+  const insertAudioBlockBtn = document.getElementById('insertAudioBlockBtn') as HTMLButtonElement;
 
   // Tabs & Preview
   const tabEditorBtn = document.getElementById('tabEditorBtn') as HTMLButtonElement;
@@ -580,18 +916,135 @@ Puedes insertar código <iframe> para videos de YouTube, listas y subtítulos."
   const editorInputArea = document.getElementById('editorInputArea') as HTMLElement;
   const editorPreviewArea = document.getElementById('editorPreviewArea') as HTMLElement;
   const livePreviewContent = document.getElementById('livePreviewContent') as HTMLElement;
-  const editorToolbar = document.getElementById('editorToolbar') as HTMLElement;
-
-  // Category Chips
-  const categoryChips = document.querySelectorAll('.category-chip') as NodeListOf<HTMLButtonElement>;
+  const previewUrlBadge = document.getElementById('previewUrlBadge') as HTMLElement | null;
 
   // Action Buttons
   const saveDraftBtn = document.getElementById('saveDraftBtn') as HTMLButtonElement;
   const archivePostBtn = document.getElementById('archivePostBtn') as HTMLButtonElement;
-  const publishNowBtn = document.getElementById('publishNowBtn') as HTMLButtonElement;
+  const savePublishedBtn = document.getElementById('savePublishedBtn') as HTMLButtonElement;
+  const footerStatusHint = document.getElementById('footerStatusHint') as HTMLElement | null;
+  const canPublishPosts = modal?.getAttribute('data-can-publish') === 'true';
+
+  type EditorialPostStatus = 'publicado' | 'borrador' | 'archivado';
+
+  function normalizePostStatus(raw?: string | null): EditorialPostStatus {
+    const val = (raw || '').trim().toLowerCase();
+    if (val === 'publicado' || val === 'published') return 'publicado';
+    if (val === 'archivado' || val === 'archived') return 'archivado';
+    return 'borrador';
+  }
+
+  function getDefaultFooterHint(status: EditorialPostStatus): string {
+    if (status === 'publicado') {
+      return 'Artículo publicado: guarda cambios manteniendo su estado, pásalo a borrador o archívalo.';
+    }
+    return canPublishPosts
+      ? 'Guarda como borrador o archiva; la publicación se aprueba desde la tabla principal.'
+      : 'Guarda como borrador para revisión editorial; quedará en espera de aprobación.';
+  }
 
   let isAutoSlug = true;
   let currentEditingSlug: string | null = null;
+  let currentEditingStatus: EditorialPostStatus = 'borrador';
+  let openSessionSeq = 0;
+  let authorSelectionTouched = false;
+  let isConfirmingClose = false;
+
+  const PRIMARY_BTN_CLASSES = ['bg-[#E4572E]', 'hover:bg-[#CF4821]', 'text-white', 'border-[#E4572E]'];
+  const SECONDARY_BTN_CLASSES = [
+    'bg-white',
+    'dark:bg-[#181818]',
+    'hover:bg-neutral-100',
+    'dark:hover:bg-[#222222]',
+    'text-[#1F1B16]',
+    'dark:text-[#FAF6F0]',
+    'border-[#E5DFD5]',
+    'dark:border-[#282828]',
+    'hover:border-[#E4572E]/50',
+    'dark:hover:border-[#E4572E]/50',
+  ];
+
+  function updateFooterForStatus(status: EditorialPostStatus) {
+    const isPublishedEdit = status === 'publicado';
+    const draftTextEl = saveDraftBtn?.querySelector('.btn-text');
+
+    if (savePublishedBtn) {
+      savePublishedBtn.classList.toggle('hidden', !isPublishedEdit);
+    }
+
+    if (saveDraftBtn) {
+      if (isPublishedEdit) {
+        saveDraftBtn.classList.remove(...PRIMARY_BTN_CLASSES);
+        saveDraftBtn.classList.add(...SECONDARY_BTN_CLASSES);
+        if (draftTextEl) draftTextEl.textContent = 'Pasar a Borrador';
+      } else {
+        saveDraftBtn.classList.remove(...SECONDARY_BTN_CLASSES);
+        saveDraftBtn.classList.add(...PRIMARY_BTN_CLASSES);
+        if (draftTextEl) draftTextEl.textContent = 'Guardar Borrador';
+      }
+    }
+
+    if (footerStatusHint) {
+      footerStatusHint.textContent = getDefaultFooterHint(status);
+    }
+  }
+
+  interface BlogPostDraftData extends Record<string, unknown> {
+    title: string;
+    slug: string;
+    isAutoSlug: boolean;
+    author: string;
+    authorSocial: string;
+    badge: string;
+    subtitle: string;
+    heroImage: string;
+    content: string;
+    editingStatus?: EditorialPostStatus;
+  }
+
+  function getBlogDraftSnapshot(): BlogPostDraftData {
+    return {
+      title: titleInput?.value || '',
+      slug: slugInput?.value || '',
+      isAutoSlug,
+      author: authorInput?.value || authorSelect?.value || '',
+      authorSocial: authorSocialInput?.value || '',
+      badge: categorySelect?.value || '',
+      subtitle: subtitleInput?.value || '',
+      heroImage: heroImageUrlHidden?.value || '',
+      content: contentInput?.value || '',
+      editingStatus: currentEditingStatus,
+    };
+  }
+
+  const draftManager = createFormDraftManager<BlogPostDraftData>({
+    scope: 'blog-post',
+    moduleLabel: 'Blog',
+    returnPath: '/2416f50b-da02-4a5b-86a8-61ae470ed3bd/blog',
+    debounceMs: 700,
+    getSnapshot: getBlogDraftSnapshot,
+    getTitle: (data) => data.title.trim() || 'Artículo sin título',
+    isMeaningful: (data) =>
+      Boolean(
+        data.title.trim() ||
+          data.subtitle.trim() ||
+          data.content.trim() ||
+          data.heroImage.trim() ||
+          data.badge.trim()
+      ),
+    onAutoSaved: (draft) => {
+      if (!footerStatusHint) return;
+      try {
+        const timeStr = new Intl.DateTimeFormat('es-CO', {
+          hour: '2-digit',
+          minute: '2-digit',
+        }).format(new Date(draft.savedAt));
+        footerStatusHint.textContent = `Borrador guardado localmente · ${timeStr}`;
+      } catch {
+        footerStatusHint.textContent = 'Borrador guardado localmente.';
+      }
+    },
+  });
 
   // ─── Generador de Slug ────────────────────────────────────────────────────────
   function slugify(text: string): string {
@@ -631,40 +1084,54 @@ Puedes insertar código <iframe> para videos de YouTube, listas y subtítulos."
     const generated = slugify(titleInput.value) || 'nuevo-articulo';
     slugInput.value = generated;
     if (slugPreviewDisplay) slugPreviewDisplay.textContent = `/blog/${generated}`;
+    draftManager.markChanged();
   });
 
   // ─── Gestión de Autores (API Dinámica) ───────────────────────────────────────
   let loadedAuthors: Array<{ name: string; socialUrl?: string }> = [];
 
-  async function fetchAuthors(preferredAuthorName?: string) {
+  async function fetchAuthors(
+    preferredAuthorName?: string,
+    options?: {
+      preserveSocial?: string;
+      patchBaselineOnResolve?: boolean;
+      sessionSeq?: number;
+    }
+  ) {
     if (!authorSelect) return;
     try {
       const res = await fetch('/api/admin/posts/authors');
       const data = await res.json();
+      if (options?.sessionSeq !== undefined && options.sessionSeq !== openSessionSeq) {
+        return;
+      }
       if (data.success && Array.isArray(data.authors)) {
         loadedAuthors = data.authors;
+        const currentUserChoice = authorSelectionTouched ? authorSelect.value : undefined;
+        const targetAuthor = currentUserChoice || preferredAuthorName;
+
         authorSelect.innerHTML = '';
 
-        if (loadedAuthors.length === 0) {
-          const emptyOpt = document.createElement('option');
-          emptyOpt.value = '';
-          emptyOpt.textContent = 'Sin autores (crea uno)';
-          authorSelect.appendChild(emptyOpt);
-        } else {
-          for (const a of loadedAuthors) {
-            const opt = document.createElement('option');
-            opt.value = a.name;
-            opt.textContent = a.name;
-            if (a.socialUrl) opt.setAttribute('data-social', a.socialUrl);
-            authorSelect.appendChild(opt);
-          }
+        const placeholderOpt = document.createElement('option');
+        placeholderOpt.value = '';
+        placeholderOpt.textContent =
+          loadedAuthors.length === 0 ? 'Sin autores (crea uno)' : 'Seleccionar autor...';
+        authorSelect.appendChild(placeholderOpt);
+
+        for (const a of loadedAuthors) {
+          const opt = document.createElement('option');
+          opt.value = a.name;
+          opt.textContent = a.name;
+          if (a.socialUrl) opt.setAttribute('data-social', a.socialUrl);
+          authorSelect.appendChild(opt);
         }
 
-        // Si se especificó un autor preferido, seleccionarlo o añadirlo temporalmente
-        if (preferredAuthorName) {
+        // Si se especificó un autor preferido, seleccionarlo o añadirlo temporalmente;
+        // en Nuevo Artículo iniciar vacío sin preseleccionar ningún autor.
+        if (targetAuthor) {
           let found = false;
           for (let i = 0; i < authorSelect.options.length; i++) {
-            if (authorSelect.options[i].value.toLowerCase() === preferredAuthorName.toLowerCase()) {
+            if (authorSelect.options[i].value.toLowerCase() === targetAuthor.toLowerCase()) {
               authorSelect.selectedIndex = i;
               found = true;
               break;
@@ -672,16 +1139,30 @@ Puedes insertar código <iframe> para videos de YouTube, listas y subtítulos."
           }
           if (!found) {
             const opt = document.createElement('option');
-            opt.value = preferredAuthorName;
-            opt.textContent = preferredAuthorName;
+            opt.value = targetAuthor;
+            opt.textContent = targetAuthor;
             authorSelect.appendChild(opt);
-            authorSelect.value = preferredAuthorName;
+            authorSelect.value = targetAuthor;
           }
-        } else if (authorSelect.options.length > 0) {
+        } else {
           authorSelect.selectedIndex = 0;
+          authorSelect.value = '';
         }
 
         syncAuthorSelection();
+
+        if (!authorSelectionTouched && options?.preserveSocial !== undefined && authorSocialInput) {
+          authorSocialInput.value = options.preserveSocial;
+        }
+
+        refreshAdminSelect(authorSelect);
+
+        if (options?.patchBaselineOnResolve) {
+          draftManager.patchBaseline({
+            author: authorInput?.value || authorSelect.value || '',
+            authorSocial: authorSocialInput?.value || '',
+          });
+        }
       }
     } catch (err) {
       console.warn('Error al cargar autores:', err);
@@ -690,7 +1171,13 @@ Puedes insertar código <iframe> para videos de YouTube, listas y subtítulos."
 
   // Sincronizar selección de autor con inputs correspondientes
   authorSelect?.addEventListener('change', () => {
+    authorSelectionTouched = true;
     syncAuthorSelection();
+    draftManager.markChanged();
+  });
+
+  authorSocialInput?.addEventListener('input', () => {
+    authorSelectionTouched = true;
   });
 
   function syncAuthorSelection() {
@@ -719,39 +1206,247 @@ Puedes insertar código <iframe> para videos de YouTube, listas y subtítulos."
   window.addEventListener('author-created', (e: any) => {
     const created = e.detail;
     if (created && created.name) {
-      fetchAuthors(created.name);
+      authorSelectionTouched = true;
+      fetchAuthors(created.name).then(() => {
+        draftManager.markChanged();
+      });
     }
   });
 
-  // ─── Category Chips ───────────────────────────────────────────────────────────
-  categoryChips.forEach((chip) => {
-    chip.addEventListener('click', () => {
-      const cat = chip.getAttribute('data-cat') || '';
-      if (categoryInput) categoryInput.value = cat;
-    });
+  // ─── Selector de Categoría + Popover "+ Crear categoría" ─────────────────────
+  function closeInlineCategoryBox() {
+    if (inlineCreateCategoryBox) inlineCreateCategoryBox.classList.add('hidden');
+    if (inlineCategoryNameInput) inlineCategoryNameInput.value = '';
+    if (inlineCategoryNotice) {
+      inlineCategoryNotice.classList.add('hidden');
+      inlineCategoryNotice.textContent = '';
+    }
+  }
+
+  function ensureAndSelectCategory(rawName: string): string {
+    const normalized = rawName.trim().replace(/\s+/g, ' ').toUpperCase();
+    if (!categorySelect || !normalized) return normalized;
+
+    let foundIndex = -1;
+    for (let i = 0; i < categorySelect.options.length; i++) {
+      const optVal = categorySelect.options[i].value.trim();
+      if (optVal && optVal.toLowerCase() === normalized.toLowerCase()) {
+        foundIndex = i;
+        break;
+      }
+    }
+
+    if (foundIndex >= 0) {
+      categorySelect.selectedIndex = foundIndex;
+      refreshAdminSelect(categorySelect);
+      return categorySelect.options[foundIndex].value;
+    }
+
+    const opt = document.createElement('option');
+    opt.value = normalized;
+    opt.textContent = normalized;
+
+    const existingOptions = Array.from(categorySelect.options).slice(1);
+    const insertBeforeOpt = existingOptions.find(
+      (existing) => existing.textContent?.localeCompare(normalized, 'es', { sensitivity: 'base' })! > 0
+    );
+
+    if (insertBeforeOpt) {
+      categorySelect.insertBefore(opt, insertBeforeOpt);
+    } else {
+      categorySelect.appendChild(opt);
+    }
+
+    categorySelect.value = normalized;
+    refreshAdminSelect(categorySelect);
+    return normalized;
+  }
+
+  function handleCreateCategory() {
+    const val = inlineCategoryNameInput?.value.trim() || '';
+    if (!val) {
+      if (inlineCategoryNotice) {
+        inlineCategoryNotice.textContent = 'Ingresa un nombre';
+        inlineCategoryNotice.classList.remove('hidden');
+      }
+      inlineCategoryNameInput?.focus();
+      return;
+    }
+
+    const created = ensureAndSelectCategory(val);
+    categorySelect?.dispatchEvent(new Event('change', { bubbles: true }));
+    window.dispatchEvent(
+      new CustomEvent('blog-category-created', {
+        detail: { name: created },
+      })
+    );
+    showToast(`Categoría «${created}» agregada.`);
+
+    closeInlineCategoryBox();
+    const triggerEl = categorySelect?.nextElementSibling as HTMLElement | null;
+    if (triggerEl?.classList.contains('admin-select-trigger')) {
+      triggerEl.focus();
+    } else {
+      categorySelect?.focus();
+    }
+  }
+
+  toggleCreateCategoryBtn?.addEventListener('click', (e) => {
+    e.stopPropagation();
+    if (!inlineCreateCategoryBox) return;
+
+    const isHidden = inlineCreateCategoryBox.classList.contains('hidden');
+    if (isHidden) {
+      inlineCreateCategoryBox.classList.remove('hidden');
+      if (inlineCategoryNotice) {
+        inlineCategoryNotice.classList.add('hidden');
+        inlineCategoryNotice.textContent = '';
+      }
+      setTimeout(() => inlineCategoryNameInput?.focus(), 50);
+    } else {
+      closeInlineCategoryBox();
+    }
+  });
+
+  cancelInlineCategoryBtn?.addEventListener('click', (e) => {
+    e.stopPropagation();
+    closeInlineCategoryBox();
+  });
+
+  inlineCreateCategoryBox?.addEventListener('click', (e) => {
+    e.stopPropagation();
+  });
+
+  document.addEventListener('click', (e) => {
+    if (
+      inlineCreateCategoryBox &&
+      !inlineCreateCategoryBox.classList.contains('hidden') &&
+      !inlineCreateCategoryBox.contains(e.target as Node) &&
+      !toggleCreateCategoryBtn?.contains(e.target as Node)
+    ) {
+      closeInlineCategoryBox();
+    }
+  });
+
+  saveInlineCategoryBtn?.addEventListener('click', handleCreateCategory);
+
+  inlineCategoryNameInput?.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') {
+      e.preventDefault();
+      handleCreateCategory();
+    } else if (e.key === 'Escape') {
+      e.preventDefault();
+      e.stopPropagation();
+      closeInlineCategoryBox();
+    }
   });
 
   // ─── Modal Open / Close ───────────────────────────────────────────────────────
-  function openModal(postData?: {
-    slug?: string;
-    title?: string;
-    subtitle?: string;
-    badge?: string;
-    author?: string;
-    authorSocial?: string;
-    heroImage?: string;
-    content?: string;
-    status?: 'published' | 'draft' | string;
-  }) {
-    showAlert(''); // Limpiar alertas previas
-    switchTab('editor');
+  function openModal(
+    postData?: {
+      slug?: string;
+      title?: string;
+      subtitle?: string;
+      badge?: string;
+      author?: string;
+      authorSocial?: string;
+      heroImage?: string;
+      content?: string;
+      status?: 'published' | 'draft' | string;
+    },
+    options?: {
+      resumedDraft?: StoredFormDraft<BlogPostDraftData>;
+    }
+  ) {
+    const sessionSeq = ++openSessionSeq;
+    authorSelectionTouched = false;
+    isConfirmingClose = false;
 
-    if (postData && postData.title) {
+    showAlert(''); // Limpiar alertas previas
+    closeInlineCategoryBox();
+    closeAllAdminSelects();
+    manualSlugContainer?.classList.add('hidden');
+    manualHeroUrlContainer?.classList.add('hidden');
+    switchTab('editor');
+    resetVideoBuilder();
+    resetCarouselBuilder();
+    resetAudioBuilder();
+    videoBuilderPanel?.classList.add('hidden');
+    carouselBuilderPanel?.classList.add('hidden');
+    audioBuilderPanel?.classList.add('hidden');
+
+    if (options?.resumedDraft) {
+      const draft = options.resumedDraft;
+      const d = draft.data;
+      const isEdit = draft.mode === 'edit';
+
+      currentEditingSlug = draft.entityKey;
+      currentEditingStatus = isEdit ? normalizePostStatus(d.editingStatus) : 'borrador';
+      updateFooterForStatus(currentEditingStatus);
+      isAutoSlug = Boolean(d.isAutoSlug);
+      modalTitle.textContent = isEdit
+        ? `Editar Artículo: «${d.title || 'Sin título'}»`
+        : 'Nuevo Artículo del Blog';
+      modalModeBadge.textContent = isEdit ? 'Editando Borrador Recuperado' : 'Borrador Recuperado';
+      modalModeBadge.className =
+        'text-[10px] px-2.5 py-0.5 rounded-full font-bold bg-[#F2B134]/15 text-[#966B0D] dark:text-[#F2B134] border border-[#F2B134]/30';
+
+      form.reset();
+      titleInput.value = d.title || '';
+      slugInput.value = d.slug || '';
+      if (slugPreviewDisplay) {
+        slugPreviewDisplay.textContent = `/blog/${slugify(d.slug || d.title || '') || 'nuevo-articulo'}`;
+      }
+
+      if (authorInput) authorInput.value = d.author || '';
+      if (authorSocialInput) authorSocialInput.value = d.authorSocial || '';
+      fetchAuthors(d.author || undefined, {
+        preserveSocial: d.authorSocial || '',
+        sessionSeq,
+      });
+
+      if (categorySelect) {
+        if (d.badge?.trim()) {
+          ensureAndSelectCategory(d.badge);
+        } else {
+          categorySelect.value = '';
+          refreshAdminSelect(categorySelect);
+        }
+      }
+
+      subtitleInput.value = d.subtitle || '';
+      contentInput.value = d.content || '';
+
+      if (d.heroImage?.trim()) {
+        setHeroImagePreview(d.heroImage.trim(), 'Portada recuperada');
+      } else {
+        resetHeroImage();
+      }
+
+      draftManager.startSession({
+        mode: draft.mode,
+        entityKey: draft.entityKey,
+        resumedFromDraft: true,
+      });
+
+      loadEditorialEditorContent({
+        rawContent: d.content || '',
+        isResumedDraft: true,
+        sessionSeq,
+      });
+
+      if (footerStatusHint) {
+        footerStatusHint.textContent = 'Progreso recuperado automáticamente. Recuerda guardar tus cambios.';
+      }
+    } else if (postData && postData.title) {
       // MODO EDICIÓN
       currentEditingSlug = postData.slug || null;
+      currentEditingStatus = normalizePostStatus(postData.status);
+      updateFooterForStatus(currentEditingStatus);
       isAutoSlug = false;
-      modalTitle.textContent = `Editar Ensayo: «${postData.title}»`;
-      modalModeBadge.textContent = 'Editando Publicación';
+      modalTitle.textContent = `Editar Artículo: «${postData.title}»`;
+      modalModeBadge.textContent =
+        currentEditingStatus === 'publicado' ? 'Editando Publicado' : 'Editando Artículo';
       modalModeBadge.className = 'text-[10px] px-2.5 py-0.5 rounded-full font-bold bg-[#E4572E]/10 dark:bg-[#E4572E]/20 text-[#E4572E] border border-[#E4572E]/30';
 
       titleInput.value = postData.title || '';
@@ -760,11 +1455,11 @@ Puedes insertar código <iframe> para videos de YouTube, listas y subtítulos."
 
       // Configurar autor en selector desde API
       const incomingAuthor = postData.author?.trim() || '';
-      fetchAuthors(incomingAuthor);
+      const incomingSocial = postData.authorSocial || '';
       if (authorInput) authorInput.value = incomingAuthor;
-      if (authorSocialInput) authorSocialInput.value = postData.authorSocial || '';
+      if (authorSocialInput) authorSocialInput.value = incomingSocial;
 
-      categoryInput.value = postData.badge || 'EDITORIAL';
+      ensureAndSelectCategory(postData.badge || 'EDITORIAL');
       subtitleInput.value = postData.subtitle || '';
       contentInput.value = postData.content || '';
 
@@ -773,21 +1468,67 @@ Puedes insertar código <iframe> para videos de YouTube, listas y subtítulos."
       } else {
         resetHeroImage();
       }
+
+      draftManager.startSession({
+        mode: 'edit',
+        entityKey: currentEditingSlug,
+        resumedFromDraft: false,
+      });
+
+      loadEditorialEditorContent({
+        rawContent: postData.content || '',
+        isResumedDraft: false,
+        sessionSeq,
+      });
+
+      fetchAuthors(incomingAuthor, {
+        preserveSocial: incomingSocial,
+        patchBaselineOnResolve: true,
+        sessionSeq,
+      });
     } else {
-      // MODO NUEVA PUBLICACIÓN
+      // MODO NUEVO ARTÍCULO
       currentEditingSlug = null;
+      currentEditingStatus = 'borrador';
+      updateFooterForStatus('borrador');
       isAutoSlug = true;
-      modalTitle.textContent = 'Nueva Publicación Editorial';
+      modalTitle.textContent = 'Nuevo Artículo del Blog';
       modalModeBadge.textContent = 'Borrador Nuevo';
       modalModeBadge.className = 'text-[10px] px-2.5 py-0.5 rounded-full font-bold bg-[#F2B134]/15 text-[#966B0D] dark:text-[#F2B134] border border-[#F2B134]/30';
 
       form.reset();
       slugInput.value = '';
       if (slugPreviewDisplay) slugPreviewDisplay.textContent = '/blog/nuevo-articulo';
-      categoryInput.value = 'ENSAYO DE PORTADA';
+      if (categorySelect) {
+        categorySelect.value = '';
+        refreshAdminSelect(categorySelect);
+      }
+      if (authorSelect) {
+        authorSelect.value = '';
+        refreshAdminSelect(authorSelect);
+      }
+      if (authorInput) authorInput.value = '';
+      if (authorSocialInput) authorSocialInput.value = '';
+      contentInput.value = '';
 
-      fetchAuthors();
       resetHeroImage();
+
+      draftManager.startSession({
+        mode: 'create',
+        entityKey: null,
+        resumedFromDraft: false,
+      });
+
+      loadEditorialEditorContent({
+        rawContent: '',
+        isResumedDraft: false,
+        sessionSeq,
+      });
+
+      fetchAuthors(undefined, {
+        patchBaselineOnResolve: true,
+        sessionSeq,
+      });
     }
 
     modal.classList.remove('opacity-0', 'pointer-events-none');
@@ -801,7 +1542,9 @@ Puedes insertar código <iframe> para videos de YouTube, listas y subtítulos."
     }, 150);
   }
 
-  function closeModal() {
+  function forceCloseModal() {
+    closeAllAdminSelects();
+    draftManager.stopSession();
     modal.classList.add('opacity-0', 'pointer-events-none');
     modal.classList.remove('opacity-100');
     modalCard.classList.add('scale-95');
@@ -809,18 +1552,111 @@ Puedes insertar código <iframe> para videos de YouTube, listas y subtítulos."
     document.body.style.overflow = '';
   }
 
-  closeBtn?.addEventListener('click', closeModal);
-  cancelBtn?.addEventListener('click', closeModal);
+  async function requestCloseModal() {
+    if (modal.classList.contains('pointer-events-none') || isConfirmingClose) {
+      return;
+    }
+
+    if (!draftManager.isDirty()) {
+      forceCloseModal();
+      return;
+    }
+
+    isConfirmingClose = true;
+    try {
+      const confirmed = await confirmAdminDialog({
+        title: '¿Salir sin guardar los cambios?',
+        message: 'Tienes cambios sin guardar en este artículo. Si cierras ahora, se perderá lo avanzado.',
+        detail:
+          'Si solo quieres revisar cómo se verá publicado, cambia a la pestaña «Vista Previa en Vivo» sin cerrar esta ventana.',
+        confirmText: 'Salir y perder cambios',
+        cancelText: 'Seguir editando',
+        variant: 'warning',
+      });
+
+      if (confirmed) {
+        draftManager.clearDraft();
+        forceCloseModal();
+      }
+    } finally {
+      isConfirmingClose = false;
+    }
+  }
+
+  closeBtn?.addEventListener('click', () => void requestCloseModal());
+  cancelBtn?.addEventListener('click', () => void requestCloseModal());
 
   modal?.addEventListener('click', (e) => {
-    if (e.target === modal) closeModal();
+    if (e.target === modal) void requestCloseModal();
   });
 
   window.addEventListener('keydown', (e) => {
-    if (e.key === 'Escape' && !modal.classList.contains('pointer-events-none')) {
-      closeModal();
+    if (e.key === 'Escape') {
+      if (isAdminConfirmOpen()) {
+        return;
+      }
+      const authorModalEl = document.getElementById('createAuthorModal');
+      if (authorModalEl && !authorModalEl.classList.contains('pointer-events-none')) {
+        return;
+      }
+      if (inlineCreateCategoryBox && !inlineCreateCategoryBox.classList.contains('hidden')) {
+        e.stopPropagation();
+        closeInlineCategoryBox();
+        return;
+      }
+      if (document.querySelector('[data-editorial-popover-open="true"]')) {
+        return;
+      }
+      if (
+        (videoBuilderPanel && !videoBuilderPanel.classList.contains('hidden')) ||
+        (carouselBuilderPanel && !carouselBuilderPanel.classList.contains('hidden')) ||
+        (audioBuilderPanel && !audioBuilderPanel.classList.contains('hidden'))
+      ) {
+        e.stopPropagation();
+        videoBuilderPanel?.classList.add('hidden');
+        carouselBuilderPanel?.classList.add('hidden');
+        audioBuilderPanel?.classList.add('hidden');
+        return;
+      }
+      if (!modal.classList.contains('pointer-events-none')) {
+        void requestCloseModal();
+      }
     }
   });
+
+  form?.addEventListener('input', () => {
+    draftManager.markChanged();
+  });
+
+  form?.addEventListener('change', () => {
+    draftManager.markChanged();
+  });
+
+  window.addEventListener(ADMIN_DRAFT_RESUME_EVENT, (event: Event) => {
+    const detail = (event as CustomEvent<{ scope?: string; draft?: StoredFormDraft<BlogPostDraftData> }>).detail;
+    if (detail?.scope !== 'blog-post') return;
+    const draft = detail.draft || draftManager.getStoredDraft();
+    if (draft) {
+      openModal(undefined, { resumedDraft: draft });
+    }
+  });
+
+  // Auto-recuperar borrador si se llegó desde el banner global en otro módulo
+  const initParams = new URLSearchParams(window.location.search);
+  const restoreScope = initParams.get('restoreDraft');
+  if (restoreScope === 'blog-post' || restoreScope === '1') {
+    const pendingDraft = draftManager.getStoredDraft();
+    initParams.delete('restoreDraft');
+    const nextSearch = initParams.toString();
+    const cleanUrl = `${window.location.pathname}${nextSearch ? `?${nextSearch}` : ''}${window.location.hash}`;
+    window.history.replaceState({}, '', cleanUrl);
+
+    if (pendingDraft) {
+      setTimeout(() => {
+        openModal(undefined, { resumedDraft: pendingDraft });
+      }, 100);
+    }
+  }
 
   // Exponer función global para abrir desde la tabla de publicaciones o cabecera
   (window as any).__openPublicationEditor = openModal;
@@ -888,14 +1724,15 @@ Puedes insertar código <iframe> para videos de YouTube, listas y subtítulos."
       const data = await res.json();
 
       if (!res.ok || !data.success) {
-        throw new Error(data.message || 'Error al subir imagen a Supabase Storage.');
+        throw new Error(data.message || 'Error al subir la imagen de portada.');
       }
 
       setHeroImagePreview(data.url, file.name);
+      draftManager.markChanged();
 
     } catch (err: any) {
       console.error('Error subiendo portada:', err);
-      showAlert(err.message || 'No se pudo subir la portada al bucket blog-media.');
+      showAlert(err.message || 'No se pudo subir la imagen de portada.');
       resetHeroImage();
     } finally {
       heroDropUploading.classList.add('hidden');
@@ -924,6 +1761,7 @@ Puedes insertar código <iframe> para videos de YouTube, listas y subtítulos."
     e.preventDefault();
     e.stopPropagation();
     resetHeroImage();
+    draftManager.markChanged();
   });
 
   // Alternar URL manual
@@ -941,72 +1779,80 @@ Puedes insertar código <iframe> para videos de YouTube, listas y subtítulos."
     }
   });
 
-  // ─── Toolbar y Botón "Insertar Imagen Secundaria" ──────────────────────────────
-  const toolbarButtons = document.querySelectorAll('.toolbar-btn') as NodeListOf<HTMLButtonElement>;
-
-  toolbarButtons.forEach((btn) => {
-    btn.addEventListener('click', () => {
-      const action = btn.getAttribute('data-action');
-      if (!action) return;
-      insertFormatting(action);
-    });
-  });
-
-  function insertFormatting(action: string) {
-    const textarea = contentInput;
-    const start = textarea.selectionStart;
-    const end = textarea.selectionEnd;
-    const text = textarea.value;
-    const selection = text.substring(start, end);
-
-    let replacement = '';
-    let cursorOffset = 0;
-
-    switch (action) {
-      case 'bold':
-        replacement = `**${selection || 'texto en negrita'}**`;
-        cursorOffset = 2;
-        break;
-      case 'italic':
-        replacement = `*${selection || 'texto en cursiva'}*`;
-        cursorOffset = 1;
-        break;
-      case 'h2':
-        replacement = `\n\n## ${selection || 'Subtítulo del Ensayo'}\n\n`;
-        cursorOffset = 5;
-        break;
-      case 'h3':
-        replacement = `\n\n### ${selection || 'Sección Secundaria'}\n\n`;
-        cursorOffset = 6;
-        break;
-      case 'quote':
-        replacement = `\n\n> «${selection || 'Cita reflexiva o testimonio del autor...'}»\n\n`;
-        cursorOffset = 5;
-        break;
-      case 'list':
-        replacement = `\n- ${selection || 'Primer punto de la lista'}\n- Segundo punto\n`;
-        cursorOffset = 3;
-        break;
-      case 'link':
-        const url = prompt('Introduce la URL del enlace:', 'https://');
-        if (url) {
-          replacement = `[${selection || 'Texto del enlace'}](${url})`;
-        } else {
-          return;
-        }
-        break;
-    }
-
-    textarea.value = text.substring(0, start) + replacement + text.substring(end);
-    textarea.focus();
-    textarea.setSelectionRange(start + cursorOffset, start + replacement.length - cursorOffset);
+  // ─── Puente con EditorialRichEditor (TipTap React) ────────────────────────────
+  function escapeHtml(value: string): string {
+    return value
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;')
+      .replace(/'/g, '&#39;');
   }
 
-  // Insertar Imagen Secundaria con subida a Supabase 'blog-media'
-  insertSecondaryImageBtn?.addEventListener('click', () => {
-    secondaryImageFileInput.click();
+  async function uploadToBlogMedia(file: File): Promise<{ url: string; mimeType?: string }> {
+    const formData = new FormData();
+    formData.append('file', file);
+
+    const res = await fetch('/api/admin/posts/upload', {
+      method: 'POST',
+      body: formData,
+    });
+
+    const data = await res.json();
+    if (!res.ok || !data.success || !data.url) {
+      throw new Error(data.message || 'Error al subir el archivo multimedia.');
+    }
+
+    return { url: data.url, mimeType: data.mimeType };
+  }
+
+  configureEditorialEditorHandlers({
+    onHydrated: ({ html, sessionSeq, isResumedDraft }) => {
+      if (contentInput) contentInput.value = html;
+      if (!isResumedDraft && sessionSeq === openSessionSeq) {
+        draftManager.patchBaseline({ content: html });
+      }
+    },
+    onUserChange: (html) => {
+      if (contentInput) contentInput.value = html;
+      draftManager.markChanged();
+    },
+    onRequestPanel: (panel) => {
+      if (panel === 'secondary-image') {
+        videoBuilderPanel?.classList.add('hidden');
+        carouselBuilderPanel?.classList.add('hidden');
+        audioBuilderPanel?.classList.add('hidden');
+        secondaryImageFileInput?.click();
+        return;
+      }
+      if (panel === 'video') {
+        carouselBuilderPanel?.classList.add('hidden');
+        audioBuilderPanel?.classList.add('hidden');
+        videoBuilderPanel?.classList.toggle('hidden');
+        if (videoBuilderPanel && !videoBuilderPanel.classList.contains('hidden')) {
+          setTimeout(() => videoSourceInput?.focus(), 40);
+        }
+        return;
+      }
+      if (panel === 'carousel') {
+        videoBuilderPanel?.classList.add('hidden');
+        audioBuilderPanel?.classList.add('hidden');
+        carouselBuilderPanel?.classList.toggle('hidden');
+        return;
+      }
+      if (panel === 'audio') {
+        videoBuilderPanel?.classList.add('hidden');
+        carouselBuilderPanel?.classList.add('hidden');
+        audioBuilderPanel?.classList.toggle('hidden');
+      }
+    },
+    onUploadImage: async (file) => {
+      const { url } = await uploadToBlogMedia(file);
+      return url;
+    },
   });
 
+  // Insertar Imagen Secundaria (desde archivo hacia posición actual del cursor)
   secondaryImageFileInput?.addEventListener('change', async () => {
     const file = secondaryImageFileInput.files?.[0];
     if (!file) return;
@@ -1015,56 +1861,352 @@ Puedes insertar código <iframe> para videos de YouTube, listas y subtítulos."
     secondaryImageUploadingOverlay?.classList.remove('hidden');
 
     try {
-      const formData = new FormData();
-      formData.append('file', file);
-
-      const res = await fetch('/api/admin/posts/upload', {
-        method: 'POST',
-        body: formData,
-      });
-
-      const data = await res.json();
-
-      if (!res.ok || !data.success) {
-        throw new Error(data.message || 'Error al subir la imagen secundaria.');
-      }
-
-      // Insertar etiqueta en el textarea
+      const { url } = await uploadToBlogMedia(file);
       const altText = file.name.replace(/\.[^/.]+$/, '').replace(/[-_]/g, ' ');
-      const markdownTag = `\n\n![${altText}](${data.url})\n*Fotografía: Archivo 870tivo (Colección Inmaterial)*\n\n`;
 
-      const start = contentInput.selectionStart || contentInput.value.length;
-      const end = contentInput.selectionEnd || contentInput.value.length;
-      const current = contentInput.value;
-
-      contentInput.value = current.substring(0, start) + markdownTag + current.substring(end);
-      contentInput.focus();
-
-      // Feedback
-      showToast('Imagen secundaria integrada con éxito');
-
+      insertEditorialImage({
+        src: url,
+        alt: altText,
+        caption: '',
+      });
+      showToast('Imagen secundaria insertada en el artículo');
     } catch (err: any) {
       console.error('Error insertando imagen secundaria:', err);
-      showAlert(err.message || 'No se pudo subir la imagen secundaria al bucket blog-media.');
+      showAlert(err.message || 'No se pudo subir la imagen secundaria.');
     } finally {
       secondaryImageUploadingOverlay?.classList.add('hidden');
       secondaryImageFileInput.value = '';
     }
   });
 
-  // Insertar Video / iframe
-  insertVideoIframeBtn?.addEventListener('click', () => {
-    const defaultUrl = 'https://www.youtube.com/embed/dQw4w9WgXcQ';
-    const videoUrl = prompt('Ingresa el enlace "Embed" del video (YouTube/Vimeo):', defaultUrl) || defaultUrl;
+  // ─── Panel Visual de Video (YouTube / Vimeo) ──────────────────────────────────
+  let activeParsedVideo: ReturnType<typeof parseVideoEmbedUrl> = null;
 
-    const iframeHtml = `\n\n<!-- Video Embed Responsive -->\n<div class="aspect-video my-8 rounded-2xl overflow-hidden shadow-md border border-[#E5DFD5] dark:border-[#282828] bg-black">\n  <iframe class="w-full h-full" src="${videoUrl}" title="Video 870tivo" frameborder="0" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture" allowfullscreen></iframe>\n</div>\n\n`;
+  function resetVideoBuilder() {
+    activeParsedVideo = null;
+    if (videoSourceInput) videoSourceInput.value = '';
+    if (videoCaptionInput) videoCaptionInput.value = '';
+    if (videoValidationNotice) {
+      videoValidationNotice.textContent = '';
+      videoValidationNotice.classList.add('hidden');
+    }
+    if (videoPreviewIframe) videoPreviewIframe.src = '';
+    videoPreviewWrap?.classList.add('hidden');
+    if (insertVideoBlockBtn) insertVideoBlockBtn.disabled = true;
+  }
 
-    const start = contentInput.selectionStart || contentInput.value.length;
-    const end = contentInput.selectionEnd || contentInput.value.length;
-    const current = contentInput.value;
+  function updateVideoPreviewState() {
+    const raw = videoSourceInput?.value.trim() || '';
+    if (!raw) {
+      activeParsedVideo = null;
+      videoValidationNotice?.classList.add('hidden');
+      videoPreviewWrap?.classList.add('hidden');
+      if (videoPreviewIframe) videoPreviewIframe.src = '';
+      if (insertVideoBlockBtn) insertVideoBlockBtn.disabled = true;
+      return;
+    }
 
-    contentInput.value = current.substring(0, start) + iframeHtml + current.substring(end);
-    contentInput.focus();
+    const parsed = parseVideoEmbedUrl(raw);
+    activeParsedVideo = parsed;
+
+    if (!parsed) {
+      if (videoValidationNotice) {
+        videoValidationNotice.textContent =
+          'Ingresa una URL válida de YouTube o Vimeo (o pega su código embed).';
+        videoValidationNotice.classList.remove('hidden');
+      }
+      videoPreviewWrap?.classList.add('hidden');
+      if (videoPreviewIframe) videoPreviewIframe.src = '';
+      if (insertVideoBlockBtn) insertVideoBlockBtn.disabled = true;
+      return;
+    }
+
+    videoValidationNotice?.classList.add('hidden');
+    if (videoProviderBadge) {
+      videoProviderBadge.textContent = parsed.provider === 'vimeo' ? 'Vimeo' : 'YouTube';
+    }
+    if (videoPreviewIframe && videoPreviewIframe.src !== parsed.embedUrl) {
+      videoPreviewIframe.src = parsed.embedUrl;
+    }
+    videoPreviewWrap?.classList.remove('hidden');
+    if (insertVideoBlockBtn) insertVideoBlockBtn.disabled = false;
+  }
+
+  closeVideoBuilderBtn?.addEventListener('click', () => {
+    videoBuilderPanel?.classList.add('hidden');
+  });
+
+  videoSourceInput?.addEventListener('input', updateVideoPreviewState);
+
+  insertVideoBlockBtn?.addEventListener('click', () => {
+    if (!activeParsedVideo) return;
+
+    const caption = videoCaptionInput?.value.trim() || '';
+    insertEditorialVideo({
+      src: activeParsedVideo.embedUrl,
+      provider: activeParsedVideo.provider,
+      title: caption || 'Video embebido 870tivo',
+      caption,
+    });
+
+    resetVideoBuilder();
+    videoBuilderPanel?.classList.add('hidden');
+    showToast('Video insertado en el artículo');
+  });
+
+  // ─── Gestor de Carrusel de Imágenes ───────────────────────────────────────────
+  interface CarouselSlideItem {
+    url: string;
+    caption: string;
+  }
+
+  let carouselSlides: CarouselSlideItem[] = [];
+
+  function resetCarouselBuilder() {
+    carouselSlides = [];
+    if (carouselManualUrlInput) carouselManualUrlInput.value = '';
+    if (carouselFilesInput) carouselFilesInput.value = '';
+    renderCarouselSlides();
+  }
+
+  function renderCarouselSlides() {
+    if (!carouselSlidesList || !carouselSlidesCount || !insertCarouselBlockBtn) return;
+
+    carouselSlidesList.innerHTML = '';
+
+    carouselSlides.forEach((slide, idx) => {
+      const row = document.createElement('div');
+      row.className = 'flex items-center gap-3 p-2.5 rounded-xl bg-[#FAF6F0] dark:bg-[#141414] border border-[#E5DFD5] dark:border-[#282828]';
+
+      const thumb = document.createElement('img');
+      thumb.src = slide.url;
+      thumb.alt = `Diapositiva ${idx + 1}`;
+      thumb.className = 'w-16 h-12 rounded-lg object-cover shrink-0 border border-[#E5DFD5] dark:border-[#282828]';
+
+      const captionInput = document.createElement('input');
+      captionInput.type = 'text';
+      captionInput.value = slide.caption;
+      captionInput.placeholder = `Pie de foto opcional (Imagen ${idx + 1})`;
+      captionInput.className = 'flex-1 px-3 py-1.5 bg-white dark:bg-[#181818] border border-[#E5DFD5] dark:border-[#282828] rounded-lg admin-input text-[#1F1B16] dark:text-white focus:outline-none focus:border-[#E4572E]';
+      captionInput.addEventListener('input', () => {
+        carouselSlides[idx].caption = captionInput.value;
+      });
+
+      const actions = document.createElement('div');
+      actions.className = 'flex items-center gap-1 shrink-0';
+
+      const upBtn = document.createElement('button');
+      upBtn.type = 'button';
+      upBtn.textContent = '↑';
+      upBtn.title = 'Subir posición';
+      upBtn.disabled = idx === 0;
+      upBtn.className = 'px-2 py-1 rounded-lg text-xs border border-[#E5DFD5] dark:border-[#282828] bg-white dark:bg-[#181818] text-[#1F1B16] dark:text-white disabled:opacity-30 cursor-pointer';
+      upBtn.addEventListener('click', () => {
+        if (idx === 0) return;
+        [carouselSlides[idx - 1], carouselSlides[idx]] = [carouselSlides[idx], carouselSlides[idx - 1]];
+        renderCarouselSlides();
+      });
+
+      const downBtn = document.createElement('button');
+      downBtn.type = 'button';
+      downBtn.textContent = '↓';
+      downBtn.title = 'Bajar posición';
+      downBtn.disabled = idx === carouselSlides.length - 1;
+      downBtn.className = 'px-2 py-1 rounded-lg text-xs border border-[#E5DFD5] dark:border-[#282828] bg-white dark:bg-[#181818] text-[#1F1B16] dark:text-white disabled:opacity-30 cursor-pointer';
+      downBtn.addEventListener('click', () => {
+        if (idx >= carouselSlides.length - 1) return;
+        [carouselSlides[idx + 1], carouselSlides[idx]] = [carouselSlides[idx], carouselSlides[idx + 1]];
+        renderCarouselSlides();
+      });
+
+      const removeBtn = document.createElement('button');
+      removeBtn.type = 'button';
+      removeBtn.textContent = '✕';
+      removeBtn.title = 'Quitar imagen';
+      removeBtn.className = 'px-2 py-1 rounded-lg text-xs border border-red-500/30 bg-red-500/10 text-red-600 dark:text-red-400 hover:bg-red-500/20 cursor-pointer';
+      removeBtn.addEventListener('click', () => {
+        carouselSlides.splice(idx, 1);
+        renderCarouselSlides();
+      });
+
+      actions.appendChild(upBtn);
+      actions.appendChild(downBtn);
+      actions.appendChild(removeBtn);
+
+      row.appendChild(thumb);
+      row.appendChild(captionInput);
+      row.appendChild(actions);
+      carouselSlidesList.appendChild(row);
+    });
+
+    const count = carouselSlides.length;
+    carouselSlidesCount.textContent =
+      count === 0
+        ? '0 imágenes agregadas (se recomienda 2 o más).'
+        : `${count} ${count === 1 ? 'imagen agregada' : 'imágenes agregadas'}${count === 1 ? ' (puedes agregar más)' : ''}.`;
+    insertCarouselBlockBtn.disabled = count === 0;
+  }
+
+  closeCarouselBuilderBtn?.addEventListener('click', () => {
+    carouselBuilderPanel?.classList.add('hidden');
+  });
+
+  carouselSelectFilesBtn?.addEventListener('click', () => {
+    carouselFilesInput?.click();
+  });
+
+  carouselFilesInput?.addEventListener('change', async () => {
+    const files = Array.from(carouselFilesInput.files || []);
+    if (files.length === 0) return;
+
+    showAlert('');
+    carouselUploadStatus?.classList.remove('hidden');
+    carouselUploadStatus?.classList.add('flex');
+    carouselSelectFilesBtn.disabled = true;
+
+    try {
+      for (let i = 0; i < files.length; i++) {
+        const file = files[i];
+        if (carouselUploadStatusText) {
+          carouselUploadStatusText.textContent = `Subiendo imagen ${i + 1} de ${files.length}: ${file.name}...`;
+        }
+        const { url } = await uploadToBlogMedia(file);
+        const defaultCaption = file.name.replace(/\.[^/.]+$/, '').replace(/[-_]/g, ' ');
+        carouselSlides.push({ url, caption: defaultCaption });
+        renderCarouselSlides();
+      }
+      showToast(`${files.length} ${files.length === 1 ? 'imagen agregada' : 'imágenes agregadas'} al carrusel`);
+    } catch (err: any) {
+      console.error('Error subiendo imágenes de carrusel:', err);
+      showAlert(err.message || 'No se pudieron subir todas las imágenes del carrusel.');
+    } finally {
+      carouselUploadStatus?.classList.add('hidden');
+      carouselUploadStatus?.classList.remove('flex');
+      carouselSelectFilesBtn.disabled = false;
+      carouselFilesInput.value = '';
+    }
+  });
+
+  carouselAddUrlBtn?.addEventListener('click', () => {
+    const url = carouselManualUrlInput?.value.trim() || '';
+    if (!url) return;
+    carouselSlides.push({ url, caption: '' });
+    carouselManualUrlInput.value = '';
+    renderCarouselSlides();
+  });
+
+  insertCarouselBlockBtn?.addEventListener('click', () => {
+    if (carouselSlides.length === 0) return;
+
+    insertEditorialCarousel(
+      carouselSlides.map((slide, idx) => {
+        const cleanCaption = slide.caption.trim();
+        return {
+          src: slide.url.trim(),
+          alt: cleanCaption || `Imagen ${idx + 1} del carrusel`,
+          caption: cleanCaption,
+        };
+      })
+    );
+    resetCarouselBuilder();
+    carouselBuilderPanel?.classList.add('hidden');
+    showToast('Carrusel insertado en el artículo');
+  });
+
+  // ─── Gestor de Fragmentos de Audio ────────────────────────────────────────────
+  let currentAudioMime = '';
+
+  function inferAudioMimeType(url: string): string {
+    const clean = url.split('?')[0].toLowerCase();
+    if (clean.endsWith('.ogg')) return 'audio/ogg';
+    if (clean.endsWith('.wav')) return 'audio/wav';
+    if (clean.endsWith('.m4a') || clean.endsWith('.mp4')) return 'audio/mp4';
+    if (clean.endsWith('.aac')) return 'audio/aac';
+    return 'audio/mpeg';
+  }
+
+  function updateAudioPreviewState() {
+    const url = audioUrlInput?.value.trim() || '';
+    if (insertAudioBlockBtn) {
+      insertAudioBlockBtn.disabled = !url;
+    }
+    if (url && audioPreviewPlayer && audioPreviewWrap) {
+      audioPreviewPlayer.src = url;
+      audioPreviewWrap.classList.remove('hidden');
+    } else if (audioPreviewPlayer && audioPreviewWrap) {
+      audioPreviewPlayer.removeAttribute('src');
+      audioPreviewWrap.classList.add('hidden');
+    }
+  }
+
+  function resetAudioBuilder() {
+    currentAudioMime = '';
+    if (audioFileInput) audioFileInput.value = '';
+    if (audioUrlInput) audioUrlInput.value = '';
+    if (audioTitleInput) audioTitleInput.value = '';
+    if (audioCaptionInput) audioCaptionInput.value = '';
+    updateAudioPreviewState();
+  }
+
+  closeAudioBuilderBtn?.addEventListener('click', () => {
+    audioBuilderPanel?.classList.add('hidden');
+  });
+
+  audioSelectFileBtn?.addEventListener('click', () => {
+    audioFileInput?.click();
+  });
+
+  audioUrlInput?.addEventListener('input', () => {
+    currentAudioMime = '';
+    updateAudioPreviewState();
+  });
+
+  audioFileInput?.addEventListener('change', async () => {
+    const file = audioFileInput.files?.[0];
+    if (!file) return;
+
+    showAlert('');
+    audioUploadStatus?.classList.remove('hidden');
+    audioUploadStatus?.classList.add('flex');
+    audioSelectFileBtn.disabled = true;
+
+    try {
+      const { url, mimeType } = await uploadToBlogMedia(file);
+      currentAudioMime = mimeType || inferAudioMimeType(url);
+      if (audioUrlInput) audioUrlInput.value = url;
+      if (audioTitleInput && !audioTitleInput.value.trim()) {
+        audioTitleInput.value = file.name.replace(/\.[^/.]+$/, '').replace(/[-_]/g, ' ');
+      }
+      updateAudioPreviewState();
+      showToast('Audio subido exitosamente');
+    } catch (err: any) {
+      console.error('Error subiendo audio:', err);
+      showAlert(err.message || 'No se pudo subir el archivo de audio.');
+    } finally {
+      audioUploadStatus?.classList.add('hidden');
+      audioUploadStatus?.classList.remove('flex');
+      audioSelectFileBtn.disabled = false;
+      audioFileInput.value = '';
+    }
+  });
+
+  insertAudioBlockBtn?.addEventListener('click', () => {
+    const url = audioUrlInput?.value.trim() || '';
+    if (!url) return;
+
+    const mime = currentAudioMime || inferAudioMimeType(url);
+    const title = audioTitleInput?.value.trim() || '';
+    const caption = audioCaptionInput?.value.trim() || '';
+
+    insertEditorialAudio({
+      src: url,
+      mimeType: mime,
+      title,
+      caption,
+    });
+    resetAudioBuilder();
+    audioBuilderPanel?.classList.add('hidden');
+    showToast('Fragmento de audio insertado en el artículo');
   });
 
   // ─── Tabs de Editor vs Vista Previa en Vivo ───────────────────────────────────
@@ -1076,49 +2218,163 @@ Puedes insertar código <iframe> para videos de YouTube, listas y subtítulos."
       tabEditorBtn.className = 'px-3 py-1 rounded-lg text-xs font-bold bg-[#FAF6F0] dark:bg-[#282828] text-[#1F1B16] dark:text-white shadow-xs transition-all cursor-pointer';
       tabPreviewBtn.className = 'px-3 py-1 rounded-lg text-xs font-medium text-[#78716A] hover:text-[#1F1B16] dark:text-neutral-400 dark:hover:text-white transition-all cursor-pointer';
       editorInputArea.classList.remove('hidden');
-      editorToolbar.classList.remove('hidden');
       editorPreviewArea.classList.add('hidden');
     } else {
       tabPreviewBtn.className = 'px-3 py-1 rounded-lg text-xs font-bold bg-[#FAF6F0] dark:bg-[#282828] text-[#1F1B16] dark:text-white shadow-xs transition-all cursor-pointer';
       tabEditorBtn.className = 'px-3 py-1 rounded-lg text-xs font-medium text-[#78716A] hover:text-[#1F1B16] dark:text-neutral-400 dark:hover:text-white transition-all cursor-pointer';
       editorInputArea.classList.add('hidden');
-      editorToolbar.classList.add('hidden');
+      videoBuilderPanel?.classList.add('hidden');
+      carouselBuilderPanel?.classList.add('hidden');
+      audioBuilderPanel?.classList.add('hidden');
+      const liveHtml = getEditorialEditorHtml();
+      if (liveHtml !== null && contentInput) {
+        contentInput.value = liveHtml;
+      }
       editorPreviewArea.classList.remove('hidden');
       renderLivePreview();
     }
   }
 
-  function renderLivePreview() {
-    const raw = contentInput.value || '*Aún no has redactado contenido para este ensayo.*';
-    
-    // Markdown parser editorial
-    let html = raw
-      .replace(/<script\b[^<]*(?:(?!<\/script>)<[^<]*)*<\/script>/gi, '')
-      .replace(/^##\s+(.*$)/gim, '<h2 class="text-xl sm:text-2xl font-serif font-bold text-[#1F1B16] dark:text-white mt-6 mb-3 flex items-center gap-2"><span class="w-2 h-2 rounded-full bg-[#E4572E]"></span>$1</h2>')
-      .replace(/^###\s+(.*$)/gim, '<h3 class="text-lg font-serif font-semibold text-[#966B0D] dark:text-[#F2B134] mt-5 mb-2">$1</h3>')
-      .replace(/^\>\s+(.*$)/gim, '<blockquote class="border-l-3 border-[#E4572E] pl-4 py-2 my-4 font-serif italic text-[#1F1B16]/90 dark:text-white/90 bg-[#FAF6F0] dark:bg-[#181818] rounded-r-lg">$1</blockquote>')
-      .replace(/!\[(.*?)\]\((.*?)\)/gim, '<div class="my-6 text-center"><img src="$2" alt="$1" class="max-h-96 mx-auto rounded-2xl shadow-md border border-[#E5DFD5] dark:border-[#282828] object-cover" /><p class="text-[11px] text-[#78716A] dark:text-neutral-400 font-serif italic mt-2">$1</p></div>')
-      .replace(/\[(.*?)\]\((.*?)\)/gim, '<a href="$2" target="_blank" class="text-[#E4572E] underline hover:text-[#CF4821] font-medium">$1</a>')
-      .replace(/\*\*(.*?)\*\*/gim, '<strong class="font-bold text-[#1F1B16] dark:text-white">$1</strong>')
-      .replace(/\*(.*?)\*/gim, '<em class="italic text-[#78716A] dark:text-neutral-300 font-serif">$1</em>')
-      .split('\n\n')
-      .map(p => {
-        p = p.trim();
-        if (!p) return '';
-        if (p.startsWith('<h') || p.startsWith('<blockquote') || p.startsWith('<div') || p.startsWith('<!--')) {
-          return p;
-        }
-        return `<p class="mb-4 text-xs sm:text-sm text-[#1F1B16] dark:text-neutral-200 leading-relaxed font-sans">${p}</p>`;
-      })
-      .join('\n');
+  function resolvePreviewAuthorSocial(rawSocial: string): { label: string; href: string } | null {
+    const trimmed = rawSocial.trim();
+    if (!trimmed) return null;
 
-    livePreviewContent.innerHTML = html;
+    const igMatch = trimmed.match(/instagram\.com\/([^/?#]+)/i);
+    if (igMatch?.[1]) {
+      const handle = igMatch[1].replace(/^@/, '');
+      return { label: `@${handle}`, href: `https://instagram.com/${handle}` };
+    }
+
+    if (trimmed.startsWith('@')) {
+      const handle = trimmed.slice(1).trim();
+      if (!handle) return null;
+      return { label: `@${handle}`, href: `https://instagram.com/${handle}` };
+    }
+
+    if (/^https?:\/\//i.test(trimmed)) {
+      const cleanLabel = trimmed.replace(/^https?:\/\/(www\.)?/, '').replace(/\/$/, '');
+      return { label: cleanLabel, href: trimmed };
+    }
+
+    return { label: `@${trimmed}`, href: `https://instagram.com/${trimmed}` };
   }
 
-  // ─── Guardar Borrador / Archivar / Publicar Ahora ─────────────────────────────
+  function renderLivePreview() {
+    const title = titleInput?.value.trim() || 'Título del artículo sin definir';
+    const subtitle = subtitleInput?.value.trim() || '';
+    const category = categorySelect?.value.trim() || 'EDITORIAL';
+    const author = authorInput?.value.trim() || authorSelect?.value.trim() || 'Redacción 870tivo';
+    const authorSocial = authorSocialInput?.value.trim() || '';
+    const heroImage = heroImageUrlHidden?.value.trim() || '';
+    const slug = slugify(slugInput?.value.trim() || currentEditingSlug || title) || 'nuevo-articulo';
+    const rawContent = contentInput?.value || '';
+    const readTime = calculateReadingTime(rawContent);
+
+    if (previewUrlBadge) {
+      previewUrlBadge.textContent = `/blog/${slug}`;
+    }
+
+    let formattedDate = '';
+    try {
+      formattedDate = new Intl.DateTimeFormat('es-CO', {
+        day: '2-digit',
+        month: 'long',
+        year: 'numeric',
+      }).format(new Date());
+    } catch {
+      formattedDate = 'Fecha actual';
+    }
+
+    const formattedBody = rawContent.trim() ? renderEditorialMarkdown(rawContent) : '';
+    const socialInfo = resolvePreviewAuthorSocial(authorSocial);
+
+    const safeTitle = escapeHtml(title);
+    const safeSubtitle = escapeHtml(subtitle);
+    const safeCategory = escapeHtml(category);
+    const safeAuthor = escapeHtml(author);
+    const safeHeroImage = escapeHtml(heroImage);
+    const safeReadTime = escapeHtml(readTime);
+    const safeDate = escapeHtml(formattedDate);
+
+    const heroCoverHtml = safeHeroImage
+      ? `<img src="${safeHeroImage}" alt="${safeTitle}" class="absolute inset-0 w-full h-full object-cover" onerror="this.style.display='none'" />`
+      : '<div class="absolute inset-0 bg-gradient-to-br from-zinc-900 via-zinc-800 to-zinc-900"></div>';
+
+    const subtitleHtml = safeSubtitle
+      ? `<p class="font-sans text-base sm:text-lg text-zinc-400 leading-relaxed mb-5 max-w-2xl">${safeSubtitle}</p>`
+      : '';
+
+    const bodyHtml = formattedBody
+      ? `<div class="${EDITORIAL_PROSE_CLASSES} prose-headings:tracking-tight prose-blockquote:italic">${formattedBody}</div>`
+      : '<p class="font-sans text-zinc-500 text-sm italic text-center py-12">Aún no has redactado contenido para este ensayo.</p>';
+
+    const socialBtnHtml = socialInfo
+      ? `<a href="${escapeHtml(socialInfo.href)}" target="_blank" rel="noopener noreferrer" class="inline-flex items-center justify-center gap-2 bg-[#181818] text-white text-xs font-sans font-bold uppercase tracking-widest px-5 py-2.5 rounded-sm border border-zinc-800 hover:border-[#E4572E] hover:text-[#E4572E] transition-all w-full sm:w-auto">${escapeHtml(socialInfo.label)}</a>`
+      : '';
+
+    livePreviewContent.innerHTML = `
+      <header class="w-full relative mb-10">
+        <div class="h-[300px] sm:h-[360px] w-full relative overflow-hidden bg-zinc-900">
+          ${heroCoverHtml}
+          <div class="absolute inset-0 bg-gradient-to-t from-[#111111] via-[#111111]/70 to-transparent z-10"></div>
+          <div class="absolute inset-0 bg-gradient-to-b from-[#111111]/40 to-transparent z-10"></div>
+        </div>
+
+        <div class="px-5 sm:px-8 relative z-20 -mt-36 sm:-mt-44">
+          <div class="max-w-3xl mx-auto">
+            <div class="flex items-center gap-2 mb-3">
+              <span class="text-[#E4572E] text-xs font-sans font-bold uppercase tracking-[0.2em]">Bitácora</span>
+              <span class="text-zinc-600">/</span>
+              <span class="text-zinc-400 text-xs font-sans uppercase tracking-widest">${safeCategory}</span>
+            </div>
+
+            <h1 class="font-serif text-3xl sm:text-4xl lg:text-5xl font-bold text-white leading-tight tracking-tight text-balance mb-4">
+              ${safeTitle}
+            </h1>
+
+            ${subtitleHtml}
+
+            <div class="flex flex-wrap items-center gap-x-4 gap-y-2 text-xs font-sans text-zinc-400 uppercase tracking-widest pt-1">
+              <span class="text-[#E4572E] font-bold text-sm normal-case tracking-normal">por ${safeAuthor}</span>
+              <span class="text-zinc-700">·</span>
+              <span class="font-mono tabular-nums">${safeDate}</span>
+              <span class="text-zinc-700">·</span>
+              <span class="font-mono tabular-nums">${safeReadTime}</span>
+            </div>
+
+            <div class="mt-6 w-16 h-[2px] bg-[#E4572E] rounded-full"></div>
+          </div>
+        </div>
+      </header>
+
+      <article class="max-w-3xl mx-auto px-5 sm:px-8 w-full pb-12">
+        ${bodyHtml}
+      </article>
+
+      <div class="max-w-3xl mx-auto px-5 sm:px-8 w-full pb-12">
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pt-8 border-t border-zinc-800">
+          <div class="text-center sm:text-left">
+            <h4 class="font-serif text-xl font-bold text-white mb-1">${safeAuthor}</h4>
+            <span class="text-xs uppercase tracking-[0.2em] text-zinc-500 font-sans font-medium">
+              Colaborador 870tivo
+            </span>
+          </div>
+          ${socialBtnHtml}
+        </div>
+      </div>
+    `;
+
+    initPostCarousels(livePreviewContent);
+  }
+
+  // ─── Guardar Borrador / Archivar / Guardar Cambios (si ya está publicado) ────
   saveDraftBtn?.addEventListener('click', () => submitForm('borrador'));
   archivePostBtn?.addEventListener('click', () => submitForm('archivado'));
-  publishNowBtn?.addEventListener('click', () => submitForm('publicado'));
+  savePublishedBtn?.addEventListener('click', () => {
+    if (currentEditingStatus === 'publicado') {
+      submitForm('publicado');
+    }
+  });
 
   async function submitForm(targetStatus: 'publicado' | 'borrador' | 'archivado') {
     showAlert('');
@@ -1137,10 +2393,10 @@ Puedes insertar código <iframe> para videos de YouTube, listas y subtítulos."
       return;
     }
     const authorSocial = authorSocialInput.value.trim();
-    const badge = categoryInput.value.trim() || 'EDITORIAL';
+    const badge = categorySelect?.value.trim() || 'EDITORIAL';
     const subtitle = subtitleInput.value.trim();
     const heroImage = heroImageUrlHidden.value.trim();
-    const content = contentInput.value;
+    const content = getEditorialEditorHtml() ?? contentInput.value;
 
     const payload = {
       slug,
@@ -1170,8 +2426,21 @@ Puedes insertar código <iframe> para videos de YouTube, listas y subtítulos."
         throw new Error(data.message || 'Error al guardar la publicación.');
       }
 
-      showToast(data.message || (targetStatus === 'publicado' ? 'Publicado con éxito' : (targetStatus === 'archivado' ? 'Archivado con éxito' : 'Borrador guardado')));
-      closeModal();
+      draftManager.clearDraft();
+      const fallbackMessage =
+        targetStatus === 'publicado'
+          ? 'Cambios guardados exitosamente'
+          : targetStatus === 'archivado'
+            ? 'Artículo archivado con éxito'
+            : canPublishPosts
+              ? 'Borrador guardado'
+              : 'Borrador guardado. Quedó en espera de aprobación para ser publicado.';
+      showToast(
+        data.message || fallbackMessage,
+        'success',
+        targetStatus === 'borrador' && !canPublishPosts ? 5000 : 4000
+      );
+      forceCloseModal();
 
       // Recargar para refrescar la tabla
       setTimeout(() => {
@@ -1188,20 +2457,21 @@ Puedes insertar código <iframe> para videos de YouTube, listas y subtítulos."
   function setButtonsLoading(isLoading: boolean, activeBtn?: 'publicado' | 'borrador' | 'archivado') {
     if (saveDraftBtn) saveDraftBtn.disabled = isLoading;
     if (archivePostBtn) archivePostBtn.disabled = isLoading;
-    if (publishNowBtn) publishNowBtn.disabled = isLoading;
+    if (savePublishedBtn) savePublishedBtn.disabled = isLoading;
 
     const draftText = saveDraftBtn?.querySelector('.btn-text');
     const archiveText = archivePostBtn?.querySelector('.btn-text');
-    const pubText = publishNowBtn?.querySelector('.btn-text');
+    const pubText = savePublishedBtn?.querySelector('.btn-text');
+    const isPublishedEdit = currentEditingStatus === 'publicado';
 
     if (isLoading) {
       if (activeBtn === 'borrador' && draftText) draftText.textContent = 'Guardando...';
       if (activeBtn === 'archivado' && archiveText) archiveText.textContent = 'Archivando...';
-      if (activeBtn === 'publicado' && pubText) pubText.textContent = 'Publicando...';
+      if (activeBtn === 'publicado' && pubText) pubText.textContent = 'Guardando...';
     } else {
-      if (draftText) draftText.textContent = 'Guardar Borrador';
+      if (draftText) draftText.textContent = isPublishedEdit ? 'Pasar a Borrador' : 'Guardar Borrador';
       if (archiveText) archiveText.textContent = 'Archivar';
-      if (pubText) pubText.textContent = 'Publicar Ahora';
+      if (pubText) pubText.textContent = 'Guardar cambios';
     }
   }
 
@@ -1215,17 +2485,7 @@ Puedes insertar código <iframe> para videos de YouTube, listas y subtítulos."
     if (alertMsg) alertMsg.textContent = msg;
   }
 
-  function showToast(msg: string) {
-    const toast = document.getElementById('toastNotification');
-    const text = document.getElementById('toastMessage');
-    if (toast && text) {
-      text.textContent = msg;
-      toast.classList.remove('opacity-0', 'pointer-events-none', 'translate-y-10');
-      toast.classList.add('opacity-100', 'translate-y-0');
-      setTimeout(() => {
-        toast.classList.remove('opacity-100', 'translate-y-0');
-        toast.classList.add('opacity-0', 'pointer-events-none', 'translate-y-10');
-      }, 3500);
-    }
+  function showToast(msg: string, variant: AdminToastVariant = 'success', durationMs?: number) {
+    showAdminToast(msg, variant, durationMs);
   }
 </script>

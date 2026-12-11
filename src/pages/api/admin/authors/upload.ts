@@ -1,15 +1,10 @@
 import type { APIRoute } from 'astro';
 import { supabaseAdmin } from '../../../../lib/supabase';
+import { hasPermission } from '../../../../lib/auth';
+import { validateImageUpload } from '../../../../lib/uploadValidation';
 
 export const prerender = false;
 
-const ALLOWED_MIME_TYPES = [
-  'image/jpeg',
-  'image/png',
-  'image/webp',
-  'image/gif',
-  'image/avif',
-];
 const MAX_FILE_SIZE_BYTES = 5 * 1024 * 1024; // 5MB
 
 async function ensureAvatarsBucket() {
@@ -32,24 +27,39 @@ async function ensureAvatarsBucket() {
  * Sube la fotografía/avatar del autor estrictamente al bucket público 'avatars' de Supabase Storage.
  * Retorna { success: true, url: publicUrl, publicUrl }
  */
-export const POST: APIRoute = async ({ request }) => {
+export const POST: APIRoute = async ({ request, locals }) => {
   try {
+    const user = (locals as any).user;
+    if (!user?.id) {
+      return new Response(
+        JSON.stringify({ success: false, error: 'Unauthorized', message: 'No autorizado. Se requiere iniciar sesión.' }),
+        { status: 401, headers: { 'Content-Type': 'application/json' } }
+      );
+    }
+
+    const canUploadAuthorAvatar =
+      Boolean((locals as any).isSuperAdmin) ||
+      (await hasPermission(user.id, 'publicaciones', 'delete')) ||
+      ((await hasPermission(user.id, 'publicaciones', 'toggle_visibility')) &&
+        (await hasPermission(user.id, 'usuarios', 'update')));
+
+    if (!canUploadAuthorAvatar) {
+      return new Response(
+        JSON.stringify({
+          success: false,
+          error: 'Forbidden',
+          message: 'Acceso denegado: No tienes permisos para subir fotografías de autores.',
+        }),
+        { status: 403, headers: { 'Content-Type': 'application/json' } }
+      );
+    }
+
     const formData = await request.formData();
     const file = formData.get('file') as File | null;
 
     if (!file || !(file instanceof File) || file.size === 0) {
       return new Response(
         JSON.stringify({ success: false, message: 'No se adjuntó ningún archivo de imagen.' }),
-        { status: 400, headers: { 'Content-Type': 'application/json' } }
-      );
-    }
-
-    if (!ALLOWED_MIME_TYPES.includes(file.type)) {
-      return new Response(
-        JSON.stringify({
-          success: false,
-          message: `Formato de imagen no permitido (${file.type}). Formatos aceptados: JPG, PNG, WEBP, GIF, AVIF.`,
-        }),
         { status: 400, headers: { 'Content-Type': 'application/json' } }
       );
     }
@@ -64,20 +74,31 @@ export const POST: APIRoute = async ({ request }) => {
       );
     }
 
+    const arrayBuffer = await file.arrayBuffer();
+    const validated = validateImageUpload(file.type, arrayBuffer);
+    if (!validated.valid) {
+      return new Response(
+        JSON.stringify({
+          success: false,
+          message: validated.error,
+        }),
+        { status: 400, headers: { 'Content-Type': 'application/json' } }
+      );
+    }
+
     // Asegurar que el bucket 'avatars' exista y sea público
     await ensureAvatarsBucket();
 
-    const ext = file.name.split('.').pop()?.toLowerCase() || 'webp';
-    const fileName = `author-${Date.now()}-${Math.random().toString(36).substring(2, 8)}.${ext}`;
+    const fileName = `author-${Date.now()}-${crypto.randomUUID().slice(0, 8)}.${validated.extension}`;
     const filePath = `avatars/${fileName}`;
 
-    const buffer = Buffer.from(await file.arrayBuffer());
+    const buffer = Buffer.from(arrayBuffer);
 
     // Subir obligatoriamente al bucket 'avatars'
     const { error: uploadError } = await supabaseAdmin.storage
       .from('avatars')
       .upload(filePath, buffer, {
-        contentType: file.type,
+        contentType: validated.mimeType,
         upsert: true,
       });
 

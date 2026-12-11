@@ -1,9 +1,10 @@
 import type { APIRoute } from 'astro';
 import type { User } from '@supabase/supabase-js';
 import { supabaseAdmin } from '../../../../lib/supabase';
-import { isUserAdminOrHasAccess } from '../../../../lib/auth';
+import { hasUsersWritePermission } from '../../../../lib/auth';
 import { getSiteUrl } from '../../../../lib/mailer';
 import { sendInvitationEmail } from '../../../../lib/invitations';
+import { recordAuditLog } from '../../../../lib/auditLog';
 
 export const prerender = false;
 
@@ -51,19 +52,22 @@ async function findAuthUserByEmail(normalizedEmail: string): Promise<User | null
  * Reenvía la invitación por correo a un usuario pendiente vía Supabase Auth Admin + Nodemailer.
  */
 export const POST: APIRoute = async ({ request, locals }) => {
-  if (!locals.user) {
+  if (!locals.user?.id) {
     return jsonResponse(
       { success: false, code: 'UNAUTHORIZED', message: 'No autenticado. Por favor, inicia sesión.' },
       401
     );
   }
 
-  if (!isUserAdminOrHasAccess(locals.role, locals.permissions)) {
+  const canManageInvites =
+    (await hasUsersWritePermission(locals.user.id, locals.role, locals.isSuperAdmin, 'create')) ||
+    (await hasUsersWritePermission(locals.user.id, locals.role, locals.isSuperAdmin, 'update'));
+  if (!canManageInvites) {
     return jsonResponse(
       {
         success: false,
         code: 'FORBIDDEN',
-        message: 'Acceso denegado: Privilegios de administrador requeridos.',
+        message: 'Acceso denegado: No tienes permisos para reenviar invitaciones de usuarios.',
       },
       403
     );
@@ -274,6 +278,14 @@ export const POST: APIRoute = async ({ request, locals }) => {
     if (profileUpdateErr) {
       console.warn('[ResendInvite] No se pudo actualizar updated_at en profiles:', profileUpdateErr.message);
     }
+
+    await recordAuditLog({
+      userEmail: locals.user.email || 'Administrador',
+      action: 'reenvió la invitación a',
+      target: `«${targetEmail}»`,
+      entityType: 'user',
+      details: { userId: targetUser.id, email: targetEmail, resendCount },
+    });
 
     return jsonResponse(
       {

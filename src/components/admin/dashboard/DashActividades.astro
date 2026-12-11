@@ -12,12 +12,16 @@
 
 import { supabaseAdmin } from '../../../lib/supabase';
 import type { ActivityCategory } from '../../../types/database';
+import { hasModulePermission } from '../../../types/roles';
 
 interface Props {
   adminBase?: string;
 }
 
 const { adminBase = '/2416f50b-da02-4a5b-86a8-61ae470ed3bd' } = Astro.props;
+const canToggleActivities =
+  Boolean(Astro.locals.isSuperAdmin) ||
+  hasModulePermission(Astro.locals.permissions, 'actividades', 'toggle_visibility');
 
 interface ActivityItem {
   id: string;
@@ -36,55 +40,13 @@ try {
   const { data, error } = await supabaseAdmin
     .from('activities')
     .select('id, slug, title, category, event_date, location, status, is_published')
-    .order('event_date', { ascending: true })
+    .order('event_date', { ascending: false })
     .limit(10);
 
   if (!error && data && data.length > 0) {
     activitiesList = data as ActivityItem[];
   } else {
-    // Semillas de respaldo
-    activitiesList = [
-      {
-        id: 'act-1',
-        slug: 'ciclo-cine-la-vendedora-de-rosas',
-        title: 'Ciclo de Cine: La Vendedora de Rosas',
-        category: 'ciclos-cine',
-        event_date: new Date(Date.now() + 5 * 24 * 60 * 60 * 1000).toISOString(),
-        location: 'Sala Audiovisual 870',
-        status: 'publicado',
-        is_published: true,
-      },
-      {
-        id: 'act-2',
-        slug: 'club-lectura-voces-memoria',
-        title: 'Club de Lectura: Voces de la Memoria',
-        category: 'club-lectura',
-        event_date: new Date(Date.now() + 10 * 24 * 60 * 60 * 1000).toISOString(),
-        location: 'Biblioteca Comunitaria',
-        status: 'publicado',
-        is_published: true,
-      },
-      {
-        id: 'act-3',
-        slug: 'taller-serigrafia-cartelismo',
-        title: 'Taller Práctico: Serigrafía Popular',
-        category: 'talleres',
-        event_date: new Date(Date.now() + 14 * 24 * 60 * 60 * 1000).toISOString(),
-        location: 'Taller de Gráfica 870',
-        status: 'borrador',
-        is_published: false,
-      },
-      {
-        id: 'act-4',
-        slug: 'encuentro-dialogos-inmateriales',
-        title: 'Encuentro Abierto: Diálogos Inmateriales',
-        category: 'encuentros',
-        event_date: new Date(Date.now() + 21 * 24 * 60 * 60 * 1000).toISOString(),
-        location: 'Patio Central 870',
-        status: 'publicado',
-        is_published: true,
-      },
-    ];
+    activitiesList = [];
   }
 } catch {
   activitiesList = [];
@@ -120,12 +82,15 @@ const categoryMeta: Record<
 function formatEventDate(dateStr: string): string {
   try {
     const d = new Date(dateStr);
-    return d.toLocaleDateString('es-CO', {
+    if (isNaN(d.getTime())) return dateStr;
+    return new Intl.DateTimeFormat('es-CO', {
+      timeZone: 'America/Bogota',
       day: 'numeric',
       month: 'short',
       hour: '2-digit',
       minute: '2-digit',
-    });
+      hour12: true,
+    }).format(d);
   } catch {
     return dateStr;
   }
@@ -170,35 +135,35 @@ function formatEventDate(dateStr: string): string {
     <button
       type="button"
       data-filter="all"
-      class="filter-act-btn active-filter px-2.5 py-1 rounded-lg text-[11px] font-semibold bg-zinc-800 text-slate-100 border border-zinc-700 transition-all cursor-pointer shrink-0"
+      class="filter-act-btn active-filter px-2.5 py-1 rounded-lg text-[11px] font-semibold bg-zinc-800 text-slate-100 border border-zinc-700 transition-all duration-200 cursor-pointer shrink-0"
     >
-      Todas ({activitiesList.length})
+      Todas (<span class="font-mono tabular-nums">{activitiesList.length}</span>)
     </button>
     <button
       type="button"
       data-filter="ciclos-cine"
-      class="filter-act-btn px-2.5 py-1 rounded-lg text-[11px] font-semibold text-slate-400 hover:text-slate-200 transition-all cursor-pointer shrink-0"
+      class="filter-act-btn px-2.5 py-1 rounded-lg text-[11px] font-semibold text-slate-400 hover:text-slate-200 transition-all duration-200 cursor-pointer shrink-0"
     >
       Cine
     </button>
     <button
       type="button"
       data-filter="club-lectura"
-      class="filter-act-btn px-2.5 py-1 rounded-lg text-[11px] font-semibold text-slate-400 hover:text-slate-200 transition-all cursor-pointer shrink-0"
+      class="filter-act-btn px-2.5 py-1 rounded-lg text-[11px] font-semibold text-slate-400 hover:text-slate-200 transition-all duration-200 cursor-pointer shrink-0"
     >
       Lectura
     </button>
     <button
       type="button"
       data-filter="talleres"
-      class="filter-act-btn px-2.5 py-1 rounded-lg text-[11px] font-semibold text-slate-400 hover:text-slate-200 transition-all cursor-pointer shrink-0"
+      class="filter-act-btn px-2.5 py-1 rounded-lg text-[11px] font-semibold text-slate-400 hover:text-slate-200 transition-all duration-200 cursor-pointer shrink-0"
     >
       Talleres
     </button>
     <button
       type="button"
       data-filter="encuentros"
-      class="filter-act-btn px-2.5 py-1 rounded-lg text-[11px] font-semibold text-slate-400 hover:text-slate-200 transition-all cursor-pointer shrink-0"
+      class="filter-act-btn px-2.5 py-1 rounded-lg text-[11px] font-semibold text-slate-400 hover:text-slate-200 transition-all duration-200 cursor-pointer shrink-0"
     >
       Encuentros
     </button>
@@ -207,8 +172,19 @@ function formatEventDate(dateStr: string): string {
   <!-- Lista Compacta de Actividades -->
   <div class="flex-1 overflow-y-auto divide-y divide-zinc-800/50 max-h-[380px] custom-scrollbar" id="activitiesListContainer">
     {activitiesList.length === 0 ? (
-      <div class="py-12 text-center admin-empty-description text-slate-500 italic">
-        No hay actividades programadas.
+      <div class="py-12 px-4 text-center space-y-3">
+        <p class="admin-empty-title text-slate-200">
+          Sin actividades programadas
+        </p>
+        <p class="admin-empty-description text-slate-400 max-w-xs mx-auto">
+          Cuando crees eventos en el módulo de Actividades aparecerán aquí en tiempo real.
+        </p>
+        <a
+          href={`${adminBase}/actividades?new=1`}
+          class="admin-tab inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#E4572E] hover:bg-[#CF4821] text-white transition-colors"
+        >
+          <span>Crear primera actividad</span>
+        </a>
       </div>
     ) : (
       activitiesList.map((act) => {
@@ -217,7 +193,8 @@ function formatEventDate(dateStr: string): string {
           badgeClass: 'bg-zinc-800 text-slate-400 border-zinc-700',
           dotClass: 'bg-slate-400',
         };
-        const isPub = act.status === 'publicado' || act.is_published;
+        const isPub = act.status === 'publicado' && act.is_published;
+        const isArch = act.status === 'archivado';
 
         return (
           <div
@@ -243,7 +220,7 @@ function formatEventDate(dateStr: string): string {
                   {act.title}
                 </a>
                 <div class="flex flex-wrap items-center gap-2 mt-1 text-[11px] text-slate-500 font-sans">
-                  <span class="text-slate-400 flex items-center gap-1 font-sans">
+                  <span class="text-slate-400 flex items-center gap-1 font-mono tabular-nums">
                     <svg class="w-3 h-3 text-slate-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                       <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" />
                     </svg>
@@ -262,26 +239,32 @@ function formatEventDate(dateStr: string): string {
                 class={`status-badge-act inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold border ${
                   isPub
                     ? 'bg-emerald-500/10 text-emerald-400 border-emerald-500/20'
-                    : 'bg-amber-500/10 text-amber-400 border-amber-500/20'
+                    : isArch
+                      ? 'bg-slate-500/15 text-slate-300 border-slate-500/25'
+                      : 'bg-amber-500/10 text-amber-400 border-amber-500/20'
                 }`}
               >
-                <span class={`status-dot w-1.5 h-1.5 rounded-full ${isPub ? 'bg-emerald-400' : 'bg-amber-400'}`}></span>
-                <span class="status-label">{isPub ? 'Activo' : 'Borrador'}</span>
+                <span class={`status-dot w-1.5 h-1.5 rounded-full ${isPub ? 'bg-emerald-400' : isArch ? 'bg-slate-400' : 'bg-amber-400'}`}></span>
+                <span class="status-label">
+                  {isPub ? 'Activo' : isArch ? 'Archivado' : (canToggleActivities ? 'Borrador' : 'En espera de aprobación')}
+                </span>
               </span>
 
-              <!-- Toggle Estado Rápido -->
-              <button
-                type="button"
-                class="toggle-act-btn p-1.5 rounded-lg border border-zinc-700/60 bg-zinc-800 hover:bg-zinc-700 text-slate-300 hover:text-white transition-colors cursor-pointer"
-                data-id={act.id}
-                data-published={isPub ? 'true' : 'false'}
-                title={isPub ? 'Ocultar jornada de la cartelera' : 'Publicar jornada en la cartelera'}
-              >
-                <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                  <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
-                  <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z" />
-                </svg>
-              </button>
+              <!-- Toggle Estado Rápido (solo con permiso toggle_visibility) -->
+              {canToggleActivities && (
+                <button
+                  type="button"
+                  class="toggle-act-btn p-1.5 rounded-lg border border-zinc-700/60 bg-zinc-800 hover:bg-zinc-700 text-slate-300 hover:text-white transition-colors cursor-pointer"
+                  data-id={act.id}
+                  data-published={isPub ? 'true' : 'false'}
+                  title={isPub ? 'Ocultar jornada de la cartelera' : 'Publicar jornada en la cartelera'}
+                >
+                  <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z" />
+                  </svg>
+                </button>
+              )}
 
               <!-- Editar -->
               <a
@@ -319,6 +302,8 @@ function formatEventDate(dateStr: string): string {
 </div>
 
 <script>
+  import { showAdminToast } from '../../../lib/adminToast';
+
   function setupActivitiesInteractive() {
     const card = document.getElementById('dashActividadesCard');
     if (!card) return;
@@ -399,12 +384,16 @@ function formatEventDate(dateStr: string): string {
                 label.textContent = 'Borrador';
               }
             }
+            showAdminToast(
+              result.message || (nextPub ? 'Actividad publicada.' : 'Actividad pasada a borrador.'),
+              'success'
+            );
           } else {
-            alert(result.message || 'Error al cambiar estado de la actividad.');
+            showAdminToast(result.message || 'Error al cambiar estado de la actividad.', 'error');
           }
         } catch (e) {
           console.error('Error toggling activity:', e);
-          alert('Error de conexión.');
+          showAdminToast('Error de conexión al actualizar la actividad.', 'error');
         } finally {
           btn.disabled = false;
           btn.classList.remove('opacity-50');

@@ -1,50 +1,625 @@
 ---
+/**
+ * src/pages/galeria/index.astro
+ * Galería Pública de Arte & Proyectos de 870tivo (SSR).
+ * Consulta `public.gallery` en Supabase (obras con status = 'publicado'),
+ * genera filtros dinámicos de categoría con `extractDistinctCategories` y
+ * renderiza carruseles deslizables por obra y en el lightbox de detalle.
+ */
+export const prerender = false;
+
 import BaseLayout from '../../layouts/BaseLayout.astro';
-import { ChevronLeft, ChevronRight, Maximize2 } from 'lucide-astro';
+import { supabaseAdmin } from '../../lib/supabase';
+import { extractDistinctCategories } from '../../lib/categories';
+import { getGalleryImages, type GalleryItem } from '../../types/gallery';
+import { ChevronLeft, ChevronRight, Maximize2, X } from 'lucide-astro';
+
+let items: GalleryItem[] = [];
+
+try {
+  const { data, error } = await supabaseAdmin
+    .from('gallery')
+    .select('id, title, description, image_url, images, category, status, created_at')
+    .eq('status', 'publicado')
+    .order('created_at', { ascending: false });
+
+  if (!error && data) {
+    items = data as GalleryItem[];
+  } else if (error) {
+    // Fallback defensivo si la columna `images` aún no se ha migrado en Supabase
+    console.warn('[galeria/index.astro] Fallback sin columna images:', error.message);
+    const { data: legacyData, error: legacyError } = await supabaseAdmin
+      .from('gallery')
+      .select('id, title, description, image_url, category, status, created_at')
+      .eq('status', 'publicado')
+      .order('created_at', { ascending: false });
+
+    if (!legacyError && legacyData) {
+      items = legacyData as GalleryItem[];
+    }
+  }
+} catch (err) {
+  console.error('[galeria/index.astro] Error consultando public.gallery:', err);
+}
+
+const categories = ['Todas', ...extractDistinctCategories(items)];
+
+function formatDate(dateStr: string) {
+  if (!dateStr) return '';
+  try {
+    return new Intl.DateTimeFormat('es-CO', {
+      day: '2-digit',
+      month: 'short',
+      year: 'numeric',
+    }).format(new Date(dateStr));
+  } catch {
+    return '';
+  }
+}
 ---
 
-<BaseLayout title="Galería 870 - 870tivo">
-  <main class="flex-grow flex flex-col bg-brand-bg dark:bg-brand-ink relative transition-colors">
-    <div class="absolute inset-0 bg-[radial-gradient(ellipse_at_center,_var(--tw-gradient-stops))] from-brand-card/60 dark:from-neutral-900 to-brand-bg dark:to-brand-ink z-0 pointer-events-none opacity-50"></div>
-    
-    <div class="container mx-auto px-4 md:px-6 pt-8 pb-16 flex-grow flex flex-col items-center justify-center relative z-10 w-full min-h-[85vh]">
-      <div class="text-center mb-8">
-        <span class="text-brand-orange dark:text-brand-turquoise text-xs font-bold uppercase tracking-[0.3em] mb-4 block">Exposición Virtual</span>
-        <h1 class="font-serif text-4xl md:text-5xl lg:text-6xl font-bold text-brand-ink dark:text-white mb-2 tracking-tighter">
-          Hacer de tripas corazón
+<BaseLayout
+  title="Galería 870 — 870tivo"
+  description="Catálogo visual, exposiciones, fotografía y proyectos curatoriales del colectivo 870tivo."
+>
+  <main class="flex-grow flex flex-col bg-brand-bg dark:bg-[#111111] text-brand-ink dark:text-[#FAF6F0] min-h-screen pb-24 transition-colors">
+
+    <!-- ══════════════════════════════════════════════════════════════════════
+         CABECERA EDITORIAL DE LA GALERÍA
+         ════════════════════════════════════════════════════════════════════ -->
+    <header class="pt-14 pb-12 border-b border-[#E5DFD5] dark:border-zinc-800/80 relative overflow-hidden">
+      <div class="container mx-auto px-4 md:px-8 max-w-6xl relative z-10">
+        <div class="flex items-center gap-2 mb-3">
+          <span class="w-2.5 h-2.5 bg-[#E4572E] rounded-full"></span>
+          <span class="text-xs font-sans font-bold uppercase tracking-[0.25em] text-[#E4572E]">
+            Curaduría &amp; Archivo Visual
+          </span>
+        </div>
+
+        <h1 class="font-serif text-4xl sm:text-5xl lg:text-6xl font-bold text-brand-ink dark:text-white tracking-tight leading-tight mb-4">
+          Galería 870
         </h1>
-        <p class="text-brand-ink/70 dark:text-brand-muted font-medium max-w-sm mx-auto text-sm">
-          Un collage interactivo explorando la angustia, la existencia y las emociones viscerales.
+
+        <p class="font-sans text-base sm:text-lg text-[#78716A] dark:text-zinc-400 max-w-2xl leading-relaxed">
+          Obras, series fotográficas, instalaciones y registros visuales producidos y curados por el colectivo 870tivo.
         </p>
+
+        <!-- Filtros dinámicos por categoría -->
+        {categories.length > 1 && (
+          <div class="flex flex-wrap items-center gap-2 mt-8 pt-6 border-t border-[#E5DFD5] dark:border-zinc-800/70" role="tablist" aria-label="Filtrar obras por categoría">
+            {categories.map((cat, idx) => (
+              <button
+                type="button"
+                data-gallery-filter={cat}
+                aria-pressed={idx === 0 ? 'true' : 'false'}
+                class={`public-gallery-filter-btn px-4 py-1.5 rounded-full text-xs font-sans font-semibold tracking-wider uppercase transition-all cursor-pointer ${
+                  idx === 0
+                    ? 'bg-[#E4572E] text-white border border-[#E4572E] shadow-xs'
+                    : 'bg-white dark:bg-[#181818] border border-[#E5DFD5] dark:border-zinc-800 text-[#78716A] dark:text-zinc-400 hover:text-brand-ink dark:hover:text-white hover:border-[#E4572E]/50'
+                }`}
+              >
+                {cat}
+              </button>
+            ))}
+          </div>
+        )}
       </div>
+    </header>
 
-      <div class="relative w-full max-w-4xl aspect-[3/4] md:aspect-video bg-brand-ink rounded-sm p-1.5 md:p-3 border border-brand-ink/20 dark:border-white/5 flex items-center justify-center group overflow-hidden shadow-2xl">
-        <button class="absolute left-2 md:left-6 z-30 w-10 h-10 md:w-14 md:h-14 bg-black/60 backdrop-blur-md rounded-full flex items-center justify-center text-white border border-white/10 hover:bg-brand-orange hover:text-white transition-colors duration-300 opacity-100 lg:opacity-0 lg:group-hover:opacity-100 translate-x-0 lg:-translate-x-4 lg:group-hover:translate-x-0 shadow-lg" aria-label="Anterior">
-          <ChevronLeft class="w-6 h-6 mr-1" />
-        </button>
-        <button class="absolute right-2 md:right-6 z-30 w-10 h-10 md:w-14 md:h-14 bg-black/60 backdrop-blur-md rounded-full flex items-center justify-center text-white border border-white/10 hover:bg-brand-orange hover:text-white transition-colors duration-300 opacity-100 lg:opacity-0 lg:group-hover:opacity-100 translate-x-0 lg:translate-x-4 lg:group-hover:translate-x-0 shadow-lg" aria-label="Siguiente">
-          <ChevronRight class="w-6 h-6 ml-1" />
-        </button>
-        <button class="absolute top-4 right-4 md:top-6 md:right-6 z-30 w-8 h-8 md:w-10 md:h-10 bg-black/60 backdrop-blur-md rounded-full flex items-center justify-center text-white border border-white/10 hover:bg-white hover:text-black transition-colors duration-300 opacity-100 lg:opacity-0 lg:group-hover:opacity-100" aria-label="Pantalla completa">
-          <Maximize2 class="w-4 h-4 md:w-5 md:h-5" />
+    <!-- ══════════════════════════════════════════════════════════════════════
+         GRILLA DE OBRAS
+         ════════════════════════════════════════════════════════════════════ -->
+    <section class="container mx-auto px-4 md:px-8 max-w-6xl pt-12 flex-grow">
+      {items.length === 0 ? (
+        <div class="py-20 px-6 text-center rounded-2xl bg-white dark:bg-[#181818] border border-[#E5DFD5] dark:border-zinc-800 max-w-2xl mx-auto shadow-xs">
+          <div class="w-14 h-14 mx-auto rounded-2xl bg-[#E4572E]/10 border border-[#E4572E]/25 flex items-center justify-center text-[#E4572E] mb-4">
+            <svg class="w-7 h-7" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z" />
+            </svg>
+          </div>
+          <h2 class="font-serif text-2xl font-bold text-brand-ink dark:text-white mb-2">
+            La galería se está preparando
+          </h2>
+          <p class="font-sans text-sm text-[#78716A] dark:text-zinc-400 max-w-md mx-auto leading-relaxed">
+            Aún no hay obras publicadas disponibles en el catálogo público. Vuelve pronto para explorar nuestras próximas series y exposiciones.
+          </p>
+        </div>
+      ) : (
+        <>
+          <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-7" id="publicGalleryGrid">
+            {items.map((item) => {
+              const itemImages = getGalleryImages(item);
+              const hasMultiple = itemImages.length > 1;
+              const formattedDate = formatDate(item.created_at);
+
+              return (
+                <article
+                  class="public-gallery-card group flex flex-col rounded-2xl bg-white dark:bg-[#181818] border border-[#E5DFD5] dark:border-[#282828] overflow-hidden hover:border-[#E4572E]/60 transition-all duration-300 shadow-xs hover:shadow-xl"
+                  data-category={item.category}
+                  data-title={item.title}
+                  data-description={item.description || ''}
+                  data-date={formattedDate}
+                  data-images={JSON.stringify(itemImages)}
+                >
+                  <!-- Carrusel / Visor de Imagen -->
+                  <div class="relative aspect-[4/3] bg-zinc-100 dark:bg-zinc-900 overflow-hidden">
+                    <div
+                      class="card-carousel-track flex w-full h-full overflow-x-auto snap-x snap-mandatory scroll-smooth no-scrollbar"
+                      data-active-index="0"
+                    >
+                      {itemImages.map((imgUrl, idx) => (
+                        <div class="w-full h-full shrink-0 snap-center relative cursor-pointer card-open-lightbox" data-slide-index={idx}>
+                          <img
+                            src={imgUrl}
+                            alt={`${item.title}${hasMultiple ? ` (${idx + 1}/${itemImages.length})` : ''}`}
+                            loading="lazy"
+                            class="w-full h-full object-cover group-hover:scale-[1.03] transition-transform duration-500"
+                          />
+                        </div>
+                      ))}
+                    </div>
+
+                    <!-- Badge de Categoría -->
+                    <span class="absolute top-3 left-3 z-10 px-2.5 py-1 rounded-full bg-white/90 dark:bg-[#111111]/85 backdrop-blur-sm border border-[#E5DFD5] dark:border-white/10 text-[#E4572E] font-sans text-[10px] font-bold uppercase tracking-wider pointer-events-none">
+                      {item.category}
+                    </span>
+
+                    <!-- Contador multi-imagen + Botón Ampliar -->
+                    <div class="absolute top-3 right-3 z-10 flex items-center gap-1.5">
+                      {hasMultiple && (
+                        <span class="card-carousel-counter px-2.5 py-1 rounded-full bg-black/70 backdrop-blur-sm text-white font-sans text-[10px] font-semibold tabular-nums pointer-events-none">
+                          1 / {itemImages.length}
+                        </span>
+                      )}
+                      <button
+                        type="button"
+                        class="card-expand-btn w-8 h-8 rounded-full bg-black/60 hover:bg-[#E4572E] text-white border border-white/15 flex items-center justify-center backdrop-blur-sm transition-colors cursor-pointer opacity-90 lg:opacity-0 lg:group-hover:opacity-100"
+                        aria-label={`Ampliar ${item.title}`}
+                        title="Ver obra ampliada"
+                      >
+                        <Maximize2 class="w-3.5 h-3.5" />
+                      </button>
+                    </div>
+
+                    <!-- Controles del carrusel en tarjeta -->
+                    {hasMultiple && (
+                      <>
+                        <button
+                          type="button"
+                          class="card-carousel-prev absolute left-2.5 top-1/2 -translate-y-1/2 z-10 w-8 h-8 rounded-full bg-black/65 hover:bg-[#E4572E] text-white border border-white/15 flex items-center justify-center backdrop-blur-sm transition-all cursor-pointer opacity-90 lg:opacity-0 lg:group-hover:opacity-100 disabled:opacity-30"
+                          aria-label="Imagen anterior"
+                        >
+                          <ChevronLeft class="w-4 h-4" />
+                        </button>
+                        <button
+                          type="button"
+                          class="card-carousel-next absolute right-2.5 top-1/2 -translate-y-1/2 z-10 w-8 h-8 rounded-full bg-black/65 hover:bg-[#E4572E] text-white border border-white/15 flex items-center justify-center backdrop-blur-sm transition-all cursor-pointer opacity-90 lg:opacity-0 lg:group-hover:opacity-100 disabled:opacity-30"
+                          aria-label="Imagen siguiente"
+                        >
+                          <ChevronRight class="w-4 h-4" />
+                        </button>
+
+                        <div class="card-carousel-dots absolute bottom-2.5 left-1/2 -translate-x-1/2 z-10 flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-black/50 backdrop-blur-sm">
+                          {itemImages.map((_, idx) => (
+                            <button
+                              type="button"
+                              data-dot-index={idx}
+                              aria-label={`Ir a imagen ${idx + 1}`}
+                              class={`card-carousel-dot h-1.5 rounded-full transition-all cursor-pointer ${
+                                idx === 0 ? 'w-4 bg-[#E4572E]' : 'w-1.5 bg-white/60 hover:bg-white'
+                              }`}
+                            ></button>
+                          ))}
+                        </div>
+                      </>
+                    )}
+                  </div>
+
+                  <!-- Información de la Obra -->
+                  <div class="p-5 flex flex-col flex-grow">
+                    <div class="flex items-start justify-between gap-2 mb-2">
+                      <h2 class="font-serif text-xl font-bold text-brand-ink dark:text-white group-hover:text-[#E4572E] transition-colors leading-snug">
+                        <button type="button" class="text-left card-open-lightbox cursor-pointer">
+                          {item.title}
+                        </button>
+                      </h2>
+                    </div>
+
+                    {item.description && (
+                      <p class="font-sans text-xs sm:text-sm text-[#78716A] dark:text-zinc-400 line-clamp-3 leading-relaxed mb-4">
+                        {item.description}
+                      </p>
+                    )}
+
+                    <div class="mt-auto pt-3 border-t border-[#E5DFD5] dark:border-zinc-800/80 flex items-center justify-between text-[11px] font-sans text-[#78716A] dark:text-zinc-500">
+                      <span>{formattedDate}</span>
+                      <button
+                        type="button"
+                        class="card-open-lightbox font-semibold text-[#E4572E] hover:underline cursor-pointer"
+                      >
+                        {hasMultiple ? `Explorar (${itemImages.length}) →` : 'Ver detalle →'}
+                      </button>
+                    </div>
+                  </div>
+                </article>
+              );
+            })}
+          </div>
+
+          <div id="publicGalleryEmptyFilter" class="hidden py-16 text-center rounded-2xl bg-white dark:bg-[#181818] border border-[#E5DFD5] dark:border-zinc-800 mt-6">
+            <p class="font-serif text-xl text-brand-ink dark:text-white mb-1">
+              Sin obras en esta categoría
+            </p>
+            <p class="font-sans text-xs text-[#78716A] dark:text-zinc-400">
+              Selecciona otra categoría para continuar explorando la galería.
+            </p>
+          </div>
+        </>
+      )}
+    </section>
+
+    <!-- ══════════════════════════════════════════════════════════════════════
+         LIGHTBOX / MODAL DE DETALLE CON CARRUSEL DESLIZABLE
+         ════════════════════════════════════════════════════════════════════ -->
+    <div
+      id="publicGalleryLightbox"
+      class="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-6 bg-[#FAF6F0]/90 dark:bg-[#0D0D0D]/92 backdrop-blur-md opacity-0 pointer-events-none transition-opacity duration-200"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="publicLightboxTitle"
+    >
+      <div class="relative w-full max-w-4xl max-h-[92vh] overflow-y-auto rounded-2xl bg-white dark:bg-[#181818] border border-[#E5DFD5] dark:border-[#282828] shadow-2xl text-brand-ink dark:text-[#FAF6F0]">
+        <button
+          type="button"
+          id="closePublicLightboxBtn"
+          class="absolute top-3 right-3 z-20 w-9 h-9 rounded-full bg-black/65 hover:bg-[#E4572E] text-white border border-white/15 flex items-center justify-center transition-colors cursor-pointer"
+          aria-label="Cerrar detalle de obra"
+        >
+          <X class="w-4 h-4" />
         </button>
 
-        <div class="relative z-20 w-full h-full bg-brand-ink group-hover:scale-105 transition-transform duration-[3s] ease-out origin-center overflow-hidden flex items-center justify-center">
-           <div class="absolute inset-0 bg-gradient-to-tr from-brand-ink via-zinc-900 to-brand-ink opacity-80 mix-blend-multiply"></div>
-           <div class="absolute inset-0 border border-white/10 m-4"></div>
-           <span class="text-brand-darkInk/40 font-serif text-3xl rotate-[-5deg] mix-blend-overlay">«Collage Principal»</span>
+        <!-- Carrusel del Lightbox -->
+        <div class="relative bg-zinc-950 overflow-hidden">
+          <div
+            id="publicLightboxTrack"
+            class="flex w-full overflow-x-auto snap-x snap-mandatory scroll-smooth no-scrollbar"
+          ></div>
+
+          <button
+            type="button"
+            id="publicLightboxPrevBtn"
+            class="hidden absolute left-3 top-1/2 -translate-y-1/2 z-10 w-10 h-10 rounded-full bg-black/70 hover:bg-[#E4572E] text-white border border-white/20 items-center justify-center transition-colors cursor-pointer disabled:opacity-30"
+            aria-label="Imagen anterior"
+          >
+            <ChevronLeft class="w-5 h-5" />
+          </button>
+
+          <button
+            type="button"
+            id="publicLightboxNextBtn"
+            class="hidden absolute right-3 top-1/2 -translate-y-1/2 z-10 w-10 h-10 rounded-full bg-black/70 hover:bg-[#E4572E] text-white border border-white/20 items-center justify-center transition-colors cursor-pointer disabled:opacity-30"
+            aria-label="Imagen siguiente"
+          >
+            <ChevronRight class="w-5 h-5" />
+          </button>
+        </div>
+
+        <!-- Barra de dots del Lightbox -->
+        <div
+          id="publicLightboxCarouselBar"
+          class="hidden items-center justify-between gap-3 px-5 py-2.5 bg-[#FAF6F0] dark:bg-[#141414] border-y border-[#E5DFD5] dark:border-[#282828]"
+        >
+          <div id="publicLightboxDots" class="flex items-center gap-1.5 flex-wrap"></div>
+          <span id="publicLightboxCounter" class="font-sans text-xs font-semibold tabular-nums text-[#78716A] dark:text-zinc-400"></span>
+        </div>
+
+        <!-- Ficha técnica -->
+        <div class="p-5 sm:p-7 space-y-2.5">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <span id="publicLightboxCategory" class="font-sans text-[11px] font-bold uppercase tracking-[0.2em] text-[#E4572E]"></span>
+            <span id="publicLightboxDate" class="font-sans text-xs text-[#78716A] dark:text-zinc-500"></span>
+          </div>
+          <h3 id="publicLightboxTitle" class="font-serif text-2xl sm:text-3xl font-bold text-brand-ink dark:text-white leading-tight"></h3>
+          <p id="publicLightboxDescription" class="font-sans text-sm text-[#78716A] dark:text-zinc-300 leading-relaxed whitespace-pre-line"></p>
         </div>
       </div>
-      
-      <div class="flex gap-4 mt-8 overflow-x-auto w-full max-w-4xl snap-x pb-4 py-2 px-1">
-        {[1,2,3,4,5,6].map((i) => (
-          <div class={`shrink-0 w-20 h-20 md:w-28 md:h-28 rounded-sm overflow-hidden cursor-pointer snap-start transition-all duration-300 ${i === 1 ? 'ring-2 ring-brand-orange dark:ring-brand-bg ring-offset-2 ring-offset-brand-bg dark:ring-offset-brand-ink opacity-100 shadow-md' : 'border border-brand-ink/20 dark:border-white/10 opacity-50 hover:opacity-100'}`}>
-            <div class="w-full h-full bg-brand-card/80 dark:bg-neutral-800 flex items-center justify-center">
-              <span class="text-[10px] font-bold text-brand-ink/40 dark:text-white/20 select-none">{i}</span>
-            </div>
-          </div>
-        ))}
-      </div>
     </div>
+
   </main>
 </BaseLayout>
+
+<style>
+  .no-scrollbar {
+    scrollbar-width: none;
+    -ms-overflow-style: none;
+  }
+  .no-scrollbar::-webkit-scrollbar {
+    display: none;
+  }
+</style>
+
+<script>
+  // ── 1. Filtro dinámico por categoría ──────────────────────────────────────
+  const filterBtns = document.querySelectorAll<HTMLButtonElement>('.public-gallery-filter-btn');
+  const cards = document.querySelectorAll<HTMLElement>('.public-gallery-card');
+  const emptyFilterEl = document.getElementById('publicGalleryEmptyFilter');
+
+  const ACTIVE_FILTER_CLASSES = ['bg-[#E4572E]', 'text-white', 'border-[#E4572E]', 'shadow-xs'];
+  const INACTIVE_FILTER_CLASSES = [
+    'bg-white',
+    'dark:bg-[#181818]',
+    'border-[#E5DFD5]',
+    'dark:border-zinc-800',
+    'text-[#78716A]',
+    'dark:text-zinc-400',
+  ];
+
+  filterBtns.forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const target = (btn.dataset.galleryFilter || 'Todas').trim().toLowerCase();
+
+      filterBtns.forEach((b) => {
+        b.setAttribute('aria-pressed', 'false');
+        b.classList.remove(...ACTIVE_FILTER_CLASSES);
+        b.classList.add(...INACTIVE_FILTER_CLASSES);
+      });
+      btn.setAttribute('aria-pressed', 'true');
+      btn.classList.remove(...INACTIVE_FILTER_CLASSES);
+      btn.classList.add(...ACTIVE_FILTER_CLASSES);
+
+      let visible = 0;
+      cards.forEach((card) => {
+        const cat = (card.dataset.category || '').trim().toLowerCase();
+        const show = target === 'todas' || cat === target;
+        card.style.display = show ? '' : 'none';
+        if (show) visible++;
+      });
+
+      if (emptyFilterEl) {
+        emptyFilterEl.classList.toggle('hidden', visible > 0);
+      }
+    });
+  });
+
+  // ── 2. Carruseles deslizables en cada tarjeta ─────────────────────────────
+  cards.forEach((card) => {
+    const track = card.querySelector<HTMLElement>('.card-carousel-track');
+    const prevBtn = card.querySelector<HTMLButtonElement>('.card-carousel-prev');
+    const nextBtn = card.querySelector<HTMLButtonElement>('.card-carousel-next');
+    const counter = card.querySelector<HTMLElement>('.card-carousel-counter');
+    const dots = Array.from(card.querySelectorAll<HTMLButtonElement>('.card-carousel-dot'));
+
+    if (!track || dots.length <= 1) return;
+
+    const total = dots.length;
+
+    function syncCardUI(idx: number) {
+      const clamped = Math.max(0, Math.min(total - 1, idx));
+      track!.dataset.activeIndex = String(clamped);
+      if (counter) counter.textContent = `${clamped + 1} / ${total}`;
+      if (prevBtn) prevBtn.disabled = clamped === 0;
+      if (nextBtn) nextBtn.disabled = clamped === total - 1;
+      dots.forEach((dot, i) => {
+        if (i === clamped) {
+          dot.classList.add('w-4', 'bg-[#E4572E]');
+          dot.classList.remove('w-1.5', 'bg-white/60');
+        } else {
+          dot.classList.remove('w-4', 'bg-[#E4572E]');
+          dot.classList.add('w-1.5', 'bg-white/60');
+        }
+      });
+    }
+
+    function goToCardSlide(idx: number) {
+      const clamped = Math.max(0, Math.min(total - 1, idx));
+      const width = track!.clientWidth || 1;
+      track!.scrollTo({ left: clamped * width, behavior: 'smooth' });
+      syncCardUI(clamped);
+    }
+
+    prevBtn?.addEventListener('click', (e) => {
+      e.stopPropagation();
+      const current = Number(track.dataset.activeIndex || '0');
+      goToCardSlide(current - 1);
+    });
+
+    nextBtn?.addEventListener('click', (e) => {
+      e.stopPropagation();
+      const current = Number(track.dataset.activeIndex || '0');
+      goToCardSlide(current + 1);
+    });
+
+    dots.forEach((dot, idx) => {
+      dot.addEventListener('click', (e) => {
+        e.stopPropagation();
+        goToCardSlide(idx);
+      });
+    });
+
+    let scrollTimer: ReturnType<typeof setTimeout> | undefined;
+    track.addEventListener(
+      'scroll',
+      () => {
+        if (scrollTimer) clearTimeout(scrollTimer);
+        scrollTimer = setTimeout(() => {
+          const width = track.clientWidth || 1;
+          const idx = Math.round(track.scrollLeft / width);
+          syncCardUI(idx);
+        }, 60);
+      },
+      { passive: true }
+    );
+
+    syncCardUI(0);
+  });
+
+  // ── 3. Lightbox público con carrusel deslizable ───────────────────────────
+  const lightbox = document.getElementById('publicGalleryLightbox');
+  const closeLightboxBtn = document.getElementById('closePublicLightboxBtn');
+  const lightboxTrack = document.getElementById('publicLightboxTrack');
+  const lightboxPrevBtn = document.getElementById('publicLightboxPrevBtn') as HTMLButtonElement | null;
+  const lightboxNextBtn = document.getElementById('publicLightboxNextBtn') as HTMLButtonElement | null;
+  const lightboxBar = document.getElementById('publicLightboxCarouselBar');
+  const lightboxDotsWrap = document.getElementById('publicLightboxDots');
+  const lightboxCounter = document.getElementById('publicLightboxCounter');
+  const lightboxCategory = document.getElementById('publicLightboxCategory');
+  const lightboxDate = document.getElementById('publicLightboxDate');
+  const lightboxTitle = document.getElementById('publicLightboxTitle');
+  const lightboxDescription = document.getElementById('publicLightboxDescription');
+
+  let lbImages: string[] = [];
+  let lbIndex = 0;
+
+  function syncLightboxUI(idx: number) {
+    lbIndex = Math.max(0, Math.min(lbImages.length - 1, idx));
+    const hasMultiple = lbImages.length > 1;
+
+    if (lightboxPrevBtn) {
+      lightboxPrevBtn.classList.toggle('hidden', !hasMultiple);
+      lightboxPrevBtn.classList.toggle('inline-flex', hasMultiple);
+      lightboxPrevBtn.disabled = lbIndex === 0;
+    }
+    if (lightboxNextBtn) {
+      lightboxNextBtn.classList.toggle('hidden', !hasMultiple);
+      lightboxNextBtn.classList.toggle('inline-flex', hasMultiple);
+      lightboxNextBtn.disabled = lbIndex >= lbImages.length - 1;
+    }
+    if (lightboxBar) {
+      lightboxBar.classList.toggle('hidden', !hasMultiple);
+      lightboxBar.classList.toggle('flex', hasMultiple);
+    }
+    if (lightboxCounter && hasMultiple) {
+      lightboxCounter.textContent = `${lbIndex + 1} / ${lbImages.length}`;
+    }
+    if (lightboxDotsWrap) {
+      const dots = lightboxDotsWrap.querySelectorAll<HTMLButtonElement>('button');
+      dots.forEach((dot, i) => {
+        if (i === lbIndex) {
+          dot.className = 'h-2 w-5 rounded-full bg-[#E4572E] transition-all cursor-pointer';
+        } else {
+          dot.className = 'h-2 w-2 rounded-full bg-[#E5DFD5] dark:bg-zinc-700 hover:bg-[#E4572E]/60 transition-all cursor-pointer';
+        }
+      });
+    }
+  }
+
+  function goToLightboxSlide(idx: number, smooth = true) {
+    if (!lightboxTrack || lbImages.length === 0) return;
+    const clamped = Math.max(0, Math.min(lbImages.length - 1, idx));
+    const width = lightboxTrack.clientWidth || 1;
+    lightboxTrack.scrollTo({
+      left: clamped * width,
+      behavior: smooth ? 'smooth' : 'auto',
+    });
+    syncLightboxUI(clamped);
+  }
+
+  function openPublicLightbox(card: HTMLElement, initialIndex = 0) {
+    if (!lightbox || !lightboxTrack) return;
+
+    const title = card.dataset.title || '';
+    const category = card.dataset.category || '';
+    const description = card.dataset.description || '';
+    const date = card.dataset.date || '';
+
+    let images: string[] = [];
+    try {
+      const parsed = JSON.parse(card.dataset.images || '[]');
+      if (Array.isArray(parsed)) images = parsed.filter((u) => typeof u === 'string' && u.trim());
+    } catch {
+      images = [];
+    }
+    if (images.length === 0) return;
+
+    lbImages = images;
+    lightboxTrack.innerHTML = '';
+    if (lightboxDotsWrap) lightboxDotsWrap.innerHTML = '';
+
+    images.forEach((url, idx) => {
+      const slide = document.createElement('div');
+      slide.className = 'w-full shrink-0 snap-center flex items-center justify-center bg-zinc-950';
+
+      const img = document.createElement('img');
+      img.src = url;
+      img.alt = `${title} (${idx + 1}/${images.length})`;
+      img.className = 'max-h-[68vh] w-full object-contain';
+      slide.appendChild(img);
+      lightboxTrack.appendChild(slide);
+
+      if (lightboxDotsWrap && images.length > 1) {
+        const dot = document.createElement('button');
+        dot.type = 'button';
+        dot.setAttribute('aria-label', `Ver imagen ${idx + 1}`);
+        dot.addEventListener('click', () => goToLightboxSlide(idx));
+        lightboxDotsWrap.appendChild(dot);
+      }
+    });
+
+    if (lightboxCategory) lightboxCategory.textContent = category;
+    if (lightboxDate) lightboxDate.textContent = date;
+    if (lightboxTitle) lightboxTitle.textContent = title;
+    if (lightboxDescription) {
+      lightboxDescription.textContent = description;
+      lightboxDescription.classList.toggle('hidden', !description);
+    }
+
+    lightbox.classList.remove('opacity-0', 'pointer-events-none');
+    lightbox.classList.add('opacity-100');
+    document.body.style.overflow = 'hidden';
+
+    requestAnimationFrame(() => {
+      goToLightboxSlide(initialIndex, false);
+    });
+  }
+
+  function closePublicLightbox() {
+    if (!lightbox) return;
+    lightbox.classList.add('opacity-0', 'pointer-events-none');
+    lightbox.classList.remove('opacity-100');
+    document.body.style.overflow = '';
+    if (lightboxTrack) lightboxTrack.innerHTML = '';
+    lbImages = [];
+  }
+
+  cards.forEach((card) => {
+    const track = card.querySelector<HTMLElement>('.card-carousel-track');
+    const triggers = card.querySelectorAll<HTMLElement>('.card-open-lightbox, .card-expand-btn');
+
+    triggers.forEach((trigger) => {
+      trigger.addEventListener('click', () => {
+        const slideIdxAttr = trigger.getAttribute('data-slide-index');
+        const idx = slideIdxAttr !== null ? Number(slideIdxAttr) : Number(track?.dataset.activeIndex || '0');
+        openPublicLightbox(card, Number.isNaN(idx) ? 0 : idx);
+      });
+    });
+  });
+
+  lightboxPrevBtn?.addEventListener('click', () => goToLightboxSlide(lbIndex - 1));
+  lightboxNextBtn?.addEventListener('click', () => goToLightboxSlide(lbIndex + 1));
+  closeLightboxBtn?.addEventListener('click', closePublicLightbox);
+
+  lightbox?.addEventListener('click', (e) => {
+    if (e.target === lightbox) closePublicLightbox();
+  });
+
+  let lbScrollTimer: ReturnType<typeof setTimeout> | undefined;
+  lightboxTrack?.addEventListener(
+    'scroll',
+    () => {
+      if (lbScrollTimer) clearTimeout(lbScrollTimer);
+      lbScrollTimer = setTimeout(() => {
+        const width = lightboxTrack.clientWidth || 1;
+        const idx = Math.round(lightboxTrack.scrollLeft / width);
+        syncLightboxUI(idx);
+      }, 60);
+    },
+    { passive: true }
+  );
+
+  document.addEventListener('keydown', (e) => {
+    if (!lightbox || lightbox.classList.contains('pointer-events-none')) return;
+    if (e.key === 'Escape') closePublicLightbox();
+    else if (e.key === 'ArrowLeft') goToLightboxSlide(lbIndex - 1);
+    else if (e.key === 'ArrowRight') goToLightboxSlide(lbIndex + 1);
+  });
+</script>

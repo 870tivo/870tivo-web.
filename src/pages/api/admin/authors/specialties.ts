@@ -1,5 +1,7 @@
 import type { APIRoute } from 'astro';
 import { supabaseAdmin } from '../../../../lib/supabase';
+import { hasPermission } from '../../../../lib/auth';
+import { recordAuditLog } from '../../../../lib/auditLog';
 
 export const prerender = false;
 
@@ -7,8 +9,29 @@ export const prerender = false;
  * GET /api/admin/authors/specialties
  * Retorna todas las especialidades editoriales ordenadas alfabéticamente.
  */
-export const GET: APIRoute = async () => {
+export const GET: APIRoute = async ({ locals }) => {
   try {
+    const user = (locals as any).user;
+    if (!user?.id) {
+      return new Response(
+        JSON.stringify({ success: false, error: 'Unauthorized', message: 'No autorizado. Se requiere iniciar sesión.', specialties: [] }),
+        { status: 401, headers: { 'Content-Type': 'application/json' } }
+      );
+    }
+
+    const canRead =
+      Boolean((locals as any).isSuperAdmin) ||
+      (await hasPermission(user.id, 'publicaciones', 'read')) ||
+      (await hasPermission(user.id, 'publicaciones', 'create')) ||
+      (await hasPermission(user.id, 'publicaciones', 'update'));
+
+    if (!canRead) {
+      return new Response(
+        JSON.stringify({ success: false, error: 'Forbidden', message: 'Acceso denegado: No tienes permisos para consultar especialidades.', specialties: [] }),
+        { status: 403, headers: { 'Content-Type': 'application/json' } }
+      );
+    }
+
     const { data, error } = await supabaseAdmin
       .from('specialties')
       .select('id, name, created_at')
@@ -42,8 +65,33 @@ export const GET: APIRoute = async () => {
  * Crea una nueva especialidad editorial en public.specialties,
  * asegurando la ausencia de duplicados insensibles a mayúsculas/minúsculas.
  */
-export const POST: APIRoute = async ({ request }) => {
+export const POST: APIRoute = async ({ request, locals }) => {
   try {
+    const user = (locals as any).user;
+    if (!user?.id) {
+      return new Response(
+        JSON.stringify({ success: false, error: 'Unauthorized', message: 'No autorizado. Se requiere iniciar sesión.' }),
+        { status: 401, headers: { 'Content-Type': 'application/json' } }
+      );
+    }
+
+    const canManageSpecialties =
+      Boolean((locals as any).isSuperAdmin) ||
+      (await hasPermission(user.id, 'publicaciones', 'delete')) ||
+      ((await hasPermission(user.id, 'publicaciones', 'toggle_visibility')) &&
+        (await hasPermission(user.id, 'usuarios', 'update')));
+
+    if (!canManageSpecialties) {
+      return new Response(
+        JSON.stringify({
+          success: false,
+          error: 'Forbidden',
+          message: 'Acceso denegado: No tienes permisos para crear especialidades de autores.',
+        }),
+        { status: 403, headers: { 'Content-Type': 'application/json' } }
+      );
+    }
+
     const body = await request.json();
     const { name } = body;
 
@@ -121,6 +169,14 @@ export const POST: APIRoute = async ({ request }) => {
 
       throw error;
     }
+
+    await recordAuditLog({
+      userEmail: (locals as any)?.user?.email || 'Equipo Editorial',
+      action: 'creó la especialidad',
+      target: `«${data.name}»`,
+      entityType: 'author',
+      details: { id: data.id, kind: 'specialty' },
+    });
 
     return new Response(
       JSON.stringify({

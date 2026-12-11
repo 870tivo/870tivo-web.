@@ -1,0 +1,174 @@
+---
+/**
+ * Botón flotante circular reutilizable que aparece cuando el botón principal
+ * del encabezado sale del viewport al hacer scroll y se oculta si hay un modal abierto.
+ */
+interface Props {
+  targetId: string;
+  label: string;
+  id?: string;
+}
+
+const { targetId, label, id = 'adminFloatingActionBtn' } = Astro.props;
+---
+
+<div
+  id={`${id}Wrapper`}
+  data-floating-action-target={targetId}
+  class="fixed bottom-6 right-6 z-30 pointer-events-none opacity-0 translate-y-3 scale-90 transition-all duration-200 group"
+  aria-hidden="true"
+>
+  <!-- Tooltip legible al hover / focus -->
+  <span
+    role="tooltip"
+    class="pointer-events-none absolute right-full mr-3 top-1/2 -translate-y-1/2 whitespace-nowrap px-3 py-1.5 rounded-lg bg-[var(--admin-surface-elevated)] border border-[var(--admin-border-strong)] shadow-xl admin-meta text-[var(--admin-text-primary)] opacity-0 translate-x-1 group-hover:opacity-100 group-hover:translate-x-0 group-focus-within:opacity-100 group-focus-within:translate-x-0 transition-all duration-150"
+  >
+    {label}
+  </span>
+
+  <button
+    type="button"
+    id={id}
+    aria-label={label}
+    title={label}
+    tabindex="-1"
+    class="w-14 h-14 rounded-full bg-[var(--admin-accent)] hover:bg-[var(--admin-accent-hover)] active:scale-95 text-[var(--admin-accent-text)] shadow-[0_14px_34px_rgba(228,87,46,0.38)] hover:shadow-[0_18px_40px_rgba(228,87,46,0.5)] border border-white/15 flex items-center justify-center transition-all duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-offset-[var(--admin-bg)] focus-visible:ring-[var(--admin-accent)] cursor-pointer"
+  >
+    <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="2.25" viewBox="0 0 24 24">
+      <path stroke-linecap="round" stroke-linejoin="round" d="M12 4v16m8-8H4" />
+    </svg>
+  </button>
+</div>
+
+<script define:vars={{ id, targetId }}>
+  (() => {
+    const wrapper = document.getElementById(`${id}Wrapper`);
+    const floatingBtn = document.getElementById(id);
+    const targetBtn = document.getElementById(targetId);
+
+    if (!wrapper || !floatingBtn || !targetBtn) return;
+    if (wrapper.dataset.floatingActionBound === 'true') return;
+    wrapper.dataset.floatingActionBound = 'true';
+
+    let isTargetVisible = true;
+    let isModalOpen = false;
+    let lastVisible = null;
+    let rafId = null;
+
+    const hasVisibleDialog = () => {
+      const dialogs = document.querySelectorAll('[role="dialog"], [role="alertdialog"]');
+      for (const el of dialogs) {
+        if (
+          el.hasAttribute('hidden') ||
+          el.classList.contains('hidden') ||
+          el.classList.contains('pointer-events-none') ||
+          el.classList.contains('opacity-0') ||
+          el.getAttribute('aria-hidden') === 'true'
+        ) {
+          continue;
+        }
+        const style = getComputedStyle(el);
+        if (
+          style.display !== 'none' &&
+          style.visibility !== 'hidden' &&
+          style.opacity !== '0'
+        ) {
+          return true;
+        }
+      }
+      return false;
+    };
+
+    const syncVisibility = () => {
+      const shouldShow = !isTargetVisible && !isModalOpen;
+      if (shouldShow === lastVisible) return;
+      lastVisible = shouldShow;
+
+      if (shouldShow) {
+        wrapper.classList.remove('pointer-events-none', 'opacity-0', 'translate-y-3', 'scale-90');
+        wrapper.classList.add('pointer-events-auto', 'opacity-100', 'translate-y-0', 'scale-100');
+        wrapper.setAttribute('aria-hidden', 'false');
+        floatingBtn.tabIndex = 0;
+      } else {
+        wrapper.classList.add('pointer-events-none', 'opacity-0', 'translate-y-3', 'scale-90');
+        wrapper.classList.remove('pointer-events-auto', 'opacity-100', 'translate-y-0', 'scale-100');
+        wrapper.setAttribute('aria-hidden', 'true');
+        floatingBtn.tabIndex = -1;
+      }
+    };
+
+    const scheduleDialogCheck = () => {
+      if (rafId !== null) return;
+      rafId = window.requestAnimationFrame(() => {
+        rafId = null;
+        isModalOpen = hasVisibleDialog();
+        syncVisibility();
+      });
+    };
+
+    const observer = new IntersectionObserver(
+      (entries) => {
+        for (const entry of entries) {
+          isTargetVisible = entry.isIntersecting;
+        }
+        syncVisibility();
+      },
+      { threshold: 0.05 }
+    );
+    observer.observe(targetBtn);
+
+    const observedDialogs = new WeakSet();
+    const isOwnNode = (node) =>
+      Boolean(node && (wrapper.contains(node) || floatingBtn.contains(node)));
+
+    const dialogAttrObserver = new MutationObserver((mutations) => {
+      const hasRelevant = mutations.some((m) => m.target && !isOwnNode(m.target));
+      if (!hasRelevant) return;
+      scheduleDialogCheck();
+    });
+
+    const observeDialogs = () => {
+      const dialogs = document.querySelectorAll('[role="dialog"], [role="alertdialog"]');
+      for (const el of dialogs) {
+        if (wrapper.contains(el) || observedDialogs.has(el)) continue;
+        observedDialogs.add(el);
+        dialogAttrObserver.observe(el, {
+          attributes: true,
+          attributeFilter: ['class', 'hidden', 'aria-hidden', 'style'],
+        });
+      }
+    };
+
+    const bodyChildObserver = new MutationObserver((mutations) => {
+      const hasRelevant = mutations.some((m) => m.target && !isOwnNode(m.target));
+      if (!hasRelevant) return;
+      observeDialogs();
+      scheduleDialogCheck();
+    });
+
+    if (document.body) {
+      bodyChildObserver.observe(document.body, {
+        childList: true,
+      });
+    }
+
+    observeDialogs();
+    if (document.readyState === 'loading') {
+      document.addEventListener(
+        'DOMContentLoaded',
+        () => {
+          observeDialogs();
+          scheduleDialogCheck();
+        },
+        { once: true }
+      );
+    }
+
+    floatingBtn.addEventListener('click', () => {
+      targetBtn.click();
+    });
+
+    isModalOpen = hasVisibleDialog();
+    syncVisibility();
+  })();
+</script>

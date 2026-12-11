@@ -15,7 +15,8 @@ import Pagination from '../../../components/common/Pagination.astro';
 import SearchInput from '../../../components/common/SearchInput.astro';
 import { supabaseAdmin } from '../../../lib/supabase';
 import { hasPermission } from '../../../lib/auth';
-import { GALLERY_CATEGORIES, type GalleryItem } from '../../../types/gallery';
+import { extractDistinctCategories } from '../../../lib/categories';
+import { getGalleryImages, type GalleryItem } from '../../../types/gallery';
 
 // 1. Verificar sesión de usuario SSR
 const user = Astro.locals.user;
@@ -24,11 +25,12 @@ if (!user?.id) {
 }
 
 // 2. Verificar permisos granulares del módulo 'galeria'
-const canRead = await hasPermission(user.id, 'galeria', 'read');
-const canCreate = await hasPermission(user.id, 'galeria', 'create');
-const canDelete = await hasPermission(user.id, 'galeria', 'delete');
-const canUpdate = await hasPermission(user.id, 'galeria', 'update');
-const canToggle = await hasPermission(user.id, 'galeria', 'toggle_visibility');
+const isSuperAdmin = Boolean(Astro.locals.isSuperAdmin);
+const canRead = isSuperAdmin || (await hasPermission(user.id, 'galeria', 'read'));
+const canCreate = isSuperAdmin || (await hasPermission(user.id, 'galeria', 'create'));
+const canDelete = isSuperAdmin || (await hasPermission(user.id, 'galeria', 'delete'));
+const canUpdate = isSuperAdmin || (await hasPermission(user.id, 'galeria', 'update'));
+const canToggle = isSuperAdmin || (await hasPermission(user.id, 'galeria', 'toggle_visibility'));
 
 // 3. Parámetros de paginación y búsqueda Server-Side (5 Ítems por Página)
 const PAGE_SIZE = 5;
@@ -37,19 +39,22 @@ const searchQuery = (Astro.url.searchParams.get('search') || Astro.url.searchPar
 const statusFilter = (Astro.url.searchParams.get('status') || 'all').trim();
 const categoryFilter = (Astro.url.searchParams.get('category') || 'all').trim().toLowerCase();
 
-// 4. Estadísticas globales del módulo
+// 4. Estadísticas globales del módulo y categorías dinámicas
 let totalCount = 0;
 let publishedCount = 0;
 let draftCount = 0;
+let dynamicCategories: string[] = ['General'];
 
 if (canRead) {
   const { count: totalRaw } = await supabaseAdmin.from('gallery').select('*', { count: 'exact', head: true });
   const { count: pubRaw } = await supabaseAdmin.from('gallery').select('*', { count: 'exact', head: true }).eq('status', 'publicado');
   const { count: drfRaw } = await supabaseAdmin.from('gallery').select('*', { count: 'exact', head: true }).eq('status', 'borrador');
+  const { data: catRows } = await supabaseAdmin.from('gallery').select('category');
   
   totalCount = totalRaw || 0;
   publishedCount = pubRaw || 0;
   draftCount = drfRaw || 0;
+  dynamicCategories = extractDistinctCategories(catRows, ['General']);
 }
 
 // 5. Query server-side filtrada y paginada en Supabase
@@ -155,8 +160,8 @@ function formatDate(dateStr: string) {
         <div>
           <div class="flex items-center gap-2 mb-1.5 font-sans">
             <span class="admin-eyebrow text-[#E4572E]">Curaduría & Obras</span>
-            <span class="text-xs px-2.5 py-0.5 rounded-full bg-white dark:bg-slate-800 border border-[#E5DFD5] dark:border-slate-700/60 text-[#1F1B16] dark:text-slate-300 font-semibold tabular-nums">
-              {totalCount} Obras Registradas
+            <span class="text-xs px-2.5 py-0.5 rounded-full bg-white dark:bg-slate-800 border border-[#E5DFD5] dark:border-slate-700/60 text-[#1F1B16] dark:text-slate-300 font-semibold">
+              <span class="font-mono tabular-nums">{totalCount}</span> Obras Registradas
             </span>
             <span class="text-xs px-2 py-0.5 rounded-full bg-[#E4572E]/10 border border-[#E4572E]/20 text-[#E4572E] font-medium font-mono">
               Bucket: gallery-media
@@ -216,7 +221,7 @@ function formatDate(dateStr: string) {
       )}
 
       {/* Tarjetas de Métricas Rápidas */}
-      <div class="grid grid-cols-2 lg:grid-cols-4 gap-4">
+      <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
         {/* Total */}
         <Card variant="default" padding="sm" class="metric-card flex items-center justify-between">
           <div>
@@ -256,20 +261,6 @@ function formatDate(dateStr: string) {
           <div class="w-11 h-11 rounded-xl bg-[#F2B134]/15 border border-[#F2B134]/25 flex items-center justify-center text-[#966B0D] dark:text-[#F2B134]">
             <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
               <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13.875 18.825A10.05 10.05 0 0112 19c-4.478 0-8.268-2.943-9.543-7a9.97 9.97 0 011.563-3.029m5.858.908a3 3 0 114.243 4.243M9.878 9.878l4.242 4.242M9.88 9.88l-3.29-3.29m7.532 7.532l3.29 3.29M3 3l18 18" />
-            </svg>
-          </div>
-        </Card>
-
-        {/* Storage Bucket */}
-        <Card variant="default" padding="sm" class="metric-card flex items-center justify-between">
-          <div>
-            <span class="admin-kpi-label text-[#78716A] dark:text-neutral-400 block">Almacenamiento</span>
-            <span class="text-sm font-bold text-[#1F1B16] dark:text-neutral-200 mt-1.5 block truncate max-w-[140px] font-mono">gallery-media</span>
-            <span class="text-[11px] text-[#2F4B3A] dark:text-[#A7C7B3] mt-0.5 block">Supabase Storage</span>
-          </div>
-          <div class="w-11 h-11 rounded-xl bg-[#2F4B3A]/10 dark:bg-[#2F4B3A]/20 border border-[#2F4B3A]/25 flex items-center justify-center text-[#2F4B3A] dark:text-[#A7C7B3]">
-            <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 7v10c0 2 1.5 3 3.5 3h9c2 0 3.5-1 3.5-3V7M4 7c0-2 1.5-3 3.5-3h9c2 0 3.5 1 3.5 3M4 7h16m-8 4v6m-3-3h6" />
             </svg>
           </div>
         </Card>
@@ -325,7 +316,7 @@ function formatDate(dateStr: string) {
               class="w-full px-3 py-2 bg-[#141414] border border-[#282828] rounded-xl admin-input text-neutral-200 focus:outline-none focus:border-[#E4572E] focus:ring-1 focus:ring-[#E4572E] cursor-pointer appearance-none pr-8 transition-colors"
             >
               <option value="all" selected={categoryFilter === 'all'}>Todas las Categorías</option>
-              {GALLERY_CATEGORIES.map((cat) => (
+              {dynamicCategories.map((cat) => (
                 <option value={cat.toLowerCase()} selected={categoryFilter === cat.toLowerCase()}>{cat}</option>
               ))}
             </select>
@@ -354,7 +345,11 @@ function formatDate(dateStr: string) {
         id="galleryGrid"
         class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-5"
       >
-        {items.map((item) => (
+        {items.map((item) => {
+          const itemImages = getGalleryImages(item);
+          const coverUrl = itemImages[0] || item.image_url;
+
+          return (
           <div 
             class="gallery-item-card group relative rounded-2xl bg-white dark:bg-[#141414] border border-[#E5DFD5] dark:border-[#282828] hover:border-[#E4572E]/40 dark:hover:border-[#383838] hover:shadow-md dark:hover:shadow-xl transition-all duration-300 flex flex-col overflow-hidden"
             data-id={item.id}
@@ -363,9 +358,14 @@ function formatDate(dateStr: string) {
             data-status={item.status}
           >
             {/* Contenedor de Imagen con Overlay y Badges */}
-            <div class="relative aspect-[4/3] bg-slate-950 overflow-hidden cursor-pointer preview-trigger" data-img-url={item.image_url} data-img-title={item.title}>
+            <div
+              class="relative aspect-[4/3] bg-slate-950 overflow-hidden cursor-pointer preview-trigger"
+              data-img-url={coverUrl}
+              data-images={JSON.stringify(itemImages)}
+              data-img-title={item.title}
+            >
               <img 
-                src={item.image_url} 
+                src={coverUrl} 
                 alt={item.title} 
                 loading="lazy"
                 class="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
@@ -388,9 +388,17 @@ function formatDate(dateStr: string) {
                     : 'bg-[#F2B134]/20 border border-[#F2B134]/40 text-[#F2B134]'
                 }`}>
                   <span class={`w-1.5 h-1.5 rounded-full ${item.status === 'publicado' ? 'bg-[#2F4B3A] animate-pulse' : 'bg-[#F2B134]'}`}></span>
-                  <span class="status-badge-text capitalize">{item.status}</span>
+                  <span class="status-badge-text">
+                    {item.status === 'publicado' ? 'Publicado' : (canToggle ? 'Borrador' : 'En espera de aprobación')}
+                  </span>
                 </span>
               </div>
+
+              {itemImages.length > 1 && (
+                <span class="absolute bottom-2.5 right-2.5 px-2 py-0.5 rounded-md bg-black/75 border border-white/15 text-white admin-badge font-mono tabular-nums pointer-events-none">
+                  1/{itemImages.length}
+                </span>
+              )}
 
               {/* Botón Flotante de Zoom / Preview */}
               <div class="absolute inset-0 flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity duration-300 pointer-events-none">
@@ -420,13 +428,13 @@ function formatDate(dateStr: string) {
 
               {/* Barra inferior: Fecha y Acciones */}
               <div class="pt-3 mt-3 border-t border-[#E5DFD5] dark:border-slate-800/80 flex items-center justify-between gap-2">
-                <span class="text-[11px] text-[#78716A] dark:text-slate-500 font-medium tabular-nums">
+                <span class="font-mono text-[11px] text-[#78716A] dark:text-slate-500 font-medium tabular-nums">
                   {formatDate(item.created_at)}
                 </span>
 
                 <div class="flex items-center gap-1.5">
-                  {/* Switch rápido de estado (Publicar / Despublicar) */}
-                  {(canToggle || canUpdate) && (
+                  {/* Switch rápido de estado (solo con permiso Aprobar / Publicar) */}
+                  {canToggle && (
                     <button 
                       type="button" 
                       class="toggle-status-btn p-1.5 rounded-lg text-[#78716A] dark:text-slate-400 hover:text-[#E4572E] dark:hover:text-amber-400 hover:bg-[#FAF6F0] dark:hover:bg-slate-800/70 transition-colors cursor-pointer"
@@ -458,6 +466,7 @@ function formatDate(dateStr: string) {
                       data-category={item.category}
                       data-description={item.description || ''}
                       data-status={item.status}
+                      data-images={JSON.stringify(itemImages)}
                     >
                       <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                         <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z" />
@@ -483,7 +492,8 @@ function formatDate(dateStr: string) {
               </div>
             </div>
           </div>
-        ))}
+          );
+        })}
       </div>
 
       {/* Estado Vacío: Sin resultados */}
@@ -525,7 +535,7 @@ function formatDate(dateStr: string) {
   )}
 
   {/* Modal de Carga de Obras (UploadMediaModal) */}
-  <UploadMediaModal />
+  <UploadMediaModal categories={dynamicCategories} canPublish={canToggle} />
 
   {/* Modal de Visualización Ampliada (Lightbox) */}
   <div 
@@ -534,11 +544,11 @@ function formatDate(dateStr: string) {
     role="dialog"
     aria-modal="true"
   >
-    <div class="relative max-w-4xl max-h-[90vh] flex flex-col items-center">
+    <div class="relative max-w-4xl w-full max-h-[90vh] flex flex-col items-center">
       <button 
         type="button" 
         id="closeLightboxBtn"
-        class="absolute -top-12 right-0 p-2 text-slate-400 hover:text-white rounded-xl hover:bg-slate-800 transition-colors"
+        class="absolute -top-11 right-0 p-2 text-slate-400 hover:text-white rounded-xl hover:bg-slate-800 transition-colors cursor-pointer"
         aria-label="Cerrar vista previa"
       >
         <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -546,20 +556,46 @@ function formatDate(dateStr: string) {
         </svg>
       </button>
 
-      <img 
-        id="lightboxImage" 
-        src="" 
-        alt="Obra ampliada" 
-        class="max-w-full max-h-[75vh] object-contain rounded-2xl shadow-2xl border border-slate-800"
-      />
+      <div class="relative flex items-center justify-center w-full">
+        <button
+          type="button"
+          id="lightboxPrevBtn"
+          class="hidden absolute left-2 sm:left-4 z-10 w-10 h-10 rounded-full bg-black/70 hover:bg-[#E4572E] text-white border border-white/20 items-center justify-center transition-colors cursor-pointer"
+          aria-label="Imagen anterior"
+        >
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 19l-7-7 7-7" />
+          </svg>
+        </button>
 
-      <div class="mt-4 text-center">
-        <h4 id="lightboxTitle" class="admin-section-title text-lg text-white"></h4>
+        <img 
+          id="lightboxImage" 
+          alt="Obra ampliada" 
+          class="hidden max-w-full max-h-[72vh] object-contain rounded-2xl shadow-2xl border border-slate-800"
+        />
+
+        <button
+          type="button"
+          id="lightboxNextBtn"
+          class="hidden absolute right-2 sm:right-4 z-10 w-10 h-10 rounded-full bg-black/70 hover:bg-[#E4572E] text-white border border-white/20 items-center justify-center transition-colors cursor-pointer"
+          aria-label="Imagen siguiente"
+        >
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7" />
+          </svg>
+        </button>
+      </div>
+
+      <div class="mt-4 text-center space-y-1">
+        <div class="flex items-center justify-center gap-2">
+          <h4 id="lightboxTitle" class="admin-section-title text-lg text-white"></h4>
+          <span id="lightboxCounter" class="hidden px-2 py-0.5 rounded-full bg-white/10 text-slate-200 admin-badge font-mono tabular-nums"></span>
+        </div>
         <a 
           id="lightboxExternalLink" 
           href="" 
           target="_blank" 
-          class="inline-flex items-center gap-1.5 text-xs text-amber-400 hover:text-amber-300 underline underline-offset-2 mt-1"
+          class="inline-flex items-center gap-1.5 text-xs text-amber-400 hover:text-amber-300 underline underline-offset-2"
         >
           <span>Abrir imagen en alta resolución</span>
           <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -617,7 +653,7 @@ function formatDate(dateStr: string) {
     aria-modal="true"
     aria-labelledby="editMetadataModalTitle"
   >
-    <div class="relative w-full max-w-lg rounded-2xl bg-[#FAF6F0] dark:bg-[#181818] border border-[#E5DFD5] dark:border-[#282828] p-6 sm:p-8 shadow-2xl text-[#1F1B16] dark:text-[#FAF6F0]">
+    <div class="relative w-full max-w-xl max-h-[90vh] overflow-y-auto custom-scrollbar rounded-2xl bg-[#FAF6F0] dark:bg-[#181818] border border-[#E5DFD5] dark:border-[#282828] p-6 sm:p-8 shadow-2xl text-[#1F1B16] dark:text-[#FAF6F0]">
       <div class="flex items-center justify-between mb-5">
         <h3 id="editMetadataModalTitle" class="admin-modal-title text-xl text-[#1F1B16] dark:text-white">
           Editar Metadatos de la Obra
@@ -654,14 +690,19 @@ function formatDate(dateStr: string) {
           <label for="editItemCategory" class="block admin-label mb-1.5 text-neutral-700 dark:text-neutral-200">
             Categoría *
           </label>
-          <select 
-            id="editItemCategory" 
-            class="w-full px-3.5 py-2.5 bg-white dark:bg-[#141414] border border-[#E5DFD5] dark:border-[#282828] rounded-xl admin-input text-[#1F1B16] dark:text-white focus:outline-none focus:border-[#E4572E] focus:ring-1 focus:ring-[#E4572E] cursor-pointer"
-          >
-            {GALLERY_CATEGORIES.map((cat) => (
-              <option value={cat.toLowerCase()}>{cat}</option>
+          <input
+            type="text"
+            id="editItemCategory"
+            list="editGalleryCategorySuggestions"
+            required
+            placeholder="Ej. Fotografía o escribe una nueva categoría..."
+            class="w-full px-3.5 py-2.5 bg-white dark:bg-[#141414] border border-[#E5DFD5] dark:border-[#282828] rounded-xl admin-input text-[#1F1B16] dark:text-white focus:outline-none focus:border-[#E4572E] focus:ring-1 focus:ring-[#E4572E]"
+          />
+          <datalist id="editGalleryCategorySuggestions">
+            {dynamicCategories.map((cat) => (
+              <option value={cat}></option>
             ))}
-          </select>
+          </datalist>
         </div>
 
         <!-- Descripción -->
@@ -681,16 +722,65 @@ function formatDate(dateStr: string) {
           <label class="block admin-label mb-1.5 text-neutral-700 dark:text-neutral-200">
             Estado de Publicación
           </label>
-          <div class="flex items-center gap-3">
-            <label class="flex items-center gap-2 text-xs cursor-pointer">
-              <input type="radio" name="editStatusRadio" value="borrador" id="editStatusDraft" class="text-amber-500 focus:ring-amber-500" />
-              <span>Borrador</span>
-            </label>
-            <label class="flex items-center gap-2 text-xs cursor-pointer">
-              <input type="radio" name="editStatusRadio" value="publicado" id="editStatusPublished" class="text-[#2F4B3A] focus:ring-[#2F4B3A]" />
-              <span>Publicado</span>
-            </label>
+          {canToggle ? (
+            <div class="flex items-center gap-3">
+              <label class="flex items-center gap-2 text-xs cursor-pointer">
+                <input type="radio" name="editStatusRadio" value="borrador" id="editStatusDraft" class="text-amber-500 focus:ring-amber-500" />
+                <span>Borrador</span>
+              </label>
+              <label class="flex items-center gap-2 text-xs cursor-pointer">
+                <input type="radio" name="editStatusRadio" value="publicado" id="editStatusPublished" class="text-[#2F4B3A] focus:ring-[#2F4B3A]" />
+                <span>Publicado</span>
+              </label>
+            </div>
+          ) : (
+            <div class="p-3 rounded-xl bg-amber-500/10 border border-amber-500/25 space-y-1">
+              <div class="flex items-center gap-2">
+                <span class="w-2 h-2 rounded-full bg-amber-400"></span>
+                <span id="editStatusReadonlyText" class="admin-status-pill text-amber-700 dark:text-amber-300">
+                  En espera de aprobación
+                </span>
+              </div>
+              <p class="admin-helper-text text-[#78716A] dark:text-neutral-400">
+                Tu rol permite editar la ficha técnica y las imágenes, pero requiere el permiso «Aprobar / Publicar» para cambiar la visibilidad pública.
+              </p>
+            </div>
+          )}
+        </div>
+
+        <!-- Gestión de Imágenes de la Obra -->
+        <div class="space-y-2.5 pt-2 border-t border-[#E5DFD5] dark:border-[#282828]">
+          <div class="flex items-center justify-between gap-2">
+            <div>
+              <span class="block admin-label text-neutral-700 dark:text-neutral-200">
+                Imágenes de la Obra
+              </span>
+              <span class="admin-helper-text text-[#78716A] dark:text-neutral-400">
+                La primera imagen se usa como portada principal.
+              </span>
+            </div>
+            <input
+              type="file"
+              id="editAddImagesInput"
+              multiple
+              accept="image/jpeg,image/png,image/webp,image/gif,image/avif"
+              class="hidden"
+            />
+            <button
+              type="button"
+              id="editAddImagesBtn"
+              class="px-3 py-1.5 rounded-xl bg-[#E4572E]/10 hover:bg-[#E4572E]/20 text-[#E4572E] border border-[#E4572E]/30 text-xs font-semibold transition-colors cursor-pointer shrink-0"
+            >
+              + Añadir imágenes
+            </button>
           </div>
+
+          <div id="editImagesUploadingStatus" class="hidden items-center gap-2 text-xs font-medium text-[#E4572E]">
+            <span class="w-3.5 h-3.5 border-2 border-[#E4572E] border-t-transparent rounded-full animate-spin"></span>
+            <span>Subiendo imágenes al bucket gallery-media...</span>
+          </div>
+
+          <div id="editImagesGrid" class="grid grid-cols-2 sm:grid-cols-3 gap-2.5 max-h-56 overflow-y-auto custom-scrollbar pr-0.5"></div>
         </div>
 
         <!-- Actions -->
@@ -733,6 +823,9 @@ function formatDate(dateStr: string) {
   const lightboxImage = document.getElementById('lightboxImage') as HTMLImageElement;
   const lightboxTitle = document.getElementById('lightboxTitle') as HTMLElement;
   const lightboxExternalLink = document.getElementById('lightboxExternalLink') as HTMLAnchorElement;
+  const lightboxPrevBtn = document.getElementById('lightboxPrevBtn') as HTMLButtonElement | null;
+  const lightboxNextBtn = document.getElementById('lightboxNextBtn') as HTMLButtonElement | null;
+  const lightboxCounter = document.getElementById('lightboxCounter') as HTMLElement | null;
   const closeLightboxBtn = document.getElementById('closeLightboxBtn');
 
   // Delete Confirm Modal
@@ -801,32 +894,103 @@ function formatDate(dateStr: string) {
     });
   });
 
-  // ─── Lightbox Preview ─────────────────────────────────────────────────
+  // ─── Lightbox Preview (con soporte multi-imagen) ──────────────────────
+  let lightboxImages: string[] = [];
+  let lightboxIndex = 0;
+
+  function renderLightboxSlide() {
+    const activeUrl = lightboxImages[lightboxIndex] || '';
+    if (!activeUrl) return;
+
+    lightboxImage.setAttribute('src', activeUrl);
+    lightboxImage.classList.remove('hidden');
+    lightboxExternalLink.href = activeUrl;
+
+    const hasMultiple = lightboxImages.length > 1;
+    if (lightboxPrevBtn) {
+      lightboxPrevBtn.classList.toggle('hidden', !hasMultiple);
+      lightboxPrevBtn.classList.toggle('inline-flex', hasMultiple);
+      lightboxPrevBtn.disabled = lightboxIndex === 0;
+    }
+    if (lightboxNextBtn) {
+      lightboxNextBtn.classList.toggle('hidden', !hasMultiple);
+      lightboxNextBtn.classList.toggle('inline-flex', hasMultiple);
+      lightboxNextBtn.disabled = lightboxIndex >= lightboxImages.length - 1;
+    }
+    if (lightboxCounter) {
+      lightboxCounter.classList.toggle('hidden', !hasMultiple);
+      lightboxCounter.textContent = `${lightboxIndex + 1} / ${lightboxImages.length}`;
+    }
+  }
+
   document.querySelectorAll('.preview-trigger').forEach((el) => {
     el.addEventListener('click', () => {
       const url = el.getAttribute('data-img-url') || '';
+      const rawImages = el.getAttribute('data-images');
       const title = el.getAttribute('data-img-title') || '';
 
-      if (url) {
-        lightboxImage.src = url;
-        lightboxTitle.textContent = title;
-        lightboxExternalLink.href = url;
-
-        lightboxModal.classList.remove('opacity-0', 'pointer-events-none');
-        lightboxModal.classList.add('opacity-100');
+      let parsed: string[] = [];
+      if (rawImages) {
+        try {
+          const arr = JSON.parse(rawImages);
+          if (Array.isArray(arr)) parsed = arr.filter((u) => typeof u === 'string' && u.trim());
+        } catch {
+          parsed = [];
+        }
       }
+      if (parsed.length === 0 && url) parsed = [url];
+      if (parsed.length === 0) return;
+
+      lightboxImages = parsed;
+      lightboxIndex = 0;
+      lightboxTitle.textContent = title;
+      renderLightboxSlide();
+
+      lightboxModal.classList.remove('opacity-0', 'pointer-events-none');
+      lightboxModal.classList.add('opacity-100');
     });
+  });
+
+  lightboxPrevBtn?.addEventListener('click', (e) => {
+    e.stopPropagation();
+    if (lightboxIndex > 0) {
+      lightboxIndex--;
+      renderLightboxSlide();
+    }
+  });
+
+  lightboxNextBtn?.addEventListener('click', (e) => {
+    e.stopPropagation();
+    if (lightboxIndex < lightboxImages.length - 1) {
+      lightboxIndex++;
+      renderLightboxSlide();
+    }
   });
 
   function closeLightbox() {
     lightboxModal.classList.add('opacity-0', 'pointer-events-none');
     lightboxModal.classList.remove('opacity-100');
-    lightboxImage.src = '';
+    lightboxImage.removeAttribute('src');
+    lightboxImage.classList.add('hidden');
+    lightboxImages = [];
+    lightboxIndex = 0;
   }
 
   closeLightboxBtn?.addEventListener('click', closeLightbox);
   lightboxModal?.addEventListener('click', (e) => {
     if (e.target === lightboxModal) closeLightbox();
+  });
+
+  document.addEventListener('keydown', (e) => {
+    if (lightboxModal.classList.contains('pointer-events-none')) return;
+    if (e.key === 'Escape') closeLightbox();
+    else if (e.key === 'ArrowLeft' && lightboxIndex > 0) {
+      lightboxIndex--;
+      renderLightboxSlide();
+    } else if (e.key === 'ArrowRight' && lightboxIndex < lightboxImages.length - 1) {
+      lightboxIndex++;
+      renderLightboxSlide();
+    }
   });
 
   // ─── Toggle Status Rápido (Publicado <-> Borrador) ─────────────────────
@@ -951,18 +1115,157 @@ function formatDate(dateStr: string) {
   const editForm = document.getElementById('editMetadataForm') as HTMLFormElement | null;
   const editIdInput = document.getElementById('editItemHiddenId') as HTMLInputElement | null;
   const editTitleInput = document.getElementById('editItemTitle') as HTMLInputElement | null;
-  const editCategorySelect = document.getElementById('editItemCategory') as HTMLSelectElement | null;
+  const editCategoryInput = document.getElementById('editItemCategory') as HTMLInputElement | null;
   const editDescriptionInput = document.getElementById('editItemDescription') as HTMLTextAreaElement | null;
   const editStatusDraft = document.getElementById('editStatusDraft') as HTMLInputElement | null;
   const editStatusPublished = document.getElementById('editStatusPublished') as HTMLInputElement | null;
+  const editStatusReadonlyText = document.getElementById('editStatusReadonlyText') as HTMLElement | null;
   const closeEditModalBtn = document.getElementById('closeEditModalBtn');
   const cancelEditModalBtn = document.getElementById('cancelEditModalBtn');
   const saveEditModalBtn = document.getElementById('saveEditModalBtn') as HTMLButtonElement | null;
+  const editAddImagesBtn = document.getElementById('editAddImagesBtn') as HTMLButtonElement | null;
+  const editAddImagesInput = document.getElementById('editAddImagesInput') as HTMLInputElement | null;
+  const editImagesUploadingStatus = document.getElementById('editImagesUploadingStatus') as HTMLElement | null;
+  const editImagesGrid = document.getElementById('editImagesGrid') as HTMLElement | null;
+
+  let editImages: string[] = [];
+
+  function renderEditImages() {
+    if (!editImagesGrid) return;
+    editImagesGrid.innerHTML = '';
+
+    editImages.forEach((url, idx) => {
+      const card = document.createElement('div');
+      card.className = 'relative rounded-xl overflow-hidden border border-[#E5DFD5] dark:border-[#282828] bg-white dark:bg-[#141414] flex flex-col';
+
+      const thumbWrap = document.createElement('div');
+      thumbWrap.className = 'relative aspect-[4/3] bg-slate-950 overflow-hidden';
+
+      const img = document.createElement('img');
+      img.src = url;
+      img.alt = `Imagen ${idx + 1}`;
+      img.className = 'w-full h-full object-cover';
+      thumbWrap.appendChild(img);
+
+      if (idx === 0) {
+        const badge = document.createElement('span');
+        badge.className = 'absolute top-1.5 left-1.5 px-1.5 py-0.5 rounded bg-[#E4572E] text-white admin-badge';
+        badge.textContent = 'Portada';
+        thumbWrap.appendChild(badge);
+      }
+
+      const controls = document.createElement('div');
+      controls.className = 'p-1.5 flex items-center justify-between gap-1 border-t border-[#E5DFD5] dark:border-[#282828]';
+
+      const leftGroup = document.createElement('div');
+      leftGroup.className = 'flex items-center gap-1';
+
+      const prevOrderBtn = document.createElement('button');
+      prevOrderBtn.type = 'button';
+      prevOrderBtn.textContent = '←';
+      prevOrderBtn.title = 'Mover antes';
+      prevOrderBtn.disabled = idx === 0;
+      prevOrderBtn.className = 'px-1.5 py-0.5 rounded text-[11px] border border-[#E5DFD5] dark:border-[#282828] disabled:opacity-30 cursor-pointer';
+      prevOrderBtn.addEventListener('click', () => {
+        if (idx === 0) return;
+        [editImages[idx - 1], editImages[idx]] = [editImages[idx], editImages[idx - 1]];
+        renderEditImages();
+      });
+
+      const nextOrderBtn = document.createElement('button');
+      nextOrderBtn.type = 'button';
+      nextOrderBtn.textContent = '→';
+      nextOrderBtn.title = 'Mover después';
+      nextOrderBtn.disabled = idx === editImages.length - 1;
+      nextOrderBtn.className = 'px-1.5 py-0.5 rounded text-[11px] border border-[#E5DFD5] dark:border-[#282828] disabled:opacity-30 cursor-pointer';
+      nextOrderBtn.addEventListener('click', () => {
+        if (idx >= editImages.length - 1) return;
+        [editImages[idx + 1], editImages[idx]] = [editImages[idx], editImages[idx + 1]];
+        renderEditImages();
+      });
+
+      leftGroup.appendChild(prevOrderBtn);
+      leftGroup.appendChild(nextOrderBtn);
+
+      if (idx > 0) {
+        const makeCoverBtn = document.createElement('button');
+        makeCoverBtn.type = 'button';
+        makeCoverBtn.textContent = 'Portada';
+        makeCoverBtn.title = 'Definir como portada';
+        makeCoverBtn.className = 'px-1.5 py-0.5 rounded text-[10px] font-semibold bg-[#E4572E]/10 text-[#E4572E] hover:bg-[#E4572E]/20 cursor-pointer';
+        makeCoverBtn.addEventListener('click', () => {
+          const [picked] = editImages.splice(idx, 1);
+          editImages.unshift(picked);
+          renderEditImages();
+        });
+        leftGroup.appendChild(makeCoverBtn);
+      }
+
+      const delImgBtn = document.createElement('button');
+      delImgBtn.type = 'button';
+      delImgBtn.textContent = '✕';
+      delImgBtn.title = editImages.length <= 1 ? 'La obra debe conservar al menos 1 imagen' : 'Quitar imagen';
+      delImgBtn.disabled = editImages.length <= 1;
+      delImgBtn.className = 'px-1.5 py-0.5 rounded text-[11px] text-red-500 hover:bg-red-500/10 disabled:opacity-30 cursor-pointer';
+      delImgBtn.addEventListener('click', () => {
+        if (editImages.length <= 1) return;
+        editImages.splice(idx, 1);
+        renderEditImages();
+      });
+
+      controls.appendChild(leftGroup);
+      controls.appendChild(delImgBtn);
+      card.appendChild(thumbWrap);
+      card.appendChild(controls);
+      editImagesGrid.appendChild(card);
+    });
+  }
+
+  editAddImagesBtn?.addEventListener('click', () => {
+    editAddImagesInput?.click();
+  });
+
+  editAddImagesInput?.addEventListener('change', async () => {
+    const files = editAddImagesInput.files;
+    if (!files || files.length === 0) return;
+
+    const formData = new FormData();
+    Array.from(files).forEach((f) => formData.append('files', f));
+
+    try {
+      editImagesUploadingStatus?.classList.remove('hidden');
+      editImagesUploadingStatus?.classList.add('flex');
+      if (editAddImagesBtn) editAddImagesBtn.disabled = true;
+
+      const res = await fetch('/api/admin/gallery/upload', {
+        method: 'POST',
+        body: formData,
+        credentials: 'same-origin',
+      });
+
+      const data = await res.json();
+      if (!res.ok || !data.success || !Array.isArray(data.urls)) {
+        throw new Error(data.message || 'Error al subir imágenes.');
+      }
+
+      editImages.push(...data.urls);
+      renderEditImages();
+      showToast(data.message || 'Imágenes agregadas. Recuerda guardar los cambios.', 'success');
+    } catch (err: any) {
+      showToast(err.message || 'Error al subir imágenes adicionales.', 'error');
+    } finally {
+      editImagesUploadingStatus?.classList.add('hidden');
+      editImagesUploadingStatus?.classList.remove('flex');
+      if (editAddImagesBtn) editAddImagesBtn.disabled = false;
+      editAddImagesInput.value = '';
+    }
+  });
 
   function closeEditModal() {
     if (!editModal) return;
     editModal.classList.add('opacity-0', 'pointer-events-none');
     editModal.classList.remove('opacity-100');
+    editImages = [];
   }
 
   closeEditModalBtn?.addEventListener('click', closeEditModal);
@@ -973,19 +1276,33 @@ function formatDate(dateStr: string) {
       e.stopPropagation();
       const id = btn.getAttribute('data-id') || '';
       const title = btn.getAttribute('data-title') || '';
-      const category = (btn.getAttribute('data-category') || 'general').toLowerCase();
+      const category = btn.getAttribute('data-category') || 'General';
       const description = btn.getAttribute('data-description') || '';
       const status = btn.getAttribute('data-status') || 'borrador';
+      const rawImages = btn.getAttribute('data-images') || '[]';
+
+      try {
+        const parsed = JSON.parse(rawImages);
+        editImages = Array.isArray(parsed) ? parsed.filter((u) => typeof u === 'string' && u.trim()) : [];
+      } catch {
+        editImages = [];
+      }
+      renderEditImages();
 
       if (editIdInput) editIdInput.value = id;
       if (editTitleInput) editTitleInput.value = title;
-      if (editCategorySelect) editCategorySelect.value = category;
+      if (editCategoryInput) editCategoryInput.value = category;
       if (editDescriptionInput) editDescriptionInput.value = description;
 
-      if (status === 'publicado') {
-        if (editStatusPublished) editStatusPublished.checked = true;
-      } else {
-        if (editStatusDraft) editStatusDraft.checked = true;
+      if (editStatusPublished && editStatusDraft) {
+        if (status === 'publicado') {
+          editStatusPublished.checked = true;
+        } else {
+          editStatusDraft.checked = true;
+        }
+      } else if (editStatusReadonlyText) {
+        editStatusReadonlyText.textContent =
+          status === 'publicado' ? 'Publicado (visible en galería)' : 'En espera de aprobación';
       }
 
       if (editModal) {
@@ -999,12 +1316,18 @@ function formatDate(dateStr: string) {
     e.preventDefault();
     const id = editIdInput?.value;
     const title = editTitleInput?.value.trim();
-    const category = editCategorySelect?.value;
+    const category = editCategoryInput?.value.trim() || 'general';
     const description = editDescriptionInput?.value.trim();
+    const canChangeStatus = Boolean(editStatusPublished || editStatusDraft);
     const status = editStatusPublished?.checked ? 'publicado' : 'borrador';
 
     if (!id || !title) {
       showToast('Por favor completa el título de la obra.', 'error');
+      return;
+    }
+
+    if (editImages.length === 0) {
+      showToast('La obra debe conservar al menos una imagen.', 'error');
       return;
     }
 
@@ -1014,10 +1337,21 @@ function formatDate(dateStr: string) {
         saveEditModalBtn.textContent = 'Guardando...';
       }
 
+      const patchPayload: Record<string, unknown> = {
+        id,
+        title,
+        category,
+        description,
+        images: editImages,
+      };
+      if (canChangeStatus) {
+        patchPayload.status = status;
+      }
+
       const res = await fetch('/api/admin/gallery', {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ id, title, category, description, status }),
+        body: JSON.stringify(patchPayload),
         credentials: 'same-origin',
       });
 

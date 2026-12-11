@@ -1,14 +1,23 @@
 ---
+import '@fontsource-variable/host-grotesk/wght.css';
+import '@fontsource-variable/host-grotesk/wght-italic.css';
+import '@fontsource-variable/newsreader/wght.css';
+import '@fontsource-variable/newsreader/wght-italic.css';
+import '@fontsource/ibm-plex-mono/400.css';
+import '@fontsource/ibm-plex-mono/500.css';
+import '@fontsource/ibm-plex-mono/600.css';
 import '../styles/global.css';
 import AdminSidebar from '../components/admin/AdminSidebar.astro';
 import AdminHeader from '../components/admin/AdminHeader.astro';
 import AdminSessionGuard from '../components/admin/AdminSessionGuard.astro';
-import { FONTS_URL } from '../config/fonts';
+import AdminConfirmDialog from '../components/admin/AdminConfirmDialog.astro';
+import DraftRecoveryBanner from '../components/admin/DraftRecoveryBanner.astro';
+import AdminToastHost from '../components/admin/AdminToastHost.astro';
 
 interface Props {
   title?: string;
   headerTitle?: string;
-  activeModule?: 'dashboard' | 'publicaciones' | string;
+  activeModule?: 'dashboard' | 'blog' | 'publicaciones' | string;
   /** Cuando es true: oculta el sidebar y elimina el padding-left compensatorio.
    *  Retrocompatible: todas las páginas existentes que no pasen esta prop
    *  siguen funcionando con sidebar exactamente igual que antes. */
@@ -32,7 +41,7 @@ const userFullName = Astro.locals.userFullName || '';
 ---
 
 <!doctype html>
-<html lang="es" class="dark" data-theme="dark">
+<html lang="es" class="admin-root dark" data-theme="dark">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
@@ -40,11 +49,6 @@ const userFullName = Astro.locals.userFullName || '';
     <meta name="description" content="Panel privado de administración de Galería 870tivo" />
     <meta name="robots" content="noindex, nofollow" />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
-
-    <!-- Google Fonts -->
-    <link rel="preconnect" href="https://fonts.googleapis.com" />
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <link href={FONTS_URL} rel="stylesheet" />
 
     <!-- Anti-flicker Theme & Sidebar State Script -->
     <script is:inline>
@@ -155,7 +159,10 @@ const userFullName = Astro.locals.userFullName || '';
     </style>
   </head>
 
-  <body class="admin-body min-h-screen font-sans antialiased flex text-[#1F1B16] dark:text-[#FAF6F0] selection:bg-[#E4572E] selection:text-white">
+  <body
+    class="admin-body min-h-screen font-sans antialiased flex text-[#1F1B16] dark:text-[#FAF6F0] selection:bg-[#E4572E] selection:text-white"
+    data-admin-user-id={user?.id || ''}
+  >
 
     <!-- Navigation Sidebar: se omite cuando noSidebar=true -->
     {!noSidebar && (
@@ -176,6 +183,8 @@ const userFullName = Astro.locals.userFullName || '';
         userEmail={userEmail}
         userFullName={userFullName}
       />
+
+      {user?.id && <DraftRecoveryBanner />}
 
       <!-- Content Container: full-width cuando fullWidth o noSidebar son true -->
       <main class={`flex-1 w-full px-4 sm:px-6 lg:px-8 py-8 sm:py-10 ${(!noSidebar && !fullWidth) ? 'max-w-7xl mx-auto' : ''}`}>
@@ -201,6 +210,18 @@ const userFullName = Astro.locals.userFullName || '';
 
     <!-- Defense-in-depth Client Auth Guard + Auto-Logout por Inactividad -->
     <AdminSessionGuard />
+    <AdminConfirmDialog />
+    <AdminToastHost />
+
+    <script>
+      import { initAdminSelects } from '../lib/adminSelect';
+
+      if (document.readyState === 'loading') {
+        document.addEventListener('DOMContentLoaded', () => initAdminSelects(document));
+      } else {
+        initAdminSelects(document);
+      }
+    </script>
 
     <!-- NOTA: La validación de sesión es 100% SSR (Middleware).
          El script cliente de double-check fue eliminado porque:

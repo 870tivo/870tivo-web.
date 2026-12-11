@@ -2,52 +2,49 @@
  * SISTEMA TIPOGRÁFICO — 870tivo
  * ============================================================
  *
- *  font-sans  → Inter            → UI, cuerpo, nav, botones, labels, datos, admin
- *  font-serif → Playfair Display → Títulos editoriales: h1, h2, h3 de sección y modales
+ *  1. Panel Administrativo (html.admin-root — Fontsource local, 0 externas):
+ *     --font-sans  → "Host Grotesk Variable"  → UI, formularios, nav, botones, títulos de módulo/sección/modal
+ *     --font-serif → "Newsreader Variable"    → Exclusivo para Vista Previa editorial del Blog (con cursiva real)
+ *     --font-mono  → "IBM Plex Mono"          → KPIs, fechas, contadores, paginación y registros de auditoría
  *
- *  Pesos cargados (definidos en src/config/fonts.ts):
- *    Inter:            400 | 500 | 600 | 700 | 800
- *    Playfair Display: 400 | 400 italic | 600 | 700
+ *  2. Portal Público (:root — vigente hasta migración pública):
+ *     --font-sans  → Inter                    → UI, cuerpo, nav, botones
+ *     --font-serif → Playfair Display         → Títulos editoriales: h1, h2, h3
+ *     --font-mono  → ui-monospace             → Sistema
  *
- *  Escala de uso (Portal público):
- *    Display XL  → font-serif font-bold     text-7xl   tracking-tighter
- *    Display L   → font-serif font-bold     text-5xl   tracking-tighter
- *    Heading     → font-serif font-semibold text-3xl   tracking-tight
- *    Subheading  → font-sans  font-semibold text-xl
- *    Body        → font-sans  font-normal   text-base  leading-relaxed
- *    Label UI    → font-sans  font-medium   text-sm
- *    Caption     → font-sans  font-normal   text-xs    text-brand-muted
- *    Overline    → font-sans  font-bold     text-xs    uppercase tracking-widest
- *
- *  Escala compartida de módulos admin (Referencia: Publicaciones):
- *    .admin-eyebrow       → font-sans  font-bold     text-xs             uppercase tracking-widest
- *    .admin-page-title    → font-serif font-bold     text-2xl sm:text-3xl tracking-tight leading-tight
+ *  Escala compartida de módulos admin (100% Host Grotesk + IBM Plex Mono en datos):
+ *    .admin-eyebrow       → font-sans  font-bold     text-xs             uppercase tracking-wider
+ *    .admin-page-title    → font-sans  font-bold     text-2xl sm:text-3xl tracking-tight leading-tight
  *    .admin-page-subtitle → font-sans                text-xs  sm:text-sm  leading-relaxed
- *    .admin-section-title → font-serif font-bold     text-base           tracking-tight leading-snug
- *    .admin-modal-title   → font-serif font-bold     text-xl  sm:text-2xl tracking-tight leading-snug
+ *    .admin-section-title → font-sans  font-semibold text-base           tracking-tight leading-snug
+ *    .admin-modal-title   → font-sans  font-bold     text-xl  sm:text-2xl tracking-tight leading-snug
  *    .admin-kpi-label     → font-sans  font-bold     text-[11px]         uppercase tracking-wider
- *    .admin-kpi-value     → font-sans  font-bold     text-2xl            tracking-tight leading-none tabular-nums
- *    .admin-table-head    → font-sans  font-bold     text-[11px]         uppercase tracking-wider
+ *    .admin-kpi-value     → font-mono  font-bold     text-2xl            tracking-tight leading-none tabular-nums
+ *    .admin-table-head    → font-sans  font-bold     text-xs             uppercase tracking-wider
  *    .admin-item-title    → font-sans  font-semibold text-sm             leading-snug
  *    .admin-item-subtitle → font-sans                text-[11px]         leading-relaxed
  *    .admin-meta          → font-sans  font-medium   text-xs
  *    .admin-micro         → font-sans  font-medium   text-[10px]
+ *    .admin-data          → font-mono  font-medium   text-xs             tabular-nums
+ *    .admin-date          → font-mono                text-xs             tabular-nums
  *    .admin-label         → font-sans  font-bold     text-xs             uppercase tracking-wider
  *    .admin-badge         → font-sans  font-semibold text-[10px]
  *    .admin-status-pill   → font-sans  font-semibold text-[11px]
- *    .admin-tab               → font-sans  font-semibold text-xs
+ *    .admin-tab               → font-sans  font-semibold text-xs         transition-all duration-200
  *    .admin-empty-title       → font-sans  font-bold     text-sm
- *    .admin-empty-description → font-sans                text-xs             leading-relaxed
- *    .admin-input             → font-sans                text-xs             leading-normal placeholder:text-[#A8A29E]
- *    .admin-helper-text       → font-sans                text-[11px]         leading-relaxed
- *    .admin-error-text        → font-sans  font-medium   text-xs             leading-relaxed
+ *    .admin-empty-description → font-sans                text-xs         leading-relaxed
+ *    .admin-input             → font-sans                text-xs         leading-normal placeholder:text-[#A8A29E]
+ *    .admin-helper-text       → font-sans                text-[11px]     leading-relaxed
+ *    .admin-error-text        → font-sans  font-medium   text-xs         leading-relaxed
  *    .admin-toast             → font-sans  font-medium   text-xs
  *
- *  Regla para nuevos módulos admin:
+ *  Regla para módulos admin:
  *    Usa SIEMPRE estas clases `.admin-*` en lugar de clases tipográficas sueltas
  *    (`font-serif`, `font-sans`, `text-*`, `font-*`, `tracking-*`) para mantener
  *    la escala unificada del panel.
- *  Regla de oro: ¿Título principal de módulo, sección o modal? → font-serif. ¿Todo lo demás? → font-sans
+ *  Regla de oro (Admin): Interfaz 100% Host Grotesk (`font-sans`); datos numéricos,
+ *    KPIs, fechas y auditoría en IBM Plex Mono (`font-mono tabular-nums`); Newsreader
+ *    (`font-serif`) reservado exclusivamente para la Vista Previa editorial del Blog.
  * ============================================================ */
 
 @import "tailwindcss/base";
@@ -56,6 +53,11 @@
 
 @layer base {
   :root {
+    /* Tokens tipográficos globales (Portal público — vigente) */
+    --font-sans: "Inter", ui-sans-serif, system-ui, sans-serif;
+    --font-serif: "Playfair Display", Georgia, Cambria, "Times New Roman", serif;
+    --font-mono: ui-monospace, SFMono-Regular, Menlo, monospace;
+
     --color-bg: #FAF6F0;
     --color-ink: #1F1B16;
     --color-card: #FFFFFF;
@@ -77,10 +79,24 @@
     --admin-forest: #2F4B3A;
     --admin-ink: #1F1B16;
     --admin-muted: #78716A;
+    --admin-border-strong: #D6CEC2;
+    --admin-text-primary: #1F1B16;
+    --admin-text-muted: #78716A;
+    --admin-surface-hover: #F5EFE6;
+    --admin-surface-elevated: #FFFFFF;
+    --admin-accent-soft: rgba(228, 87, 46, 0.12);
+    --admin-accent-text: #FFFFFF;
     --admin-duration-fast: 120ms;
     --admin-duration-base: 180ms;
     --admin-duration-slow: 300ms;
     --admin-ease: cubic-bezier(0.16, 1, 0.3, 1);
+  }
+
+  /* Tokens tipográficos locales del Panel Administrativo (Fontsource) */
+  html.admin-root {
+    --font-sans: "Host Grotesk Variable", ui-sans-serif, system-ui, sans-serif;
+    --font-serif: "Newsreader Variable", Georgia, Cambria, "Times New Roman", serif;
+    --font-mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
   }
 
   html.dark, html[data-theme="dark"] {
@@ -100,6 +116,13 @@
     --admin-forest: #2F4B3A;
     --admin-ink: #FAF6F0;
     --admin-muted: #9B948A;
+    --admin-border-strong: #383838;
+    --admin-text-primary: #FAF6F0;
+    --admin-text-muted: #9B948A;
+    --admin-surface-hover: #222222;
+    --admin-surface-elevated: #1C1C1C;
+    --admin-accent-soft: rgba(228, 87, 46, 0.16);
+    --admin-accent-text: #FFFFFF;
   }
 
   body {
@@ -109,11 +132,11 @@
 
 @layer components {
   .admin-eyebrow {
-    @apply font-sans text-xs font-bold uppercase tracking-widest;
+    @apply font-sans text-xs font-bold uppercase tracking-wider;
   }
 
   .admin-page-title {
-    @apply font-serif text-2xl sm:text-3xl font-bold tracking-tight leading-tight;
+    @apply font-sans text-2xl sm:text-3xl font-bold tracking-tight leading-tight;
     text-wrap: balance;
   }
 
@@ -123,12 +146,12 @@
   }
 
   .admin-section-title {
-    @apply font-serif text-base font-bold tracking-tight leading-snug;
+    @apply font-sans text-base font-semibold tracking-tight leading-snug;
     text-wrap: balance;
   }
 
   .admin-modal-title {
-    @apply font-serif text-xl sm:text-2xl font-bold tracking-tight leading-snug;
+    @apply font-sans text-xl sm:text-2xl font-bold tracking-tight leading-snug;
     text-wrap: balance;
   }
 
@@ -137,11 +160,11 @@
   }
 
   .admin-kpi-value {
-    @apply font-sans text-2xl font-bold tracking-tight leading-none tabular-nums;
+    @apply font-mono text-2xl font-bold tracking-tight leading-none tabular-nums;
   }
 
   .admin-table-head {
-    @apply font-sans text-[11px] font-bold uppercase tracking-wider;
+    @apply font-sans text-xs font-bold uppercase tracking-wider;
   }
 
   .admin-item-title {
@@ -160,6 +183,14 @@
     @apply font-sans text-[10px] font-medium;
   }
 
+  .admin-data {
+    @apply font-mono text-xs font-medium tabular-nums;
+  }
+
+  .admin-date {
+    @apply font-mono text-xs tabular-nums;
+  }
+
   .admin-label {
     @apply font-sans text-xs font-bold uppercase tracking-wider;
   }
@@ -173,7 +204,7 @@
   }
 
   .admin-tab {
-    @apply font-sans text-xs font-semibold;
+    @apply font-sans text-xs font-semibold transition-all duration-200;
   }
 
   .admin-empty-title {
@@ -261,6 +292,627 @@
   .role-select.modified {
     box-shadow: 0 0 0 2px rgba(242, 177, 52, 0.4) !important;
     border-color: rgba(242, 177, 52, 0.6) !important;
+  }
+
+  /* ── Carrusel editorial de publicaciones (Modo Claro / Oscuro) ── */
+  .post-carousel {
+    margin: 2rem 0;
+    border-radius: 0.75rem;
+    border: 1px solid var(--admin-border);
+    background-color: var(--admin-surface);
+    overflow: hidden;
+    box-shadow: 0 12px 30px -16px rgba(0, 0, 0, 0.25);
+    outline: none;
+  }
+
+  .post-carousel:focus-visible {
+    box-shadow: 0 0 0 2px var(--admin-accent);
+  }
+
+  .post-carousel-viewport {
+    position: relative;
+    width: 100%;
+    overflow: hidden;
+  }
+
+  .post-carousel-track {
+    display: flex;
+    overflow-x: auto;
+    scroll-snap-type: x mandatory;
+    scroll-behavior: smooth;
+    -webkit-overflow-scrolling: touch;
+    scrollbar-width: none;
+  }
+
+  .post-carousel-track::-webkit-scrollbar {
+    display: none;
+  }
+
+  .post-carousel-slide {
+    flex: 0 0 100%;
+    width: 100%;
+    margin: 0;
+    scroll-snap-align: center;
+    display: flex;
+    flex-direction: column;
+  }
+
+  .post-carousel-slide img {
+    width: 100%;
+    aspect-ratio: 16 / 10;
+    max-height: 520px;
+    object-fit: cover;
+    display: block;
+    margin: 0;
+    border: 0;
+    border-radius: 0;
+    background-color: var(--admin-surface-subtle);
+  }
+
+  .post-carousel-slide figcaption {
+    padding: 0.75rem 1.125rem;
+    font-family: var(--font-sans, Inter, sans-serif);
+    font-size: 0.8125rem;
+    line-height: 1.5;
+    color: var(--admin-muted);
+    background-color: var(--admin-surface-subtle);
+    border-top: 1px solid var(--admin-border);
+    text-align: center;
+  }
+
+  .post-carousel-btn {
+    position: absolute;
+    top: 50%;
+    transform: translateY(-50%);
+    z-index: 10;
+    width: 2.5rem;
+    height: 2.5rem;
+    border-radius: 9999px;
+    border: 1px solid rgba(255, 255, 255, 0.2);
+    background-color: rgba(17, 17, 17, 0.68);
+    color: #ffffff;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    backdrop-filter: blur(6px);
+    transition: background-color 150ms ease, opacity 150ms ease, transform 150ms ease;
+  }
+
+  .post-carousel-btn svg {
+    width: 1.15rem;
+    height: 1.15rem;
+  }
+
+  .post-carousel-btn:hover:not(:disabled) {
+    background-color: #E4572E;
+    border-color: #E4572E;
+  }
+
+  .post-carousel-btn:disabled {
+    opacity: 0.35;
+    cursor: not-allowed;
+  }
+
+  .post-carousel-btn--prev {
+    left: 0.75rem;
+  }
+
+  .post-carousel-btn--next {
+    right: 0.75rem;
+  }
+
+  .post-carousel-footer {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+    padding: 0.625rem 1rem;
+    border-top: 1px solid var(--admin-border);
+    background-color: var(--admin-surface);
+  }
+
+  .post-carousel-dots {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 0.4rem;
+  }
+
+  .post-carousel-dot {
+    width: 0.5rem;
+    height: 0.5rem;
+    border-radius: 9999px;
+    border: 0;
+    padding: 0;
+    background-color: var(--admin-border);
+    cursor: pointer;
+    transition: width 180ms ease, background-color 180ms ease;
+  }
+
+  .post-carousel-dot.is-active {
+    width: 1.35rem;
+    background-color: #E4572E;
+  }
+
+  .post-carousel-counter {
+    font-family: var(--font-sans, Inter, sans-serif);
+    font-size: 0.75rem;
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+    color: var(--admin-muted);
+  }
+
+  html.admin-root .post-carousel-counter {
+    font-family: var(--font-mono);
+  }
+
+  /* ── Bloque de Audio editorial en publicaciones (Modo Claro / Oscuro) ── */
+  .post-audio-block {
+    margin: 2rem 0;
+    padding: 1.125rem 1.25rem;
+    border-radius: 0.75rem;
+    border: 1px solid var(--admin-border);
+    background-color: var(--admin-surface-subtle);
+    display: flex;
+    flex-direction: column;
+    gap: 0.75rem;
+  }
+
+  .post-audio-meta {
+    display: flex;
+    flex-direction: column;
+    gap: 0.25rem;
+  }
+
+  .post-audio-badge {
+    display: inline-flex;
+    align-self: flex-start;
+    padding: 0.125rem 0.5rem;
+    border-radius: 9999px;
+    background-color: rgba(228, 87, 46, 0.14);
+    border: 1px solid rgba(228, 87, 46, 0.3);
+    color: #E4572E;
+    font-family: var(--font-sans, Inter, sans-serif);
+    font-size: 0.625rem;
+    font-weight: 700;
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+  }
+
+  .post-audio-title {
+    font-family: var(--font-serif, 'Playfair Display', Georgia, serif);
+    font-size: 1.0625rem;
+    font-weight: 700;
+    color: var(--admin-ink);
+    line-height: 1.35;
+  }
+
+  .post-audio-caption {
+    margin: 0;
+    font-family: var(--font-sans, Inter, sans-serif);
+    font-size: 0.8125rem;
+    color: var(--admin-muted);
+    line-height: 1.5;
+  }
+
+  .post-audio-player {
+    width: 100%;
+    height: 2.5rem;
+    border-radius: 0.5rem;
+  }
+
+  /* ── Bloque de Video editorial embebido (Modo Claro / Oscuro) ── */
+  .post-video-block {
+    margin: 2rem 0;
+    border-radius: 0.75rem;
+    border: 1px solid var(--admin-border);
+    background-color: var(--admin-surface);
+    overflow: hidden;
+    box-shadow: 0 12px 30px -16px rgba(0, 0, 0, 0.25);
+  }
+
+  .post-video-frame {
+    position: relative;
+    width: 100%;
+    aspect-ratio: 16 / 9;
+    background-color: #000000;
+  }
+
+  .post-video-frame iframe {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    border: 0;
+  }
+
+  .post-video-caption {
+    padding: 0.75rem 1.125rem;
+    font-family: var(--font-sans, Inter, sans-serif);
+    font-size: 0.8125rem;
+    line-height: 1.5;
+    color: var(--admin-muted);
+    background-color: var(--admin-surface-subtle);
+    border-top: 1px solid var(--admin-border);
+    text-align: center;
+  }
+
+  /* ── Bloque de Imagen secundaria editorial (Modo Claro / Oscuro) ── */
+  .post-image-block {
+    margin: 2rem 0;
+    border-radius: 0.75rem;
+    border: 1px solid var(--admin-border);
+    background-color: var(--admin-surface);
+    overflow: hidden;
+    box-shadow: 0 12px 30px -16px rgba(0, 0, 0, 0.2);
+  }
+
+  .post-image-block img {
+    display: block;
+    width: 100%;
+    max-height: 540px;
+    object-fit: cover;
+    margin: 0;
+    border: 0;
+    border-radius: 0;
+    background-color: var(--admin-surface-subtle);
+  }
+
+  .post-image-caption {
+    padding: 0.75rem 1.125rem;
+    font-family: var(--font-sans, Inter, sans-serif);
+    font-size: 0.8125rem;
+    line-height: 1.5;
+    color: var(--admin-muted);
+    background-color: var(--admin-surface-subtle);
+    border-top: 1px solid var(--admin-border);
+    text-align: center;
+  }
+
+  /* Ajustes explícitos dentro del detalle oscuro de /blog/[slug] aunque el tema global esté en claro */
+  .prose-invert .post-carousel,
+  .prose-invert .post-carousel-footer,
+  .prose-invert .post-video-block,
+  .prose-invert .post-image-block {
+    background-color: #181818;
+    border-color: #282828;
+  }
+
+  .prose-invert .post-carousel-slide img,
+  .prose-invert .post-image-block img {
+    background-color: #111111;
+  }
+
+  .prose-invert .post-carousel-slide figcaption,
+  .prose-invert .post-video-caption,
+  .prose-invert .post-image-caption {
+    background-color: #141414;
+    border-top-color: #282828;
+    color: #a1a1aa;
+  }
+
+  /* ── Lienzo WYSIWYG Editorial (TipTap) ── */
+  .editorial-tiptap-content {
+    min-height: 290px;
+    font-family: var(--font-sans, Inter, sans-serif);
+    font-size: 0.9375rem;
+    line-height: 1.75;
+    color: var(--admin-ink);
+  }
+
+  .editorial-tiptap-content > * + * {
+    margin-top: 0.85rem;
+  }
+
+  .editorial-tiptap-content h2 {
+    font-family: var(--font-serif, 'Playfair Display', Georgia, serif);
+    font-size: 1.625rem;
+    font-weight: 700;
+    line-height: 1.25;
+    margin-top: 1.5rem;
+    margin-bottom: 0.5rem;
+    color: var(--admin-ink);
+  }
+
+  .editorial-tiptap-content h3 {
+    font-family: var(--font-serif, 'Playfair Display', Georgia, serif);
+    font-size: 1.25rem;
+    font-weight: 700;
+    line-height: 1.3;
+    margin-top: 1.25rem;
+    margin-bottom: 0.4rem;
+    color: #966B0D;
+  }
+
+  html.dark .editorial-tiptap-content h3 {
+    color: #F2B134;
+  }
+
+  .editorial-tiptap-content p {
+    margin: 0;
+  }
+
+  .editorial-tiptap-content strong {
+    font-weight: 700;
+  }
+
+  .editorial-tiptap-content em {
+    font-style: italic;
+  }
+
+  .editorial-tiptap-content a {
+    color: #E4572E;
+    text-decoration: underline;
+    text-underline-offset: 2px;
+    font-weight: 500;
+  }
+
+  .editorial-tiptap-content blockquote {
+    margin: 1.25rem 0;
+    padding: 0.75rem 1.125rem;
+    border-left: 3px solid #E4572E;
+    background-color: var(--admin-surface-subtle);
+    border-radius: 0 0.5rem 0.5rem 0;
+    font-family: var(--font-serif, 'Playfair Display', Georgia, serif);
+    font-style: italic;
+    font-size: 1.0625rem;
+    color: var(--admin-ink);
+  }
+
+  .editorial-tiptap-content ul {
+    list-style-type: disc;
+    padding-left: 1.5rem;
+    margin: 0.85rem 0;
+  }
+
+  .editorial-tiptap-content ol {
+    list-style-type: decimal;
+    padding-left: 1.5rem;
+    margin: 0.85rem 0;
+  }
+
+  .editorial-tiptap-content li + li {
+    margin-top: 0.3rem;
+  }
+
+  .editorial-tiptap-content li::marker {
+    color: #E4572E;
+    font-weight: 600;
+  }
+
+  .editorial-tiptap-content hr {
+    border: 0;
+    border-top: 2px solid var(--admin-border);
+    margin: 1.5rem 0;
+  }
+
+  .editorial-tiptap-content p.is-editor-empty:first-child::before {
+    content: attr(data-placeholder);
+    float: left;
+    color: var(--admin-muted);
+    opacity: 0.7;
+    pointer-events: none;
+    height: 0;
+  }
+
+  .editorial-tiptap-content .ProseMirror-gapcursor:after {
+    border-top-color: #E4572E;
+  }
+
+  .prose-invert .post-carousel-dot {
+    background-color: #3f3f46;
+  }
+
+  .prose-invert .post-carousel-dot.is-active {
+    background-color: #E4572E;
+  }
+
+  .prose-invert .post-carousel-counter {
+    color: #a1a1aa;
+  }
+
+  .prose-invert .post-audio-block {
+    background-color: #181818;
+    border-color: #282828;
+  }
+
+  .prose-invert .post-audio-title {
+    color: #faf6f0;
+  }
+
+  .prose-invert .post-audio-caption {
+    color: #a1a1aa;
+  }
+
+  /* Sistema Reutilizable de Desplegable Editorial (AdminSelect) */
+  .admin-select-native {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    opacity: 0;
+    pointer-events: none;
+    margin: 0;
+    padding: 0;
+    border: 0;
+    z-index: -1;
+  }
+
+  .admin-select-trigger {
+    width: 100%;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.625rem;
+    padding: 0.625rem 0.875rem;
+    border-radius: 0.5rem;
+    background-color: var(--admin-bg);
+    border: 1px solid var(--admin-border-strong);
+    color: var(--admin-text-primary);
+    font-family: var(--font-sans);
+    font-size: 0.875rem;
+    line-height: 1.25rem;
+    text-align: left;
+    cursor: pointer;
+    transition: border-color 150ms ease, background-color 150ms ease, box-shadow 150ms ease;
+  }
+
+  .admin-select-trigger.has-left-icon {
+    padding-left: 2.35rem;
+  }
+
+  .admin-select-trigger.is-compact {
+    font-size: 0.75rem;
+    line-height: 1rem;
+    padding-top: 0.625rem;
+    padding-bottom: 0.625rem;
+  }
+
+  .admin-select-trigger:hover:not(:disabled) {
+    border-color: rgba(228, 87, 46, 0.45);
+    background-color: var(--admin-surface);
+  }
+
+  .admin-select-trigger:focus-visible,
+  .admin-select-trigger.is-open {
+    outline: none;
+    border-color: var(--admin-accent);
+    box-shadow: 0 0 0 1px var(--admin-accent);
+  }
+
+  .admin-select-trigger:disabled {
+    opacity: 0.55;
+    cursor: not-allowed;
+  }
+
+  .admin-select-trigger.is-placeholder .admin-select-trigger-label {
+    color: var(--admin-text-muted);
+  }
+
+  .admin-select-trigger-label {
+    flex: 1 1 auto;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .admin-select-chevron {
+    flex: 0 0 auto;
+    color: var(--admin-text-muted);
+    transition: transform 180ms ease, color 150ms ease;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+  }
+
+  .admin-select-trigger.is-open .admin-select-chevron {
+    transform: rotate(180deg);
+    color: var(--admin-accent);
+  }
+
+  .admin-select-menu {
+    position: fixed;
+    z-index: 95;
+    padding: 0.375rem;
+    border-radius: 0.75rem;
+    background-color: var(--admin-surface-elevated);
+    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
+    border: 1px solid var(--admin-border-strong);
+    box-shadow: 0 20px 45px rgba(0, 0, 0, 0.2), 0 0 0 1px rgba(0, 0, 0, 0.04);
+    overflow-y: auto;
+    opacity: 0;
+    transform: translateY(-4px) scale(0.98);
+    transition: opacity 150ms ease, transform 150ms ease;
+  }
+
+  html.dark .admin-select-menu,
+  html[data-theme="dark"] .admin-select-menu {
+    background-color: rgba(24, 24, 24, 0.96);
+    box-shadow: 0 20px 45px rgba(0, 0, 0, 0.65), 0 0 0 1px rgba(255, 255, 255, 0.04);
+  }
+
+  .admin-select-menu[data-placement='top'] {
+    transform: translateY(4px) scale(0.98);
+  }
+
+  .admin-select-menu.is-visible {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+
+  .admin-select-option {
+    width: 100%;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+    padding: 0.5rem 0.625rem;
+    border-radius: 0.5rem;
+    background: transparent;
+    border: 0;
+    color: var(--admin-text-primary);
+    font-family: var(--font-sans);
+    font-size: 0.875rem;
+    line-height: 1.25rem;
+    text-align: left;
+    cursor: pointer;
+    transition: background-color 120ms ease, color 120ms ease;
+  }
+
+  .admin-select-option.is-placeholder-option {
+    color: var(--admin-text-muted);
+  }
+
+  .admin-select-option:hover:not(:disabled),
+  .admin-select-option.is-active:not(:disabled) {
+    background-color: var(--admin-surface-hover);
+    color: var(--admin-text-primary);
+    outline: none;
+  }
+
+  .admin-select-option:focus-visible {
+    outline: none;
+    box-shadow: inset 0 0 0 1px var(--admin-accent);
+  }
+
+  .admin-select-option.is-selected {
+    background-color: var(--admin-accent-soft);
+    color: var(--admin-accent);
+    font-weight: 500;
+  }
+
+  .admin-select-option.is-disabled {
+    opacity: 0.45;
+    cursor: not-allowed;
+  }
+
+  .admin-select-option-label {
+    flex: 1 1 auto;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .admin-select-option-check {
+    flex: 0 0 auto;
+    width: 1rem;
+    height: 1rem;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    color: var(--admin-accent);
+  }
+
+  .admin-select-empty {
+    padding: 0.625rem 0.75rem;
+    color: var(--admin-text-muted);
+    font-family: var(--font-sans);
+    font-size: 0.8125rem;
+    text-align: center;
   }
 }
 

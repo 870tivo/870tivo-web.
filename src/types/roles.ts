@@ -102,6 +102,13 @@ export const DEFAULT_EMPTY_PERMISSIONS: RolePermissions = {
     delete: false,
     toggle_visibility: false,
   },
+  actividades: {
+    read: false,
+    create: false,
+    update: false,
+    delete: false,
+    toggle_visibility: false,
+  },
   usuarios: {
     read: false,
     create: false,
@@ -118,18 +125,28 @@ export const SYSTEM_MODULES_CONFIG: Array<{
   label: string;
   description: string;
   hasVisibilityToggle: boolean;
+  publishImpact?: string;
 }> = [
   {
     id: 'publicaciones',
-    label: 'Publicaciones & Artículos',
-    description: 'Gestión editorial de ensayos, reseñas críticas y visibilidad en landing page.',
+    label: 'Blog',
+    description: 'Gestión editorial del blog, ensayos, reseñas críticas y visibilidad en landing page.',
     hasVisibilityToggle: true,
+    publishImpact: 'Permite aprobar borradores en espera y publicarlos en la landing (dispara el newsletter la primera vez).',
   },
   {
     id: 'galeria',
     label: 'Galería de Arte',
     description: 'Catálogo de obras, fichas técnicas, artistas y exposiciones presenciales.',
     hasVisibilityToggle: true,
+    publishImpact: 'Permite publicar u ocultar obras y exposiciones en la galería pública.',
+  },
+  {
+    id: 'actividades',
+    label: 'Actividades & Programación',
+    description: 'Ciclos de cine, club de lectura, talleres y encuentros de la agenda cultural.',
+    hasVisibilityToggle: true,
+    publishImpact: 'Permite publicar u ocultar eventos y programación en la web.',
   },
   {
     id: 'usuarios',

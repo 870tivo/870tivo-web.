@@ -1,0 +1,180 @@
+---
+/**
+ * src/components/admin/DraftRecoveryBanner.astro
+ * Notificación superior reutilizable para recuperar borradores pendientes guardados localmente
+ * tras cierre del navegador o expiración de sesión por inactividad.
+ */
+---
+
+<div
+  id="draftRecoveryBanner"
+  class="hidden w-full border-b border-[#F2B134]/35 bg-[#F2B134]/10 dark:bg-[#1D1810] transition-colors"
+  role="region"
+  aria-label="Recuperación de borrador pendiente"
+>
+  <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-2.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+    <div class="flex items-start sm:items-center gap-2.5 min-w-0">
+      <span class="w-7 h-7 rounded-lg bg-[#F2B134]/20 border border-[#F2B134]/40 text-[#966B0D] dark:text-[#F2B134] flex items-center justify-center shrink-0 mt-0.5 sm:mt-0">
+        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" />
+        </svg>
+      </span>
+
+      <div class="min-w-0 flex flex-wrap items-center gap-x-2 gap-y-0.5">
+        <span class="admin-badge px-2 py-0.5 rounded-full bg-[#F2B134]/20 text-[#966B0D] dark:text-[#F2B134] border border-[#F2B134]/35 shrink-0">
+          Borrador pendiente
+        </span>
+        <p id="draftRecoveryText" class="admin-meta text-[#1F1B16] dark:text-[#FAF6F0] truncate max-w-xl">
+          Tienes un progreso sin guardar.
+        </p>
+        <span id="draftRecoveryTime" class="admin-micro text-[#78716A] dark:text-neutral-400 shrink-0"></span>
+      </div>
+    </div>
+
+    <div class="flex items-center gap-2 shrink-0 self-end sm:self-auto">
+      <button
+        type="button"
+        id="draftRecoveryResumeBtn"
+        class="admin-tab px-3.5 py-1.5 rounded-xl bg-[#E4572E] hover:bg-[#CF4821] text-white shadow-xs transition-colors cursor-pointer whitespace-nowrap"
+      >
+        Continuar creando
+      </button>
+      <button
+        type="button"
+        id="draftRecoveryDismissBtn"
+        class="p-1.5 rounded-lg text-[#78716A] hover:text-[#1F1B16] dark:text-neutral-400 dark:hover:text-white hover:bg-black/5 dark:hover:bg-white/5 transition-colors cursor-pointer"
+        aria-label="Descartar progreso guardado"
+        title="Descartar progreso guardado"
+      >
+        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12" />
+        </svg>
+      </button>
+    </div>
+  </div>
+</div>
+
+<script>
+  import {
+    ADMIN_DRAFT_CHANGED_EVENT,
+    ADMIN_DRAFT_MODAL_STATE_EVENT,
+    ADMIN_DRAFT_RESUME_EVENT,
+    clearStoredDraft,
+    listPendingDrafts,
+    type StoredFormDraft,
+  } from '../../lib/formDraftManager';
+  import { confirmAdminDialog } from '../../lib/adminConfirm';
+
+  const banner = document.getElementById('draftRecoveryBanner') as HTMLElement | null;
+  const textEl = document.getElementById('draftRecoveryText') as HTMLElement | null;
+  const timeEl = document.getElementById('draftRecoveryTime') as HTMLElement | null;
+  const resumeBtn = document.getElementById('draftRecoveryResumeBtn') as HTMLButtonElement | null;
+  const dismissBtn = document.getElementById('draftRecoveryDismissBtn') as HTMLButtonElement | null;
+
+  const openScopes = new Set<string>();
+  let activeDraft: StoredFormDraft | null = null;
+
+  function formatRelativeTime(timestamp: number): string {
+    const diffSec = Math.max(0, Math.floor((Date.now() - timestamp) / 1000));
+    if (diffSec < 60) return 'Guardado hace unos segundos';
+    const diffMin = Math.floor(diffSec / 60);
+    if (diffMin < 60) return `Guardado hace ${diffMin} min`;
+    const diffHours = Math.floor(diffMin / 60);
+    if (diffHours < 24) return `Guardado hace ${diffHours} h`;
+    try {
+      return `Guardado el ${new Intl.DateTimeFormat('es-CO', {
+        day: '2-digit',
+        month: 'short',
+        hour: '2-digit',
+        minute: '2-digit',
+      }).format(new Date(timestamp))}`;
+    } catch {
+      return 'Guardado recientemente';
+    }
+  }
+
+  function normalizePath(path: string): string {
+    return path.replace(/\/+$/, '') || '/';
+  }
+
+  function renderBanner(): void {
+    if (!banner || !textEl || !timeEl || !resumeBtn) return;
+
+    const pending = listPendingDrafts().filter((draft) => !openScopes.has(draft.scope));
+    activeDraft = pending[0] || null;
+
+    if (!activeDraft) {
+      banner.classList.add('hidden');
+      return;
+    }
+
+    const actionVerb = activeDraft.mode === 'edit' ? 'editando' : 'creando';
+    const cleanTitle = activeDraft.title.trim() || 'elemento sin título';
+    const truncatedTitle = cleanTitle.length > 52 ? `${cleanTitle.slice(0, 49)}…` : cleanTitle;
+
+    textEl.textContent = `Estabas ${actionVerb} «${truncatedTitle}» en ${activeDraft.moduleLabel}.`;
+    timeEl.textContent = `(${formatRelativeTime(activeDraft.savedAt)})`;
+    resumeBtn.textContent = activeDraft.mode === 'edit' ? 'Continuar editando' : 'Continuar creando';
+
+    banner.classList.remove('hidden');
+  }
+
+  resumeBtn?.addEventListener('click', () => {
+    if (!activeDraft) return;
+
+    const currentPath = normalizePath(window.location.pathname);
+    const targetPath = normalizePath(activeDraft.returnPath);
+
+    if (currentPath === targetPath) {
+      window.dispatchEvent(
+        new CustomEvent(ADMIN_DRAFT_RESUME_EVENT, {
+          detail: { scope: activeDraft.scope, draft: activeDraft },
+        })
+      );
+      return;
+    }
+
+    window.location.href = `${targetPath}?restoreDraft=${encodeURIComponent(activeDraft.scope)}`;
+  });
+
+  dismissBtn?.addEventListener('click', async () => {
+    if (!activeDraft) return;
+    const draftToDiscard = activeDraft;
+
+    const confirmed = await confirmAdminDialog({
+      title: '¿Seguro que quieres perder el progreso?',
+      message: `Se descartará el borrador guardado de «${draftToDiscard.title}» en ${draftToDiscard.moduleLabel}.`,
+      detail: 'El progreso guardado localmente se eliminará de forma definitiva y no podrás recuperarlo.',
+      confirmText: 'Sí, perder progreso',
+      cancelText: 'Conservar borrador',
+      variant: 'danger',
+    });
+
+    if (confirmed) {
+      clearStoredDraft(draftToDiscard.scope);
+      renderBanner();
+    }
+  });
+
+  window.addEventListener(ADMIN_DRAFT_CHANGED_EVENT, () => {
+    renderBanner();
+  });
+
+  window.addEventListener(ADMIN_DRAFT_MODAL_STATE_EVENT, (event: Event) => {
+    const detail = (event as CustomEvent<{ scope?: string; open?: boolean }>).detail;
+    if (!detail?.scope) return;
+    if (detail.open) {
+      openScopes.add(detail.scope);
+    } else {
+      openScopes.delete(detail.scope);
+    }
+    renderBanner();
+  });
+
+  window.addEventListener('storage', () => {
+    renderBanner();
+  });
+
+  renderBanner();
+</script>
+

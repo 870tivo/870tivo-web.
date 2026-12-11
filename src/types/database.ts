@@ -115,41 +115,80 @@ export interface Database {
         Row: {
           id: string;
           title: string;
-          artist: string | null;
-          technique: string | null;
-          dimensions: string | null;
-          year: number | null;
           description: string | null;
           image_url: string;
-          visible: boolean;
+          images: string[] | null;
+          category: string;
+          status: 'publicado' | 'borrador';
           created_at: string;
-          updated_at: string;
         };
         Insert: {
           id?: string;
           title: string;
-          artist?: string | null;
-          technique?: string | null;
-          dimensions?: string | null;
-          year?: number | null;
           description?: string | null;
           image_url: string;
-          visible?: boolean;
+          images?: string[];
+          category?: string;
+          status?: 'publicado' | 'borrador';
           created_at?: string;
-          updated_at?: string;
         };
         Update: {
           id?: string;
           title?: string;
-          artist?: string | null;
-          technique?: string | null;
-          dimensions?: string | null;
-          year?: number | null;
           description?: string | null;
           image_url?: string;
-          visible?: boolean;
+          images?: string[];
+          category?: string;
+          status?: 'publicado' | 'borrador';
           created_at?: string;
-          updated_at?: string;
+        };
+        Relationships: [];
+      };
+      audit_log: {
+        Row: {
+          id: string;
+          user_email: string;
+          action: string;
+          target: string;
+          entity_type: 'post' | 'activity' | 'gallery' | 'author' | 'role' | 'user';
+          details: Json | null;
+          created_at: string;
+        };
+        Insert: {
+          id?: string;
+          user_email: string;
+          action: string;
+          target: string;
+          entity_type?: 'post' | 'activity' | 'gallery' | 'author' | 'role' | 'user';
+          details?: Json | null;
+          created_at?: string;
+        };
+        Update: {
+          id?: string;
+          user_email?: string;
+          action?: string;
+          target?: string;
+          entity_type?: 'post' | 'activity' | 'gallery' | 'author' | 'role' | 'user';
+          details?: Json | null;
+          created_at?: string;
+        };
+        Relationships: [];
+      };
+      site_settings: {
+        Row: {
+          key: string;
+          value: Json;
+          updated_at: string | null;
+        };
+        Insert: {
+          key: string;
+          value: Json;
+          updated_at?: string | null;
+        };
+        Update: {
+          key?: string;
+          value?: Json;
+          updated_at?: string | null;
         };
         Relationships: [];
       };
@@ -322,6 +361,7 @@ export interface Database {
           status: 'publicado' | 'borrador' | 'archivado';
           views: number;
           likes: number;
+          newsletter_sent_at: string | null;
           created_at: string;
           updated_at: string;
         };
@@ -340,6 +380,7 @@ export interface Database {
           status?: 'publicado' | 'borrador' | 'archivado';
           views?: number;
           likes?: number;
+          newsletter_sent_at?: string | null;
           created_at?: string;
           updated_at?: string;
         };
@@ -358,6 +399,7 @@ export interface Database {
           status?: 'publicado' | 'borrador' | 'archivado';
           views?: number;
           likes?: number;
+          newsletter_sent_at?: string | null;
           created_at?: string;
           updated_at?: string;
         };
@@ -475,6 +517,18 @@ export type CommentRow    = Tables<'comments'>;
 export type CommentInsert = TablesInsert<'comments'>;
 export type CommentUpdate = TablesUpdate<'comments'>;
 
+export type GalleryRow    = Tables<'gallery'>;
+export type GalleryInsert = TablesInsert<'gallery'>;
+export type GalleryUpdate = TablesUpdate<'gallery'>;
+
+export type AuditLogRow    = Tables<'audit_log'>;
+export type AuditLogInsert = TablesInsert<'audit_log'>;
+export type AuditLogUpdate = TablesUpdate<'audit_log'>;
+
+export type SiteSettingRow    = Tables<'site_settings'>;
+export type SiteSettingInsert = TablesInsert<'site_settings'>;
+export type SiteSettingUpdate = TablesUpdate<'site_settings'>;
+
 export interface ActivityCategoryMeta {
   slug: ActivityCategory;
   label: string;
@@ -498,7 +552,7 @@ export const ACTIVITY_CATEGORIES: Record<ActivityCategory, ActivityCategoryMeta>
     label: 'Club de Lectura',
     tagline: 'Lecturas y diálogos literarios',
     description: 'Encuentros alrededor de la palabra escrita, textos contemporáneos y debates literarios.',
-    badgeClass: 'bg-brand-forest/15 text-brand-forest border-brand-forest/30 dark:bg-brand-forest/25 dark:text-brand-forest dark:border-brand-forest/40',
+    badgeClass: 'bg-brand-forest/15 text-brand-forest border-brand-forest/30 dark:bg-brand-forest/30 dark:text-[#A7C7B3] dark:border-brand-forest/50',
     accentColor: '#2F4B3A',
   },
   'talleres': {

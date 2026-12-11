@@ -12,12 +12,16 @@
 
 import { supabaseAdmin } from '../../../lib/supabase';
 import { posts as fallbackPosts } from '../../../lib/posts';
+import { hasModulePermission } from '../../../types/roles';
 
 interface Props {
   adminBase?: string;
 }
 
 const { adminBase = '/2416f50b-da02-4a5b-86a8-61ae470ed3bd' } = Astro.props;
+const isSuperAdmin = Boolean(Astro.locals.isSuperAdmin);
+const canPublishBlog = isSuperAdmin || hasModulePermission(Astro.locals.permissions, 'publicaciones', 'toggle_visibility');
+const canPublishGallery = isSuperAdmin || hasModulePermission(Astro.locals.permissions, 'galeria', 'toggle_visibility');
 
 // 1. Obtener publicaciones recientes (Blog)
 let blogList: Array<{
@@ -157,7 +161,7 @@ try {
           Catálogo & Gestión Editorial
         </h3>
         <p class="text-[11px] text-slate-400 mt-1">
-          Supervisión directa de publicaciones, obras y colaboradores
+          Supervisión directa de artículos del blog, obras y colaboradores
         </p>
       </div>
     </div>
@@ -171,10 +175,10 @@ try {
         aria-controls="dash-tab-blog"
         id="btn-tab-blog"
         data-target="dash-tab-blog"
-        class="tab-trigger px-3 py-1.5 rounded-lg text-slate-100 bg-[#181818] border border-zinc-700/80 shadow-xs flex items-center gap-1.5 transition-all cursor-pointer"
+        class="tab-trigger px-3 py-1.5 rounded-lg text-slate-100 bg-[#181818] border border-zinc-700/80 shadow-xs flex items-center gap-1.5 transition-all duration-200 cursor-pointer"
       >
-        <span>Blog / Ensayos</span>
-        <span class="text-[10px] font-sans px-1.5 py-0.2 rounded-md bg-[#E4572E]/20 text-[#E4572E] font-bold tabular-nums">
+        <span>Blog</span>
+        <span class="text-[10px] font-mono px-1.5 py-0.2 rounded-md bg-[#E4572E]/20 text-[#E4572E] font-bold tabular-nums">
           {blogList.length}
         </span>
       </button>
@@ -186,10 +190,10 @@ try {
         aria-controls="dash-tab-galeria"
         id="btn-tab-galeria"
         data-target="dash-tab-galeria"
-        class="tab-trigger px-3 py-1.5 rounded-lg text-slate-400 hover:text-slate-200 transition-all cursor-pointer flex items-center gap-1.5"
+        class="tab-trigger px-3 py-1.5 rounded-lg text-slate-400 hover:text-slate-200 transition-all duration-200 cursor-pointer flex items-center gap-1.5"
       >
         <span>Galería</span>
-        <span class="text-[10px] font-sans px-1.5 py-0.2 rounded-md bg-zinc-800 text-slate-400 font-semibold tabular-nums">
+        <span class="text-[10px] font-mono px-1.5 py-0.2 rounded-md bg-zinc-800 text-slate-400 font-semibold tabular-nums">
           {galleryList.length}
         </span>
       </button>
@@ -201,10 +205,10 @@ try {
         aria-controls="dash-tab-autores"
         id="btn-tab-autores"
         data-target="dash-tab-autores"
-        class="tab-trigger px-3 py-1.5 rounded-lg text-slate-400 hover:text-slate-200 transition-all cursor-pointer flex items-center gap-1.5"
+        class="tab-trigger px-3 py-1.5 rounded-lg text-slate-400 hover:text-slate-200 transition-all duration-200 cursor-pointer flex items-center gap-1.5"
       >
         <span>Autores</span>
-        <span class="text-[10px] font-sans px-1.5 py-0.2 rounded-md bg-zinc-800 text-slate-400 font-semibold tabular-nums">
+        <span class="text-[10px] font-mono px-1.5 py-0.2 rounded-md bg-zinc-800 text-slate-400 font-semibold tabular-nums">
           {authorsList.length}
         </span>
       </button>
@@ -249,7 +253,7 @@ try {
                 </td>
 
                 <!-- Vistas -->
-                <td class="py-3 px-4 text-center font-sans font-medium tabular-nums text-slate-300">
+                <td class="py-3 px-4 text-center font-mono font-medium tabular-nums text-slate-300">
                   <span class="inline-flex items-center gap-1">
                     <svg class="w-3 h-3 text-slate-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                       <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
@@ -269,7 +273,9 @@ try {
                     }`}
                   >
                     <span class={`status-dot w-1.5 h-1.5 rounded-full ${isPublished ? 'bg-emerald-400' : 'bg-amber-400'}`}></span>
-                    <span class="status-label">{isPublished ? 'Publicado' : 'Borrador'}</span>
+                    <span class="status-label">
+                      {isPublished ? 'Publicado' : (canPublishBlog ? 'Borrador' : 'En espera de aprobación')}
+                    </span>
                   </span>
                 </td>
 
@@ -278,23 +284,25 @@ try {
                   <div class="inline-flex items-center gap-1.5">
                     <!-- Editar -->
                     <a
-                      href={`${adminBase}/publicaciones?edit=${post.slug}`}
+                      href={`${adminBase}/blog?edit=${post.slug}`}
                       class="px-2.5 py-1 rounded-lg bg-zinc-800 hover:bg-zinc-700 text-slate-300 hover:text-white border border-zinc-700/60 text-[11px] font-medium transition-colors"
                       title="Editar en el Canvas Editorial"
                     >
                       Editar
                     </a>
 
-                    <!-- Toggle Ocultar / Publicar -->
-                    <button
-                      type="button"
-                      class="toggle-post-btn px-2.5 py-1 rounded-lg text-[11px] font-medium transition-all border cursor-pointer select-none"
-                      data-slug={post.slug}
-                      data-published={isPublished ? 'true' : 'false'}
-                      title={isPublished ? 'Ocultar al público (pasar a borrador)' : 'Publicar en la plataforma'}
-                    >
-                      {isPublished ? 'Ocultar' : 'Publicar'}
-                    </button>
+                    <!-- Toggle Ocultar / Publicar (solo con permiso toggle_visibility) -->
+                    {canPublishBlog && (
+                      <button
+                        type="button"
+                        class="toggle-post-btn px-2.5 py-1 rounded-lg text-[11px] font-medium transition-all border cursor-pointer select-none"
+                        data-slug={post.slug}
+                        data-published={isPublished ? 'true' : 'false'}
+                        title={isPublished ? 'Ocultar al público (pasar a borrador)' : 'Publicar en la plataforma'}
+                      >
+                        {isPublished ? 'Ocultar' : 'Publicar'}
+                      </button>
+                    )}
                   </div>
                 </td>
               </tr>
@@ -306,16 +314,16 @@ try {
       <!-- Pie del Tab Blog -->
       <div class="p-3 bg-zinc-900/30 border-t border-zinc-800 flex items-center justify-between text-xs text-slate-400">
         <a
-          href={`${adminBase}/publicaciones?new=1`}
+          href={`${adminBase}/blog?new=1`}
           class="inline-flex items-center gap-1.5 text-[#E4572E] hover:text-[#cf4821] font-semibold text-xs transition-colors"
         >
           <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M12 4v16m8-8H4" />
           </svg>
-          Nueva Publicación
+          Nuevo Artículo
         </a>
         <a
-          href={`${adminBase}/publicaciones`}
+          href={`${adminBase}/blog`}
           class="hover:text-slate-200 transition-colors inline-flex items-center gap-1 text-[11px]"
         >
           <span>Ver catálogo completo</span>
@@ -380,7 +388,9 @@ try {
                       }`}
                     >
                       <span class={`status-dot w-1.5 h-1.5 rounded-full ${isPub ? 'bg-emerald-400' : 'bg-amber-400'}`}></span>
-                      <span class="status-label">{isPub ? 'Publicado' : 'Borrador'}</span>
+                      <span class="status-label">
+                        {isPub ? 'Publicado' : (canPublishGallery ? 'Borrador' : 'En espera de aprobación')}
+                      </span>
                     </span>
                   </td>
 
@@ -392,15 +402,17 @@ try {
                       >
                         Gestionar
                       </a>
-                      <button
-                        type="button"
-                        class="toggle-gallery-btn px-2.5 py-1 rounded-lg text-[11px] font-medium transition-all border cursor-pointer select-none"
-                        data-id={item.id}
-                        data-status={item.status}
-                        title={isPub ? 'Ocultar obra al público' : 'Publicar obra'}
-                      >
-                        {isPub ? 'Ocultar' : 'Publicar'}
-                      </button>
+                      {canPublishGallery && (
+                        <button
+                          type="button"
+                          class="toggle-gallery-btn px-2.5 py-1 rounded-lg text-[11px] font-medium transition-all border cursor-pointer select-none"
+                          data-id={item.id}
+                          data-status={item.status}
+                          title={isPub ? 'Ocultar obra al público' : 'Publicar obra'}
+                        >
+                          {isPub ? 'Ocultar' : 'Publicar'}
+                        </button>
+                      )}
                     </div>
                   </td>
                 </tr>

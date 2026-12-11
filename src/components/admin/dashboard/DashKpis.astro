@@ -5,12 +5,20 @@
  * Se renderiza 100% en SSR — sin carga cliente, sin parpadeos.
  *
  * KPI 1: Lecturas del Mes  → SUM(views) de posts publicados en los últimos 30 días
- * KPI 2: Publicación Estrella → post con más views en 30 días
+ * KPI 2: Artículo Estrella del Blog → post con más views en 30 días
  * KPI 3: Engagement Global → SUM(likes) + COUNT(comments) total en BD
  * KPI 4: Pulso de Actividades → actividades vigentes desglosadas por categoría
  */
 
 import { supabaseAdmin } from '../../../lib/supabase';
+
+interface Props {
+  /** Ventana temporal en días (7 o 30). Por defecto 30. */
+  range?: 7 | 30;
+}
+
+const { range = 30 } = Astro.props;
+const rangeLabel = `${range} días`;
 
 // ── Tipos ──────────────────────────────────────────────────────
 interface Post {
@@ -33,7 +41,10 @@ interface Activity {
 
 // ── Helpers de fecha ───────────────────────────────────────────
 const now = new Date();
-const startOfMonth = new Date(now.getFullYear(), now.getMonth(), 1).toISOString();
+const DAY_MS = 24 * 60 * 60 * 1000;
+// Ventana actual: últimos `range` días. Ventana previa: los `range` días anteriores.
+const startOfMonth = new Date(now.getTime() - range * DAY_MS).toISOString();
+const startOfLastMonth = new Date(now.getTime() - 2 * range * DAY_MS).toISOString();
 
 // ══════════════════════════════════════════════════════════════
 //  KPI 1 — LECTURAS DEL MES
@@ -53,7 +64,6 @@ try {
     .gte('created_at', startOfMonth);
 
   // Posts publicados el mes pasado
-  const startOfLastMonth = new Date(now.getFullYear(), now.getMonth() - 1, 1).toISOString();
   const { data: postsLastMonth } = await supabaseAdmin
     .from('posts')
     .select('views')
@@ -74,7 +84,7 @@ try {
 }
 
 // ══════════════════════════════════════════════════════════════
-//  KPI 2 — PUBLICACIÓN ESTRELLA DEL MES
+//  KPI 2 — ARTÍCULO ESTRELLA DEL BLOG
 //  Post con más views en los últimos 30 días
 // ══════════════════════════════════════════════════════════════
 let topPost: { title: string; slug: string; views: number; pct: number } | null = null;
@@ -84,6 +94,7 @@ try {
     .from('posts')
     .select('id, title, slug, views, status')
     .eq('status', 'publicado')
+    .gte('created_at', startOfMonth)
     .order('views', { ascending: false })
     .limit(10);
 
@@ -112,7 +123,8 @@ let totalComments = 0;
 try {
   const { data: likesPosts } = await supabaseAdmin
     .from('posts')
-    .select('likes');
+    .select('likes')
+    .gte('created_at', startOfMonth);
 
   totalLikes = (likesPosts ?? []).reduce((acc: number, p: { likes: number }) => acc + (p.likes ?? 0), 0);
 } catch {
@@ -122,7 +134,8 @@ try {
 try {
   const { count } = await supabaseAdmin
     .from('comments')
-    .select('id', { count: 'exact', head: true });
+    .select('id', { count: 'exact', head: true })
+    .gte('created_at', startOfMonth);
 
   totalComments = count ?? 0;
 } catch {
@@ -218,23 +231,23 @@ const categoryLabels: Record<keyof ActivityCounts, string> = {
       </span>
       <!-- Etiqueta del periodo -->
       <span class="font-sans text-[10px] font-bold uppercase tracking-wider text-zinc-600 mt-0.5">
-        Este mes
+        Últimos {rangeLabel}
       </span>
     </div>
 
     <!-- Métrica principal -->
     <div class="relative">
-      <div class="text-4xl font-sans font-bold text-slate-100 tracking-tight leading-none tabular-nums">
+      <div class="text-4xl font-mono font-bold text-slate-100 tracking-tight leading-none tabular-nums">
         {formatNumber(viewsThisMonth)}
       </div>
       <div class="text-xs font-semibold text-slate-400 mt-1.5 font-sans">
-        Lecturas del Mes
+        Lecturas ({rangeLabel})
       </div>
     </div>
 
     <!-- Indicador de crecimiento -->
     <div class="flex items-center gap-2 relative">
-      <span class={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-bold ${
+      <span class={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-mono font-bold tabular-nums ${
         growthIsPositive
           ? 'bg-emerald-500/10 text-emerald-400 border border-emerald-500/20'
           : 'bg-red-500/10 text-red-400 border border-red-500/20'
@@ -245,12 +258,12 @@ const categoryLabels: Record<keyof ActivityCounts, string> = {
         }
         {growthLabel}
       </span>
-      <span class="text-[11px] text-zinc-600">vs. mes anterior</span>
+      <span class="text-[11px] text-zinc-600">vs. {rangeLabel} previos</span>
     </div>
   </article>
 
 
-  <!-- ── KPI 2: Publicación Estrella del Mes ──────────────── -->
+  <!-- ── KPI 2: Artículo Estrella del Blog ──────────────── -->
   <article class="group relative flex flex-col justify-between gap-4 p-5 rounded-2xl bg-[#181818] border border-zinc-800 hover:border-[#F2B134]/40 transition-colors overflow-hidden">
     <div class="absolute -top-10 -right-10 w-32 h-32 rounded-full bg-[#F2B134]/5 blur-2xl pointer-events-none" aria-hidden="true"></div>
 
@@ -261,7 +274,7 @@ const categoryLabels: Record<keyof ActivityCounts, string> = {
         </svg>
       </span>
       <span class="font-sans text-[10px] font-bold uppercase tracking-wider text-zinc-600 mt-0.5">
-        Top 30 días
+        Top Blog · {rangeLabel}
       </span>
     </div>
 
@@ -273,7 +286,7 @@ const categoryLabels: Record<keyof ActivityCounts, string> = {
             {topPost.title}
           </p>
           <div class="flex items-center gap-2 mt-2">
-            <span class="font-sans text-2xl font-bold text-[#F2B134] tabular-nums">
+            <span class="font-mono text-2xl font-bold text-[#F2B134] tracking-tight tabular-nums">
               {formatNumber(topPost.views)}
             </span>
             <span class="text-xs text-zinc-500 font-sans">vistas</span>
@@ -290,7 +303,7 @@ const categoryLabels: Record<keyof ActivityCounts, string> = {
         <!-- Barra de porcentaje -->
         <div class="flex items-center justify-between mb-1">
           <span class="text-[11px] text-zinc-500 font-sans">Participación en tráfico</span>
-          <span class="text-[11px] font-sans font-bold text-[#F2B134] tabular-nums">{topPost.pct}%</span>
+          <span class="text-[11px] font-mono font-bold text-[#F2B134] tabular-nums">{topPost.pct}%</span>
         </div>
         <div class="h-1.5 w-full rounded-full bg-zinc-800 overflow-hidden">
           <div
@@ -318,7 +331,7 @@ const categoryLabels: Record<keyof ActivityCounts, string> = {
         </svg>
       </span>
       <span class="font-sans text-[10px] font-bold uppercase tracking-wider text-zinc-600 mt-0.5">
-        Acumulado
+        Últimos {rangeLabel}
       </span>
     </div>
 
@@ -326,7 +339,7 @@ const categoryLabels: Record<keyof ActivityCounts, string> = {
     <div class="relative grid grid-cols-2 gap-3">
       <!-- Likes -->
       <div>
-        <div class="text-3xl font-sans font-bold text-slate-100 tabular-nums leading-none">
+        <div class="text-3xl font-mono font-bold text-slate-100 tracking-tight tabular-nums leading-none">
           {formatNumber(totalLikes)}
         </div>
         <div class="flex items-center gap-1 mt-1.5 font-sans">
@@ -338,7 +351,7 @@ const categoryLabels: Record<keyof ActivityCounts, string> = {
       </div>
       <!-- Comentarios -->
       <div>
-        <div class="text-3xl font-sans font-bold text-slate-100 tabular-nums leading-none">
+        <div class="text-3xl font-mono font-bold text-slate-100 tracking-tight tabular-nums leading-none">
           {formatNumber(totalComments)}
         </div>
         <div class="flex items-center gap-1 mt-1.5 font-sans">
@@ -354,7 +367,7 @@ const categoryLabels: Record<keyof ActivityCounts, string> = {
     <div class="relative pt-3 border-t border-zinc-800">
       <div class="text-[11px] text-zinc-500 font-sans">
         Total de interacciones:
-        <span class="font-sans font-bold text-purple-400 tabular-nums ml-1">{formatNumber(totalLikes + totalComments)}</span>
+        <span class="font-mono font-bold text-purple-400 tabular-nums ml-1">{formatNumber(totalLikes + totalComments)}</span>
       </div>
     </div>
   </article>
@@ -381,7 +394,7 @@ const categoryLabels: Record<keyof ActivityCounts, string> = {
 
     <!-- Contador total grande -->
     <div class="relative">
-      <div class="text-4xl font-sans font-bold text-slate-100 tabular-nums leading-none">
+      <div class="text-4xl font-mono font-bold text-slate-100 tracking-tight tabular-nums leading-none">
         {totalActiveActivities}
       </div>
       <div class="text-xs font-semibold text-slate-400 mt-1.5 font-sans">
@@ -402,7 +415,7 @@ const categoryLabels: Record<keyof ActivityCounts, string> = {
                 style={`width: ${totalActiveActivities > 0 ? Math.round((count / totalActiveActivities) * 100) : 0}%`}
               ></div>
             </div>
-            <span class="font-sans text-[11px] font-semibold text-slate-400 w-3 text-right tabular-nums">{count}</span>
+            <span class="font-mono text-[11px] font-semibold text-slate-400 w-4 text-right tabular-nums">{count}</span>
           </div>
         </div>
       ))}
@@ -414,7 +427,7 @@ const categoryLabels: Record<keyof ActivityCounts, string> = {
         <div class="flex items-center gap-1.5">
           <span class="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse flex-shrink-0"></span>
           <span class="text-[11px] text-zinc-500 truncate">
-            Próx.: <span class="text-emerald-400 font-semibold">{nextActivityDate}</span>
+            Próx.: <span class="text-emerald-400 font-mono font-semibold tabular-nums">{nextActivityDate}</span>
             {nextActivityTitle && <span class="text-zinc-600"> · {nextActivityTitle.substring(0, 24)}{nextActivityTitle.length > 24 ? '…' : ''}</span>}
           </span>
         </div>

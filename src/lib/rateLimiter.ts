@@ -171,3 +171,86 @@ export function resetOnSuccess(email: string): void {
   store.delete(normalizeKey(email));
 }
 
+// ─── Rate Limiter genérico por IP/bucket para endpoints públicos ─────────────
+interface BucketEntry {
+  count: number;
+  windowStart: number;
+}
+
+const genericBuckets = new Map<string, Map<string, BucketEntry>>();
+const MAX_BUCKET_ENTRIES = 1000;
+
+export interface GenericRateLimitResult {
+  allowed: boolean;
+  remaining: number;
+  retryAfterSec: number;
+}
+
+/**
+ * Consume un cupo en la ventana deslizante para `(bucket, key)` (ej. IP del cliente).
+ * Reutilizable desde endpoints públicos (`/api/posts/comment`, `like`, `view`).
+ */
+export function consumeRateLimit(
+  bucket: string,
+  key: string,
+  maxRequests: number,
+  windowMs: number
+): GenericRateLimitResult {
+  let bucketMap = genericBuckets.get(bucket);
+  if (!bucketMap) {
+    bucketMap = new Map<string, BucketEntry>();
+    genericBuckets.set(bucket, bucketMap);
+  }
+
+  const now = Date.now();
+  const normalizedKey = (key || 'unknown').trim().toLowerCase();
+
+  if (bucketMap.size > MAX_BUCKET_ENTRIES) {
+    for (const [k, v] of bucketMap.entries()) {
+      if (now - v.windowStart > windowMs) {
+        bucketMap.delete(k);
+      }
+    }
+  }
+
+  const existing = bucketMap.get(normalizedKey);
+  if (!existing || now - existing.windowStart > windowMs) {
+    bucketMap.set(normalizedKey, { count: 1, windowStart: now });
+    return {
+      allowed: true,
+      remaining: Math.max(0, maxRequests - 1),
+      retryAfterSec: Math.ceil(windowMs / 1000),
+    };
+  }
+
+  if (existing.count >= maxRequests) {
+    const retryAfterSec = Math.max(1, Math.ceil((existing.windowStart + windowMs - now) / 1000));
+    return {
+      allowed: false,
+      remaining: 0,
+      retryAfterSec,
+    };
+  }
+
+  existing.count += 1;
+  return {
+    allowed: true,
+    remaining: Math.max(0, maxRequests - existing.count),
+    retryAfterSec: Math.max(1, Math.ceil((existing.windowStart + windowMs - now) / 1000)),
+  };
+}
+
+/**
+ * Extrae una IP confiable del request/context de Astro para rate limiting.
+ */
+export function resolveClientIp(request: Request, clientAddress?: string): string {
+  const forwarded = request.headers.get('x-forwarded-for');
+  if (forwarded) {
+    const firstIp = forwarded.split(',')[0]?.trim();
+    if (firstIp) return firstIp;
+  }
+  const realIp = request.headers.get('x-real-ip')?.trim();
+  if (realIp) return realIp;
+  return clientAddress || 'unknown';
+}
+

@@ -1,15 +1,24 @@
 import type { APIRoute } from 'astro';
 import { supabaseAdmin } from '../../../../lib/supabase';
-import { getAllRoles, isUserAdminOrHasAccess } from '../../../../lib/auth';
+import {
+  getAllRoles,
+  hasUsersWritePermission,
+  isReservedAdminRoleName,
+  isSuperAdminRole,
+  isUserAdminOrHasAccess,
+} from '../../../../lib/auth';
+import { recordAuditLog } from '../../../../lib/auditLog';
 import type { RoleFormInput } from '../../../../types/roles';
 
 export const prerender = false;
+
+const SUPER_ADMIN_NAME = 'Super Administrador';
 
 /**
  * GET: Obtener listado de roles con número de usuarios asociados
  */
 export const GET: APIRoute = async ({ locals }) => {
-  if (!locals.user) {
+  if (!locals.user?.id) {
     return new Response(JSON.stringify({ success: false, message: 'No autenticado.' }), {
       status: 401,
       headers: { 'Content-Type': 'application/json' },
@@ -25,7 +34,10 @@ export const GET: APIRoute = async ({ locals }) => {
 
   try {
     const roles = await getAllRoles();
-    return new Response(JSON.stringify({ success: true, roles }), {
+    // Solo un Super Administrador puede ver el rol Super Administrador
+    const requesterIsSuperAdmin = Boolean(locals.isSuperAdmin || isSuperAdminRole(locals.role));
+    const visibleRoles = requesterIsSuperAdmin ? roles : roles.filter((r) => !isSuperAdminRole(r));
+    return new Response(JSON.stringify({ success: true, roles: visibleRoles }), {
       status: 200,
       headers: { 'Content-Type': 'application/json' },
     });
@@ -41,15 +53,21 @@ export const GET: APIRoute = async ({ locals }) => {
  * POST: Crear un nuevo rol
  */
 export const POST: APIRoute = async ({ request, locals }) => {
-  if (!locals.user) {
+  if (!locals.user?.id) {
     return new Response(JSON.stringify({ success: false, message: 'No autenticado.' }), {
       status: 401,
       headers: { 'Content-Type': 'application/json' },
     });
   }
 
-  if (!isUserAdminOrHasAccess(locals.role, locals.permissions)) {
-    return new Response(JSON.stringify({ success: false, message: 'Acceso denegado: Privilegios de administrador requeridos.' }), {
+  const canCreate = await hasUsersWritePermission(
+    locals.user.id,
+    locals.role,
+    locals.isSuperAdmin,
+    'create'
+  );
+  if (!canCreate) {
+    return new Response(JSON.stringify({ success: false, message: 'Acceso denegado: No tienes permisos para crear roles.' }), {
       status: 403,
       headers: { 'Content-Type': 'application/json' },
     });
@@ -73,7 +91,20 @@ export const POST: APIRoute = async ({ request, locals }) => {
       );
     }
 
-    // Insertar en la base de datos
+    // Protección anti-escalada de nombres reservados (insensible a mayúsculas/espacios)
+    const requesterIsSuperAdmin = Boolean(locals.isSuperAdmin || isSuperAdminRole(locals.role));
+    if (isSuperAdminRole({ name })) {
+      return new Response(
+        JSON.stringify({ success: false, message: 'El nombre "Super Administrador" está reservado por el sistema.' }),
+        { status: 403, headers: { 'Content-Type': 'application/json' } }
+      );
+    }
+    if (!requesterIsSuperAdmin && isReservedAdminRoleName(name)) {
+      return new Response(
+        JSON.stringify({ success: false, message: 'Acceso denegado: Solo un Super Administrador puede crear roles administrativos reservados.' }),
+        { status: 403, headers: { 'Content-Type': 'application/json' } }
+      );
+    }
     const { data, error } = await supabaseAdmin
       .from('roles')
       .insert({
@@ -94,6 +125,14 @@ export const POST: APIRoute = async ({ request, locals }) => {
       throw error;
     }
 
+    await recordAuditLog({
+      userEmail: locals.user.email || 'Administrador',
+      action: 'creó el rol',
+      target: `«${data.name}»`,
+      entityType: 'role',
+      details: { id: data.id, name: data.name },
+    });
+
     return new Response(
       JSON.stringify({ success: true, message: 'Rol creado exitosamente.', role: data }),
       { status: 201, headers: { 'Content-Type': 'application/json' } }
@@ -111,15 +150,21 @@ export const POST: APIRoute = async ({ request, locals }) => {
  * PUT: Actualizar un rol existente
  */
 export const PUT: APIRoute = async ({ request, locals }) => {
-  if (!locals.user) {
+  if (!locals.user?.id) {
     return new Response(JSON.stringify({ success: false, message: 'No autenticado.' }), {
       status: 401,
       headers: { 'Content-Type': 'application/json' },
     });
   }
 
-  if (!isUserAdminOrHasAccess(locals.role, locals.permissions)) {
-    return new Response(JSON.stringify({ success: false, message: 'Acceso denegado: Privilegios de administrador requeridos.' }), {
+  const canUpdate = await hasUsersWritePermission(
+    locals.user.id,
+    locals.role,
+    locals.isSuperAdmin,
+    'update'
+  );
+  if (!canUpdate) {
+    return new Response(JSON.stringify({ success: false, message: 'Acceso denegado: No tienes permisos para modificar roles.' }), {
       status: 403,
       headers: { 'Content-Type': 'application/json' },
     });
@@ -143,7 +188,17 @@ export const PUT: APIRoute = async ({ request, locals }) => {
       );
     }
 
-    // Comprobar si se intenta renombrar el Super Administrador
+    const requesterIsSuperAdmin = Boolean(locals.isSuperAdmin || isSuperAdminRole(locals.role));
+
+    // Anti-auto-escalada: un usuario no Super Admin no puede modificar su propio rol
+    if (!requesterIsSuperAdmin && locals.role?.id && locals.role.id === id.trim()) {
+      return new Response(
+        JSON.stringify({ success: false, message: 'Acceso denegado: No está permitido modificar tu propio rol.' }),
+        { status: 403, headers: { 'Content-Type': 'application/json' } }
+      );
+    }
+
+    // Comprobar si se intenta renombrar o escalar roles protegidos
     const { data: existingRole, error: fetchErr } = await supabaseAdmin
       .from('roles')
       .select('name')
@@ -157,9 +212,21 @@ export const PUT: APIRoute = async ({ request, locals }) => {
       );
     }
 
-    if (existingRole.name === 'Super Administrador' && name.trim() !== 'Super Administrador') {
+    if (isSuperAdminRole(existingRole) && name.trim() !== SUPER_ADMIN_NAME) {
       return new Response(
         JSON.stringify({ success: false, message: 'No está permitido cambiar el nombre del rol "Super Administrador".' }),
+        { status: 403, headers: { 'Content-Type': 'application/json' } }
+      );
+    }
+
+    // Solo un Super Administrador puede modificar roles administrativos reservados
+    // ni convertir otro rol en Super Administrador / Administrador (anti-escalada)
+    if (
+      !requesterIsSuperAdmin &&
+      (isReservedAdminRoleName(existingRole.name) || isReservedAdminRoleName(name))
+    ) {
+      return new Response(
+        JSON.stringify({ success: false, message: 'Acceso denegado: Solo un Super Administrador puede modificar o nombrar roles administrativos reservados.' }),
         { status: 403, headers: { 'Content-Type': 'application/json' } }
       );
     }
@@ -186,6 +253,14 @@ export const PUT: APIRoute = async ({ request, locals }) => {
       throw error;
     }
 
+    await recordAuditLog({
+      userEmail: locals.user.email || 'Administrador',
+      action: 'actualizó el rol',
+      target: `«${data.name}»`,
+      entityType: 'role',
+      details: { id: data.id, name: data.name },
+    });
+
     return new Response(
       JSON.stringify({ success: true, message: 'Rol actualizado exitosamente.', role: data }),
       { status: 200, headers: { 'Content-Type': 'application/json' } }
@@ -203,15 +278,21 @@ export const PUT: APIRoute = async ({ request, locals }) => {
  * DELETE: Eliminar un rol
  */
 export const DELETE: APIRoute = async ({ request, locals }) => {
-  if (!locals.user) {
+  if (!locals.user?.id) {
     return new Response(JSON.stringify({ success: false, message: 'No autenticado.' }), {
       status: 401,
       headers: { 'Content-Type': 'application/json' },
     });
   }
 
-  if (!isUserAdminOrHasAccess(locals.role, locals.permissions)) {
-    return new Response(JSON.stringify({ success: false, message: 'Acceso denegado: Privilegios de administrador requeridos.' }), {
+  const canDelete = await hasUsersWritePermission(
+    locals.user.id,
+    locals.role,
+    locals.isSuperAdmin,
+    'delete'
+  );
+  if (!canDelete) {
+    return new Response(JSON.stringify({ success: false, message: 'Acceso denegado: No tienes permisos para eliminar roles.' }), {
       status: 403,
       headers: { 'Content-Type': 'application/json' },
     });
@@ -228,7 +309,15 @@ export const DELETE: APIRoute = async ({ request, locals }) => {
       );
     }
 
-    // Verificar si es Super Administrador
+    const requesterIsSuperAdmin = Boolean(locals.isSuperAdmin || isSuperAdminRole(locals.role));
+    if (!requesterIsSuperAdmin && locals.role?.id && locals.role.id === id.trim()) {
+      return new Response(
+        JSON.stringify({ success: false, message: 'Acceso denegado: No está permitido eliminar tu propio rol.' }),
+        { status: 403, headers: { 'Content-Type': 'application/json' } }
+      );
+    }
+
+    // Verificar si es Super Administrador o rol administrativo reservado
     const { data: role, error: fetchErr } = await supabaseAdmin
       .from('roles')
       .select('name')
@@ -242,9 +331,16 @@ export const DELETE: APIRoute = async ({ request, locals }) => {
       );
     }
 
-    if (role.name === 'Super Administrador') {
+    if (isSuperAdminRole(role)) {
       return new Response(
         JSON.stringify({ success: false, message: 'El rol "Super Administrador" es vital para el sistema y no puede eliminarse.' }),
+        { status: 403, headers: { 'Content-Type': 'application/json' } }
+      );
+    }
+
+    if (!requesterIsSuperAdmin && isReservedAdminRoleName(role.name)) {
+      return new Response(
+        JSON.stringify({ success: false, message: 'Acceso denegado: Solo un Super Administrador puede eliminar roles administrativos reservados.' }),
         { status: 403, headers: { 'Content-Type': 'application/json' } }
       );
     }
@@ -272,6 +368,14 @@ export const DELETE: APIRoute = async ({ request, locals }) => {
       .eq('id', id);
 
     if (deleteErr) throw deleteErr;
+
+    await recordAuditLog({
+      userEmail: locals.user.email || 'Administrador',
+      action: 'eliminó el rol',
+      target: `«${role.name}»`,
+      entityType: 'role',
+      details: { id, name: role.name },
+    });
 
     return new Response(
       JSON.stringify({ success: true, message: 'Rol eliminado exitosamente.' }),

@@ -10,7 +10,7 @@ export const prerender = false;
 import BaseLayout from '../../layouts/BaseLayout.astro';
 import CommentSection from '../../components/post/CommentSection';
 import { supabaseAdmin } from '../../lib/supabase';
-import { marked } from 'marked';
+import { EDITORIAL_PROSE_CLASSES, renderEditorialMarkdown } from '../../lib/markdownRenderer';
 
 const { slug } = Astro.params;
 
@@ -84,19 +84,9 @@ if (post) {
     }
   }
 
-  // Parsear contenido Markdown o HTML con marcado responsivo para videos
+  // Parsear contenido Markdown o HTML con renderizado editorial unificado
   if (post.content) {
-    try {
-      const parsed = await marked.parse(post.content);
-      formattedContent = parsed.replace(
-        /<iframe\s+([^>]*src=["']https?:\/\/(?:www\.)?(?:youtube\.com|youtu\.be)[^"']*["'][^>]*)><\/iframe>/gi,
-        (_, attrs) => {
-          return `<div class="my-8 aspect-video rounded-sm overflow-hidden border border-zinc-800 shadow-2xl bg-black"><iframe ${attrs} class="w-full h-full" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share" allowfullscreen></iframe></div>`;
-        }
-      );
-    } catch {
-      formattedContent = post.content;
-    }
+    formattedContent = renderEditorialMarkdown(post.content);
   }
 
   // Buscar 2 lecturas recomendadas
@@ -280,19 +270,7 @@ const seoDescription =
         <article class="max-w-3xl mx-auto px-4 md:px-6 w-full pb-16">
           {formattedContent ? (
             <div
-              class="prose prose-invert prose-lg md:prose-xl
-                prose-p:font-sans prose-p:text-zinc-300 prose-p:leading-relaxed prose-p:font-normal
-                prose-headings:font-serif prose-headings:text-white prose-headings:font-bold
-                prose-h2:text-3xl prose-h2:mt-12 prose-h2:mb-4
-                prose-h3:text-2xl prose-h3:mt-10 prose-h3:mb-3
-                prose-a:text-[#E4572E] prose-a:no-underline hover:prose-a:underline
-                prose-strong:text-white prose-strong:font-bold
-                prose-em:text-zinc-300 prose-em:italic
-                prose-blockquote:border-l-[#E4572E] prose-blockquote:border-l-4 prose-blockquote:pl-6
-                prose-blockquote:text-zinc-400 prose-blockquote:not-italic prose-blockquote:font-serif prose-blockquote:text-xl
-                prose-hr:border-zinc-800
-                prose-img:rounded-sm prose-img:border prose-img:border-zinc-800
-                max-w-none"
+              class={EDITORIAL_PROSE_CLASSES}
               set:html={formattedContent}
             />
           ) : (
@@ -480,8 +458,12 @@ const seoDescription =
 </BaseLayout>
 
 <script>
-  // ── Script de cliente: Compartir y Registro de Vista ─────────────────────
+  import { initPostCarousels } from '../../lib/postCarousel';
+
+  // ── Script de cliente: Carruseles, Compartir y Registro de Vista ─────────
   if (typeof window !== 'undefined') {
+    initPostCarousels(document);
+
     const copyBtn = document.getElementById('copyPostLinkBtn');
     const copyText = document.getElementById('copyPostLinkText');
 

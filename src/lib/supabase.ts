@@ -36,29 +36,44 @@ export const supabaseAdmin = createClient(
 );
 
 /**
- * Synchronizes Supabase auth session tokens to cookies for Astro middleware validation.
+ * Synchronizes Supabase auth session tokens to HttpOnly cookies via SSR endpoint.
+ * Never writes session tokens through `document.cookie`.
  */
-export function setAuthCookies(session: { access_token: string; refresh_token: string; expires_in?: number } | null) {
-  if (typeof document === 'undefined') return;
-
-  const isSecure = window.location.protocol === 'https:' ? '; Secure' : '';
+export async function setAuthCookies(
+  session: { access_token: string; refresh_token?: string; expires_in?: number } | null
+): Promise<boolean> {
+  if (typeof window === 'undefined') return false;
 
   if (session?.access_token) {
-    const maxAge = session.expires_in || 3600;
-    const refreshMaxAge = 60 * 60 * 24 * 7; // 7 days
-    document.cookie = `sb-access-token=${session.access_token}; Path=/; Max-Age=${maxAge}; SameSite=Lax${isSecure}`;
-    if (session.refresh_token) {
-      document.cookie = `sb-refresh-token=${session.refresh_token}; Path=/; Max-Age=${refreshMaxAge}; SameSite=Lax${isSecure}`;
+    try {
+      const res = await fetch('/api/auth/set-session', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        credentials: 'same-origin',
+        body: JSON.stringify({
+          access_token: session.access_token,
+          refresh_token: session.refresh_token,
+          expires_in: session.expires_in,
+        }),
+      });
+      return res.ok;
+    } catch {
+      return false;
     }
-  } else {
+  }
+
+  // Cleanup any legacy non-HttpOnly cookies client-side; HttpOnly cookies are cleared by /api/admin/auth/logout.
+  if (typeof document !== 'undefined') {
+    const isSecure = window.location.protocol === 'https:' ? '; Secure' : '';
     document.cookie = `sb-access-token=; Path=/; Max-Age=0; SameSite=Lax${isSecure}`;
     document.cookie = `sb-refresh-token=; Path=/; Max-Age=0; SameSite=Lax${isSecure}`;
   }
+  return true;
 }
 
 /**
  * Clears Supabase auth cookies.
  */
 export function clearAuthCookies() {
-  setAuthCookies(null);
+  void setAuthCookies(null);
 }

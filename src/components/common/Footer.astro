@@ -1,7 +1,6 @@
 ---
 import NewsletterSubscribe from './NewsletterSubscribe.astro';
-
-const CORREO_OFICIAL = 'mailto:CORREO_OFICIAL_DEL_COLECTIVO?subject=Envio%20de%20obra%20o%20proyecto';
+import ContactEmail from './ContactEmail.astro';
 ---
 
 <footer class="bg-brand-card/40 dark:bg-brand-darkCard border-t border-brand-ink/10 dark:border-white/5 overflow-hidden relative transition-colors">
@@ -26,8 +25,10 @@ const CORREO_OFICIAL = 'mailto:CORREO_OFICIAL_DEL_COLECTIVO?subject=Envio%20de%2
             870tivo es un espacio abierto. Escríbenos y cuéntanos tu propuesta.
           </p>
         </div>
-        <a
-          href={CORREO_OFICIAL}
+        <ContactEmail
+          subject="Envío de obra o proyecto"
+          title="Envía tu obra o proyecto"
+          description="870tivo es un espacio abierto. Copia el correo o ábrelo en Gmail y cuéntanos tu propuesta."
           class="
             self-start md:self-end
             inline-flex items-center gap-2
@@ -45,7 +46,7 @@ const CORREO_OFICIAL = 'mailto:CORREO_OFICIAL_DEL_COLECTIVO?subject=Envio%20de%2
             <polyline points="22,6 12,13 2,6"></polyline>
           </svg>
           Envía tu obra
-        </a>
+        </ContactEmail>
       </div>
 
     </div>

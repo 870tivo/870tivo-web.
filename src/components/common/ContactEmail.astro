@@ -1,0 +1,169 @@
+---
+/**
+ * ContactEmail.astro
+ * Disparador + diálogo ligero de contacto (anti-Outlook).
+ * Muestra el correo oficial con: Copiar correo, Abrir en Gmail, Outlook Web y mailto.
+ * Se puede usar varias veces por página; el comportamiento se delega por data-attributes.
+ */
+interface Props {
+  /** Texto del botón disparador */
+  label?: string;
+  /** Asunto precargado para Gmail / Outlook / mailto */
+  subject?: string;
+  /** Título del diálogo */
+  title?: string;
+  /** Descripción del diálogo */
+  description?: string;
+  /** Clases del botón disparador */
+  class?: string;
+}
+
+const CONTACT_EMAIL = '870colectivo@gmail.com';
+
+const {
+  label = 'Escríbenos',
+  subject = 'Contacto 870tivo',
+  title = 'Escríbenos',
+  description = 'Copia el correo o ábrelo en tu servicio de correo web.',
+  class: triggerClass = '',
+} = Astro.props;
+
+const encodedEmail = encodeURIComponent(CONTACT_EMAIL);
+const encodedSubject = encodeURIComponent(subject);
+
+const gmailUrl = `https://mail.google.com/mail/?view=cm&fs=1&to=${encodedEmail}&su=${encodedSubject}`;
+const outlookWebUrl = `https://outlook.live.com/mail/0/deeplink/compose?to=${encodedEmail}&subject=${encodedSubject}`;
+const mailtoUrl = `mailto:${CONTACT_EMAIL}?subject=${encodedSubject}`;
+---
+
+<button type="button" data-contact-open class={triggerClass}>
+  <slot>{label}</slot>
+</button>
+
+<dialog
+  data-contact-dialog
+  aria-label={title}
+  class="m-auto w-[calc(100%-2rem)] max-w-md p-0 rounded-sm bg-brand-bg dark:bg-brand-darkCard text-brand-ink dark:text-brand-darkInk border border-brand-ink/15 dark:border-white/10 shadow-2xl backdrop:bg-black/60 backdrop:backdrop-blur-sm text-left"
+>
+  <div class="p-6 md:p-8 flex flex-col gap-5 text-left">
+    <div class="flex items-start justify-between gap-4">
+      <div class="text-left">
+        <span class="text-[10px] font-bold uppercase tracking-[0.3em] text-brand-orange block mb-2">Contacto</span>
+        <h2 class="font-serif text-2xl font-bold leading-snug">{title}</h2>
+        <p class="mt-1.5 text-sm text-brand-muted">{description}</p>
+      </div>
+      <button
+        type="button"
+        data-contact-close
+        aria-label="Cerrar"
+        class="shrink-0 -mt-1 -mr-1 p-1.5 rounded-sm text-brand-muted hover:text-brand-orange transition-colors cursor-pointer"
+      >
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line>
+        </svg>
+      </button>
+    </div>
+
+    <div class="px-4 py-3 rounded-sm border border-brand-ink/15 dark:border-white/10 bg-brand-card/40 dark:bg-brand-ink/60 font-sans text-sm font-semibold text-center break-all select-all">
+      {CONTACT_EMAIL}
+    </div>
+
+    <div class="flex flex-col sm:flex-row gap-2.5">
+      <button
+        type="button"
+        data-contact-copy
+        data-email={CONTACT_EMAIL}
+        class="flex-1 inline-flex items-center justify-center gap-2 px-5 py-3 text-xs font-bold uppercase tracking-[0.15em] rounded-sm bg-brand-orange text-white hover:brightness-105 transition-all cursor-pointer"
+      >
+        <span data-contact-copy-label>Copiar correo</span>
+      </button>
+      <a
+        href={gmailUrl}
+        target="_blank"
+        rel="noopener noreferrer"
+        class="flex-1 inline-flex items-center justify-center gap-2 px-5 py-3 text-xs font-bold uppercase tracking-[0.15em] rounded-sm border border-brand-ink/20 dark:border-white/20 hover:border-brand-orange hover:text-brand-orange transition-colors"
+      >
+        Abrir en Gmail
+      </a>
+    </div>
+
+    <p role="status" aria-live="polite" data-contact-feedback class="hidden text-xs font-medium text-emerald-600 dark:text-emerald-400"></p>
+
+    <div class="flex flex-wrap items-center gap-x-4 gap-y-1.5 text-[11px] text-brand-muted">
+      <a
+        href={outlookWebUrl}
+        target="_blank"
+        rel="noopener noreferrer"
+        class="underline underline-offset-2 hover:text-brand-orange transition-colors"
+      >
+        Outlook Web
+      </a>
+      <a
+        href={mailtoUrl}
+        class="underline underline-offset-2 hover:text-brand-orange transition-colors"
+      >
+        Usar mi app de correo
+      </a>
+    </div>
+  </div>
+</dialog>
+
+<script>
+  function initContactEmail() {
+    if ((window as any).__contactEmailInit) return;
+    (window as any).__contactEmailInit = true;
+
+    document.addEventListener('click', async (e) => {
+      const target = e.target as HTMLElement;
+
+      const openBtn = target.closest('[data-contact-open]');
+      if (openBtn) {
+        const dlg = openBtn.nextElementSibling as HTMLDialogElement | null;
+        if (dlg && typeof dlg.showModal === 'function' && !dlg.open) dlg.showModal();
+        return;
+      }
+
+      if (target.closest('[data-contact-close]')) {
+        (target.closest('dialog') as HTMLDialogElement | null)?.close();
+        return;
+      }
+
+      // Click en el backdrop cierra el diálogo
+      if (target instanceof HTMLDialogElement && target.hasAttribute('data-contact-dialog')) {
+        target.close();
+        return;
+      }
+
+      const copyBtn = target.closest('[data-contact-copy]') as HTMLButtonElement | null;
+      if (copyBtn) {
+        const email = copyBtn.dataset.email || '';
+        const labelEl = copyBtn.querySelector('[data-contact-copy-label]') as HTMLElement | null;
+        const feedback = copyBtn.closest('dialog')?.querySelector('[data-contact-feedback]') as HTMLElement | null;
+        let ok = false;
+        try {
+          await navigator.clipboard.writeText(email);
+          ok = true;
+        } catch {
+          const ta = document.createElement('textarea');
+          ta.value = email;
+          ta.style.position = 'fixed';
+          ta.style.opacity = '0';
+          document.body.appendChild(ta);
+          ta.select();
+          try { ok = document.execCommand('copy'); } catch { ok = false; }
+          ta.remove();
+        }
+        if (labelEl) labelEl.textContent = ok ? 'Copiado' : 'Cópialo manualmente';
+        if (feedback) {
+          feedback.textContent = ok ? `Copiado: ${email}` : 'No se pudo copiar. Selecciona el correo y cópialo.';
+          feedback.classList.remove('hidden');
+        }
+        setTimeout(() => {
+          if (labelEl) labelEl.textContent = 'Copiar correo';
+          feedback?.classList.add('hidden');
+        }, 2500);
+      }
+    });
+  }
+  initContactEmail();
+</script>

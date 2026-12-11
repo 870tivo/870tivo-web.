@@ -4,6 +4,7 @@
  */
 import type { APIRoute } from 'astro';
 import { supabaseAdmin } from '../../../../lib/supabase';
+import { hasPermission } from '../../../../lib/auth';
 
 export const prerender = false;
 
@@ -12,8 +13,23 @@ export const GET: APIRoute = async (context) => {
     const user = (context.locals as any).user;
     if (!user?.id) {
       return new Response(
-        JSON.stringify({ success: false, message: 'No autorizado' }),
+        JSON.stringify({ success: false, error: 'Unauthorized', message: 'No autorizado' }),
         { status: 401, headers: { 'Content-Type': 'application/json' } }
+      );
+    }
+
+    const canReadComments =
+      Boolean((context.locals as any).isSuperAdmin) ||
+      (await hasPermission(user.id, 'publicaciones', 'read'));
+
+    if (!canReadComments) {
+      return new Response(
+        JSON.stringify({
+          success: false,
+          error: 'Forbidden',
+          message: 'Acceso denegado: No tienes permisos para consultar comentarios.',
+        }),
+        { status: 403, headers: { 'Content-Type': 'application/json' } }
       );
     }
 

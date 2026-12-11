@@ -1,21 +1,18 @@
 import type { APIRoute } from 'astro';
 import { supabaseAdmin } from '../../../../lib/supabase';
+import { hasPermission } from '../../../../lib/auth';
+import { validateBlogMediaUpload } from '../../../../lib/uploadValidation';
 
 export const prerender = false;
 
-const ALLOWED_MIME_TYPES = [
-  'image/jpeg',
-  'image/png',
-  'image/webp',
-  'image/gif',
-  'image/avif',
-  'image/svg+xml',
-];
-const MAX_FILE_SIZE_BYTES = 12 * 1024 * 1024; // 12MB
+const JSON_HEADERS = { 'Content-Type': 'application/json' };
+
+const MAX_IMAGE_SIZE_BYTES = 12 * 1024 * 1024; // 12 MB
+const MAX_AUDIO_SIZE_BYTES = 25 * 1024 * 1024; // 25 MB
 export const BLOG_BUCKET = 'blog-media';
 
 /**
- * Asegura que el bucket 'blog-media' exista en Supabase Storage
+ * Asegura que el bucket 'blog-media' exista en Supabase Storage con soporte para imágenes y audio.
  */
 async function ensureBlogBucketExists() {
   try {
@@ -29,7 +26,7 @@ async function ensureBlogBucketExists() {
     if (!exists) {
       const { error: createError } = await supabaseAdmin.storage.createBucket(BLOG_BUCKET, {
         public: true,
-        fileSizeLimit: MAX_FILE_SIZE_BYTES,
+        fileSizeLimit: MAX_AUDIO_SIZE_BYTES,
       });
       if (createError) {
         console.warn(`No se pudo crear bucket "${BLOG_BUCKET}" automáticamente:`, createError.message);
@@ -44,44 +41,83 @@ async function ensureBlogBucketExists() {
 
 /**
  * POST /api/admin/posts/upload
- * Sube una imagen (portada o secundaria integrada) al bucket 'blog-media' de Supabase Storage
+ * Sube una imagen (JPG/PNG/WEBP/GIF/AVIF) o archivo de audio (MP3/WAV/OGG/M4A/AAC/WEBM)
+ * al bucket 'blog-media' tras validar MIME estricto, magic bytes y tamaño máximo.
  */
-export const POST: APIRoute = async ({ request }) => {
+export const POST: APIRoute = async ({ request, locals }) => {
   try {
+    const user = (locals as any).user;
+    if (!user?.id) {
+      return new Response(
+        JSON.stringify({ success: false, message: 'Sesión no válida o no autorizada.' }),
+        { status: 401, headers: JSON_HEADERS }
+      );
+    }
+
+    const canUpload =
+      Boolean((locals as any).isSuperAdmin) ||
+      (await hasPermission(user.id, 'publicaciones', 'create')) ||
+      (await hasPermission(user.id, 'publicaciones', 'update'));
+
+    if (!canUpload) {
+      return new Response(
+        JSON.stringify({
+          success: false,
+          error: 'Forbidden',
+          message: 'No tienes permisos para subir archivos multimedia en el Blog.',
+        }),
+        { status: 403, headers: JSON_HEADERS }
+      );
+    }
+
     const formData = await request.formData();
     const file = formData.get('file') as File | null;
 
     if (!file || !(file instanceof File) || file.size === 0) {
       return new Response(
         JSON.stringify({ success: false, message: 'No se ha adjuntado ningún archivo.' }),
-        { status: 400, headers: { 'Content-Type': 'application/json' } }
+        { status: 400, headers: JSON_HEADERS }
       );
     }
 
-    if (!ALLOWED_MIME_TYPES.includes(file.type)) {
+    // Límite duro preventivo antes de leer el buffer en memoria
+    if (file.size > MAX_AUDIO_SIZE_BYTES) {
       return new Response(
         JSON.stringify({
           success: false,
-          message: `Formato de imagen no permitido (${file.type}). Formatos soportados: JPG, PNG, WEBP, GIF, AVIF, SVG.`,
+          message: `El archivo supera el tamaño máximo permitido (${(MAX_AUDIO_SIZE_BYTES / (1024 * 1024)).toFixed(0)} MB).`,
         }),
-        { status: 400, headers: { 'Content-Type': 'application/json' } }
+        { status: 400, headers: JSON_HEADERS }
       );
     }
 
-    if (file.size > MAX_FILE_SIZE_BYTES) {
+    const fileBuffer = await file.arrayBuffer();
+    const validated = validateBlogMediaUpload(file.type, fileBuffer);
+
+    if (!validated.valid) {
       return new Response(
         JSON.stringify({
           success: false,
-          message: `El archivo supera el tamaño máximo permitido (${(MAX_FILE_SIZE_BYTES / (1024 * 1024)).toFixed(0)} MB).`,
+          message: validated.error,
         }),
-        { status: 400, headers: { 'Content-Type': 'application/json' } }
+        { status: 400, headers: JSON_HEADERS }
       );
     }
 
-    // Verificar / crear bucket si es necesario
+    const { mediaType, mimeType, extension } = validated;
+    const maxBytes = mediaType === 'audio' ? MAX_AUDIO_SIZE_BYTES : MAX_IMAGE_SIZE_BYTES;
+    if (file.size > maxBytes) {
+      return new Response(
+        JSON.stringify({
+          success: false,
+          message: `El archivo supera el tamaño máximo permitido (${(maxBytes / (1024 * 1024)).toFixed(0)} MB).`,
+        }),
+        { status: 400, headers: JSON_HEADERS }
+      );
+    }
+
     await ensureBlogBucketExists();
 
-    const fileExtension = file.name.split('.').pop()?.toLowerCase() || 'jpg';
     const sanitizedName = file.name
       .replace(/\.[^/.]+$/, '')
       .toLowerCase()
@@ -89,13 +125,14 @@ export const POST: APIRoute = async ({ request }) => {
       .slice(0, 32);
 
     const uniqueId = crypto.randomUUID().slice(0, 8);
-    const storagePath = `blog/${Date.now()}-${sanitizedName || 'img'}-${uniqueId}.${fileExtension}`;
-    const fileBuffer = await file.arrayBuffer();
+    const folder = mediaType === 'audio' ? 'blog/audio' : 'blog';
+    const defaultName = mediaType === 'audio' ? 'audio' : 'img';
+    const storagePath = `${folder}/${Date.now()}-${sanitizedName || defaultName}-${uniqueId}.${extension}`;
 
     const { error: uploadError } = await supabaseAdmin.storage
       .from(BLOG_BUCKET)
       .upload(storagePath, fileBuffer, {
-        contentType: file.type,
+        contentType: mimeType,
         cacheControl: '3600',
         upsert: false,
       });
@@ -105,9 +142,9 @@ export const POST: APIRoute = async ({ request }) => {
       return new Response(
         JSON.stringify({
           success: false,
-          message: `Error al almacenar imagen: ${uploadError.message}`,
+          message: `Error al almacenar archivo: ${uploadError.message}`,
         }),
-        { status: 500, headers: { 'Content-Type': 'application/json' } }
+        { status: 500, headers: JSON_HEADERS }
       );
     }
 
@@ -118,22 +155,27 @@ export const POST: APIRoute = async ({ request }) => {
     return new Response(
       JSON.stringify({
         success: true,
-        message: 'Imagen subida exitosamente a Supabase Storage.',
+        message:
+          mediaType === 'audio'
+            ? 'Audio subido exitosamente.'
+            : 'Imagen subida exitosamente.',
         url: urlData.publicUrl,
         fileName: file.name,
         storagePath,
         size: file.size,
+        mediaType,
+        mimeType,
       }),
-      { status: 200, headers: { 'Content-Type': 'application/json' } }
+      { status: 200, headers: JSON_HEADERS }
     );
   } catch (err: any) {
     console.error('Error no controlado en POST /api/admin/posts/upload:', err);
     return new Response(
       JSON.stringify({
         success: false,
-        message: err?.message || 'Error inesperado al subir la imagen.',
+        message: err?.message || 'Error inesperado al subir el archivo.',
       }),
-      { status: 500, headers: { 'Content-Type': 'application/json' } }
+      { status: 500, headers: JSON_HEADERS }
     );
   }
 };

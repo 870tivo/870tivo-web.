@@ -1,6 +1,7 @@
 ---
 import AdminLayout from '../../../layouts/AdminLayout.astro';
 import InviteUserModal from '../../../components/admin/InviteUserModal.astro';
+import AdminFloatingAction from '../../../components/admin/AdminFloatingAction.astro';
 import Card from '../../../components/common/Card.astro';
 import Button from '../../../components/common/Button.astro';
 import SearchInput from '../../../components/common/SearchInput.astro';
@@ -22,7 +23,10 @@ if (!isUserAdminOrHasAccess(role, permissions)) {
 
 // 2. Fetch available roles
 const currentUserIsSuperAdmin = Boolean(Astro.locals.isSuperAdmin || role?.name === 'Super Administrador');
-const roles = await getAllRoles();
+// Solo un Super Administrador ve/selecciona el rol Super Administrador (el servidor lo vuelve a validar)
+const roles = (await getAllRoles()).filter(
+  (r) => currentUserIsSuperAdmin || r.name !== 'Super Administrador'
+);
 
 // 2. Fetch all users from Supabase Auth via admin client
 let usersList: AdminUserListItem[] = [];
@@ -106,6 +110,11 @@ try {
   fetchError = err?.message || 'Error al conectar con el servidor de autenticación.';
 }
 
+// Ocultar de la vista a los Super Administradores cuando quien consulta no lo es
+if (!currentUserIsSuperAdmin) {
+  usersList = usersList.filter((u) => u.roleName !== 'Super Administrador');
+}
+
 const totalUsers = usersList.length;
 const usersWithRole = usersList.filter((u) => u.roleId !== null).length;
 const usersWithoutRole = totalUsers - usersWithRole;
@@ -135,7 +144,7 @@ function getUserInitials(name?: string | null, email?: string | null): string {
     <div>
       <div class="flex items-center gap-2 mb-1 flex-wrap font-sans">
         <span class="admin-eyebrow text-[#E4572E]">Equipo & Accesos</span>
-        <span class="text-xs px-2.5 py-0.5 rounded-full bg-white dark:bg-[#181818] border border-[#E5DFD5] dark:border-[#282828] text-[#1F1B16] dark:text-neutral-300 font-semibold tabular-nums">{totalUsers} Usuarios Registrados</span>
+        <span class="text-xs px-2.5 py-0.5 rounded-full bg-white dark:bg-[#181818] border border-[#E5DFD5] dark:border-[#282828] text-[#1F1B16] dark:text-neutral-300 font-semibold"><span class="font-mono tabular-nums">{totalUsers}</span> Usuarios Registrados</span>
       </div>
       <h1 class="admin-page-title text-[#1F1B16] dark:text-white">
         Usuarios & Asignación de Roles
@@ -241,21 +250,21 @@ function getUserInitials(name?: string | null, email?: string | null): string {
         data-filter="all"
         class="user-tab-btn admin-tab active px-3.5 py-1.5 rounded-xl bg-[#E4572E]/15 border border-[#E4572E]/30 text-[#E4572E] whitespace-nowrap cursor-pointer transition-all"
       >
-        Todos (<span id="countAllUsers" class="tabular-nums">{totalUsers}</span>)
+        Todos (<span id="countAllUsers" class="font-mono tabular-nums">{totalUsers}</span>)
       </button>
       <button 
         type="button" 
         data-filter="with-role"
         class="user-tab-btn admin-tab px-3.5 py-1.5 rounded-xl border border-transparent text-[#78716A] dark:text-neutral-400 hover:text-[#1F1B16] dark:hover:text-white hover:bg-black/5 dark:hover:bg-white/5 whitespace-nowrap cursor-pointer transition-all"
       >
-        Con Rol (<span id="countWithRole" class="tabular-nums">{usersWithRole}</span>)
+        Con Rol (<span id="countWithRole" class="font-mono tabular-nums">{usersWithRole}</span>)
       </button>
       <button 
         type="button" 
         data-filter="without-role"
         class="user-tab-btn admin-tab px-3.5 py-1.5 rounded-xl border border-transparent text-[#78716A] dark:text-neutral-400 hover:text-[#1F1B16] dark:hover:text-white hover:bg-black/5 dark:hover:bg-white/5 whitespace-nowrap cursor-pointer transition-all"
       >
-        Sin Rol (<span id="countWithoutRole" class="tabular-nums">{usersWithoutRole}</span>)
+        Sin Rol (<span id="countWithoutRole" class="font-mono tabular-nums">{usersWithoutRole}</span>)
       </button>
     </div>
 
@@ -342,7 +351,7 @@ function getUserInitials(name?: string | null, email?: string | null): string {
 
                 <!-- Date -->
                 <td class="py-4 px-6 whitespace-nowrap">
-                  <span class="admin-meta text-[#1F1B16] dark:text-neutral-300 tabular-nums">{dateFormatted}</span>
+                  <span class="admin-date text-[#1F1B16] dark:text-neutral-300">{dateFormatted}</span>
                   <div class="admin-item-subtitle text-[#78716A] dark:text-neutral-500 mt-0.5">
                     {user.last_sign_in_at ? 'Conectado recientemente' : 'Sin inicio de sesión'}
                   </div>
@@ -350,8 +359,9 @@ function getUserInitials(name?: string | null, email?: string | null): string {
 
                 <!-- Rol (Interactive Select) -->
                 <td class="py-4 px-6 whitespace-nowrap">
-                  <div class="relative w-52">
+                  <div class="relative w-52" title={roleSelectTitle}>
                     <select 
+                      data-admin-select
                       class="role-select w-full pl-3 pr-8 py-2 bg-white dark:bg-[#141414] border border-[#E5DFD5] dark:border-[#282828] hover:border-[#E4572E]/50 focus:border-[#E4572E] rounded-xl admin-input font-medium text-[#1F1B16] dark:text-neutral-200 focus:outline-none focus:ring-1 focus:ring-[#E4572E] cursor-pointer transition-all duration-150 disabled:opacity-60 disabled:cursor-not-allowed disabled:bg-neutral-100 dark:disabled:bg-[#181818] disabled:hover:border-[#E5DFD5] dark:disabled:hover:border-[#282828]"
                       data-user-id={user.id}
                       data-user-email={user.email}
@@ -374,7 +384,7 @@ function getUserInitials(name?: string | null, email?: string | null): string {
                     </select>
 
                     <!-- Loading spinner on the select (hidden by default) -->
-                    <div class="select-spinner hidden absolute right-2.5 top-2.5 pointer-events-none">
+                    <div class="select-spinner hidden absolute right-9 top-1/2 -translate-y-1/2 pointer-events-none z-10">
                       <span class="w-3.5 h-3.5 border-2 border-[#E4572E] border-t-transparent rounded-full animate-spin block"></span>
                     </div>
                   </div>
@@ -422,18 +432,16 @@ function getUserInitials(name?: string | null, email?: string | null): string {
   <!-- INVITE USER MODAL -->
   <InviteUserModal roles={roles} />
 
-  <!-- TOAST NOTIFICATION -->
-  <div 
-    id="userToastNotification" 
-    class="fixed bottom-6 right-6 z-50 transform translate-y-10 opacity-0 pointer-events-none transition-all duration-300 flex items-center gap-3 px-4 py-3 rounded-xl bg-[#181818] border border-[#2F4B3A]/60 text-white shadow-xl"
-  >
-    <span class="w-2.5 h-2.5 rounded-full bg-[#2F4B3A]"></span>
-    <span id="userToastMessage" class="admin-toast text-neutral-200">Rol asignado exitosamente</span>
-  </div>
+  <!-- BOTÓN FLOTANTE CIRCULAR AL HACER SCROLL -->
+  <AdminFloatingAction targetId="openInviteUserModalBtn" label="Invitar Usuario" />
 
 </AdminLayout>
 
 <script>
+  import { confirmAdminDialog, isAdminConfirmOpen } from '../../../lib/adminConfirm';
+  import { refreshAdminSelect } from '../../../lib/adminSelect';
+  import { showAdminToast } from '../../../lib/adminToast';
+
   const searchInput = document.getElementById('userSearchInput') as HTMLInputElement | null;
   const userRows = document.querySelectorAll('.user-row') as NodeListOf<HTMLTableRowElement>;
   const filterTabs = document.querySelectorAll('.user-tab-btn') as NodeListOf<HTMLButtonElement>;
@@ -443,33 +451,18 @@ function getUserInitials(name?: string | null, email?: string | null): string {
   const countWithRoleEl = document.getElementById('countWithRole');
   const countWithoutRoleEl = document.getElementById('countWithoutRole');
 
-  const toastNotification = document.getElementById('userToastNotification');
-  const toastMessage = document.getElementById('userToastMessage');
-  const toastDot = toastNotification?.querySelector('span:first-child') as HTMLElement | null;
-
   let currentFilter = 'all';
-  let toastTimeout: ReturnType<typeof setTimeout> | null = null;
 
   function showToast(message: string, isError = false) {
-    if (!toastNotification || !toastMessage) return;
-    toastMessage.textContent = message;
+    showAdminToast(message, isError ? 'error' : 'success');
+  }
 
-    if (toastTimeout) {
-      clearTimeout(toastTimeout);
+  function getSelectVisualTarget(select: HTMLSelectElement): HTMLElement {
+    const next = select.nextElementSibling as HTMLElement | null;
+    if (next && next.classList.contains('admin-select-trigger')) {
+      return next;
     }
-
-    if (isError) {
-      toastNotification.className = 'fixed bottom-6 right-6 z-50 transform translate-y-0 opacity-100 transition-all duration-300 flex items-center gap-3 px-4 py-3 rounded-2xl bg-slate-900 border border-red-500/40 text-white shadow-xl shadow-slate-950/60';
-      if (toastDot) toastDot.className = 'w-2.5 h-2.5 rounded-full bg-red-500 shrink-0';
-    } else {
-      toastNotification.className = 'fixed bottom-6 right-6 z-50 transform translate-y-0 opacity-100 transition-all duration-300 flex items-center gap-3 px-4 py-3 rounded-2xl bg-slate-900 border border-emerald-500/40 text-white shadow-xl shadow-slate-950/60';
-      if (toastDot) toastDot.className = 'w-2.5 h-2.5 rounded-full bg-emerald-500 shrink-0';
-    }
-
-    toastTimeout = setTimeout(() => {
-      toastNotification.classList.remove('opacity-100', 'translate-y-0');
-      toastNotification.classList.add('opacity-0', 'pointer-events-none', 'translate-y-10');
-    }, 3500);
+    return select;
   }
 
   function updateUserCounts() {
@@ -548,9 +541,10 @@ function getUserInitials(name?: string | null, email?: string | null): string {
       const userEmail = select.getAttribute('data-user-email') || 'este usuario';
       const originalRoleId = select.getAttribute('data-original-role') || '';
       const newRoleId = select.value.trim() || null;
+      const visualTarget = getSelectVisualTarget(select);
 
       // Add visual modified ring indicator immediately
-      select.classList.add('ring-2', 'ring-amber-400/40');
+      visualTarget.classList.add('ring-2', 'ring-amber-400/40');
 
       const row = select.closest('.user-row') as HTMLTableRowElement | null;
       const spinner = select.parentElement?.querySelector('.select-spinner');
@@ -558,16 +552,25 @@ function getUserInitials(name?: string | null, email?: string | null): string {
       // Confirmation if assigning Super Admin
       const selectedOptionText = select.options[select.selectedIndex]?.text || '';
       if (selectedOptionText.includes('Super Administrador')) {
-        const confirmed = confirm(`¿Estás seguro de que deseas otorgar permisos de «Super Administrador» a ${userEmail}? Tendrá acceso total e irrestricto.`);
+        const confirmed = await confirmAdminDialog({
+          title: '¿Asignar Super Administrador?',
+          message: `Estás a punto de otorgar permisos de «Super Administrador» a ${userEmail}.`,
+          detail: 'Este rol concede acceso total e irrestricto al sistema y no podrá modificarse desde la tabla.',
+          confirmText: 'Sí, asignar rol',
+          cancelText: 'Cancelar',
+          variant: 'warning',
+        });
         if (!confirmed) {
           select.value = originalRoleId;
-          select.classList.remove('ring-2', 'ring-amber-400/40');
+          refreshAdminSelect(select);
+          visualTarget.classList.remove('ring-2', 'ring-amber-400/40');
           return;
         }
       }
 
       // Show spinner and disable select during request
       select.disabled = true;
+      refreshAdminSelect(select);
       spinner?.classList.remove('hidden');
 
       try {
@@ -583,10 +586,10 @@ function getUserInitials(name?: string | null, email?: string | null): string {
           // Update original role attribute
           select.setAttribute('data-original-role', newRoleId || '');
           // Clear modified indicator and show success ring briefly
-          select.classList.remove('ring-2', 'ring-amber-400/40');
-          select.classList.add('ring-2', 'ring-emerald-400/50');
+          visualTarget.classList.remove('ring-2', 'ring-amber-400/40');
+          visualTarget.classList.add('ring-2', 'ring-emerald-400/50');
           setTimeout(() => {
-            select.classList.remove('ring-2', 'ring-emerald-400/50');
+            visualTarget.classList.remove('ring-2', 'ring-emerald-400/50');
           }, 1500);
 
           const avatar = row?.querySelector('.admin-avatar-hover');
@@ -614,13 +617,15 @@ function getUserInitials(name?: string | null, email?: string | null): string {
         } else {
           showToast(data.message || 'No se pudo asignar el rol', true);
           select.value = originalRoleId;
-          select.classList.remove('ring-2', 'ring-amber-400/40');
+          refreshAdminSelect(select);
+          visualTarget.classList.remove('ring-2', 'ring-amber-400/40');
         }
       } catch (err: any) {
         console.error('Error al asignar rol:', err);
         showToast('Error al conectar con el servidor.', true);
         select.value = originalRoleId;
-        select.classList.remove('ring-2', 'ring-amber-400/40');
+        refreshAdminSelect(select);
+        visualTarget.classList.remove('ring-2', 'ring-amber-400/40');
       } finally {
         const isNowSuperAdmin = select.options[select.selectedIndex]?.text?.includes('Super Administrador');
         if (!isNowSuperAdmin) {
@@ -629,6 +634,7 @@ function getUserInitials(name?: string | null, email?: string | null): string {
           select.disabled = true;
           select.title = 'El rol de Super Administrador no se puede cambiar.';
         }
+        refreshAdminSelect(select);
         spinner?.classList.add('hidden');
       }
     });
@@ -732,6 +738,7 @@ function getUserInitials(name?: string | null, email?: string | null): string {
     inviteModalCard.classList.add('scale-95');
     inviteModalError?.classList.add('hidden');
     inviteUserForm?.reset();
+    refreshAdminSelect(inviteRoleSelect);
   }
 
   openInviteModalBtn?.addEventListener('click', openInviteModal);
@@ -745,9 +752,11 @@ function getUserInitials(name?: string | null, email?: string | null): string {
     }
   });
 
-  // Close on Escape key
+  // Close on Escape key (respetando diálogos de confirmación superiores)
   window.addEventListener('keydown', (e) => {
-    if (e.key === 'Escape' && inviteModal && !inviteModal.classList.contains('pointer-events-none')) {
+    if (e.key !== 'Escape') return;
+    if (isAdminConfirmOpen()) return;
+    if (inviteModal && !inviteModal.classList.contains('pointer-events-none')) {
       closeInviteModal();
     }
   });
@@ -771,7 +780,10 @@ function getUserInitials(name?: string | null, email?: string | null): string {
     // Set loading state
     if (submitInviteBtn) submitInviteBtn.disabled = true;
     if (inviteEmailInput) inviteEmailInput.disabled = true;
-    if (inviteRoleSelect) inviteRoleSelect.disabled = true;
+    if (inviteRoleSelect) {
+      inviteRoleSelect.disabled = true;
+      refreshAdminSelect(inviteRoleSelect);
+    }
     inviteBtnIcon?.classList.add('hidden');
     inviteBtnSpinner?.classList.remove('hidden');
     if (inviteBtnText) inviteBtnText.textContent = 'Enviando...';
@@ -822,7 +834,10 @@ function getUserInitials(name?: string | null, email?: string | null): string {
       // Restore button and inputs
       if (submitInviteBtn) submitInviteBtn.disabled = false;
       if (inviteEmailInput) inviteEmailInput.disabled = false;
-      if (inviteRoleSelect) inviteRoleSelect.disabled = false;
+      if (inviteRoleSelect) {
+        inviteRoleSelect.disabled = false;
+        refreshAdminSelect(inviteRoleSelect);
+      }
       inviteBtnSpinner?.classList.add('hidden');
       inviteBtnIcon?.classList.remove('hidden');
       if (inviteBtnText) inviteBtnText.textContent = 'Enviar Invitación';

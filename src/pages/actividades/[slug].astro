@@ -7,6 +7,7 @@
  */
 import BaseLayout from '../../layouts/BaseLayout.astro';
 import ActivityCard from '../../components/actividades/ActivityCard.astro';
+import ContactEmail from '../../components/common/ContactEmail.astro';
 import { supabase } from '../../lib/supabase';
 import type { ActivityRow } from '../../types/database';
 import { ACTIVITY_CATEGORIES } from '../../types/database';
@@ -22,7 +23,8 @@ import {
   Mail,
   Check,
 } from 'lucide-astro';
-import { marked } from 'marked';
+import { renderEditorialMarkdown } from '../../lib/markdownRenderer';
+import { parseVideoEmbedUrl } from '../../lib/videoEmbed';
 
 export const prerender = false;
 
@@ -135,6 +137,7 @@ const { data: dbActivity } = await supabase
   .select('*')
   .eq('slug', slug)
   .eq('is_published', true)
+  .eq('status', 'publicado')
   .maybeSingle();
 
 if (dbActivity) {
@@ -184,6 +187,7 @@ const isValidDate = !isNaN(dateObj.getTime());
 
 const fullDate = isValidDate
   ? new Intl.DateTimeFormat('es-CO', {
+      timeZone: 'America/Bogota',
       weekday: 'long',
       day: 'numeric',
       month: 'long',
@@ -195,11 +199,85 @@ const capitalizedFullDate = fullDate.charAt(0).toUpperCase() + fullDate.slice(1)
 
 const eventTime = isValidDate
   ? new Intl.DateTimeFormat('es-CO', {
+      timeZone: 'America/Bogota',
       hour: 'numeric',
       minute: '2-digit',
       hour12: true,
     }).format(dateObj)
   : '';
+
+// Metadatos especializados (JSONB) y etiquetas para fidelidad 100 % con el editor admin
+const rawMetadata =
+  activity?.metadata && typeof activity.metadata === 'object' && !Array.isArray(activity.metadata)
+    ? (activity.metadata as Record<string, unknown>)
+    : {};
+
+const activityTags = Array.isArray(activity?.tags)
+  ? activity.tags.map((t) => String(t).trim()).filter(Boolean)
+  : [];
+
+const specializedDetails: Array<{ label: string; value: string }> = [];
+let trailerEmbedUrl: string | null = null;
+let trailerExternalUrl: string | null = null;
+
+if (activity?.category === 'ciclos-cine') {
+  if (rawMetadata.director) {
+    specializedDetails.push({ label: 'Dirección', value: String(rawMetadata.director) });
+  }
+  const filmSpecs = [
+    rawMetadata.country ? String(rawMetadata.country) : '',
+    rawMetadata.release_year ? String(rawMetadata.release_year) : '',
+    rawMetadata.duration_min ? `${rawMetadata.duration_min} min` : '',
+  ].filter(Boolean);
+  if (filmSpecs.length > 0) {
+    specializedDetails.push({ label: 'Ficha Técnica', value: filmSpecs.join(' · ') });
+  }
+  if (typeof rawMetadata.trailer_url === 'string' && rawMetadata.trailer_url.trim()) {
+    const rawTrailer = rawMetadata.trailer_url.trim();
+    const parsedTrailer = parseVideoEmbedUrl(rawTrailer);
+    if (parsedTrailer) {
+      trailerEmbedUrl = parsedTrailer.embedUrl;
+    }
+    if (/^https?:\/\//i.test(rawTrailer)) {
+      trailerExternalUrl = rawTrailer;
+    }
+  }
+} else if (activity?.category === 'club-lectura') {
+  if (rawMetadata.book_title) {
+    specializedDetails.push({ label: 'Obra / Texto', value: String(rawMetadata.book_title) });
+  }
+  if (rawMetadata.book_author) {
+    specializedDetails.push({ label: 'Autoría', value: String(rawMetadata.book_author) });
+  }
+  if (rawMetadata.assigned_readings) {
+    specializedDetails.push({
+      label: 'Lecturas Asignadas',
+      value: String(rawMetadata.assigned_readings),
+    });
+  }
+} else if (activity?.category === 'talleres') {
+  if (rawMetadata.facilitator) {
+    specializedDetails.push({ label: 'Facilitador(a)', value: String(rawMetadata.facilitator) });
+  }
+  if (rawMetadata.level) {
+    specializedDetails.push({ label: 'Nivel Recomendado', value: String(rawMetadata.level) });
+  }
+  if (rawMetadata.materials) {
+    specializedDetails.push({ label: 'Materiales', value: String(rawMetadata.materials) });
+  }
+} else if (activity?.category === 'encuentros') {
+  if (rawMetadata.guests) {
+    specializedDetails.push({ label: 'Invitados(as)', value: String(rawMetadata.guests) });
+  }
+  if (rawMetadata.event_format) {
+    specializedDetails.push({ label: 'Formato del Evento', value: String(rawMetadata.event_format) });
+  }
+}
+
+const capacityDisplay =
+  activity?.category === 'talleres' && rawMetadata.capacity
+    ? `Cupo limitado · ${rawMetadata.capacity} personas`
+    : 'Entrada libre · Aforo por orden de llegada';
 
 // Generador de enlace a Google Calendar
 function getGoogleCalendarUrl(act: ActivityRow): string {
@@ -224,7 +302,7 @@ const gcalUrl = activity ? getGoogleCalendarUrl(activity) : '#';
 
 // Parsear markdown del contenido editorial
 const renderedContent = activity?.content
-  ? await marked.parse(activity.content)
+  ? renderEditorialMarkdown(activity.content)
   : '';
 
 const coverSrc = activity?.cover_url || '/assets/logo/870.jpeg';
@@ -348,6 +426,37 @@ const coverSrc = activity?.cover_url || '/assets/logo/870.jpeg';
                   Pronto compartiremos más detalles sobre el desarrollo de este encuentro.
                 </p>
               )}
+
+              {/* Tráiler embebido (Ciclos de Cine) */}
+              {trailerEmbedUrl && (
+                <section class="pt-4 border-t border-brand-ink/10 dark:border-white/10 space-y-3">
+                  <h2 class="font-serif text-xl sm:text-2xl font-bold text-brand-ink dark:text-brand-darkInk">
+                    Tráiler de la proyección
+                  </h2>
+                  <div class="relative w-full aspect-video rounded-sm overflow-hidden border border-brand-ink/10 dark:border-white/10 bg-black shadow-md">
+                    <iframe
+                      src={trailerEmbedUrl}
+                      title={`Tráiler — ${activity.title}`}
+                      loading="lazy"
+                      referrerpolicy="strict-origin-when-cross-origin"
+                      allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
+                      allowfullscreen
+                      class="w-full h-full"
+                    ></iframe>
+                  </div>
+                </section>
+              )}
+
+              {/* Etiquetas / Tags */}
+              {activityTags.length > 0 && (
+                <div class="pt-6 border-t border-brand-ink/10 dark:border-white/10 flex flex-wrap items-center gap-2">
+                  {activityTags.map((tag) => (
+                    <span class="px-3 py-1 text-xs font-medium rounded-sm bg-brand-card dark:bg-brand-darkCard border border-brand-ink/10 dark:border-white/10 text-brand-muted dark:text-brand-darkMuted">
+                      #{tag}
+                    </span>
+                  ))}
+                </div>
+              )}
             </div>
 
             {/* Columna Lateral (Ficha del Evento y Botones de Acción) */}
@@ -383,7 +492,7 @@ const coverSrc = activity?.cover_url || '/assets/logo/870.jpeg';
                       Modalidad y Aforo
                     </dt>
                     <dd class="text-sm text-brand-ink/90 dark:text-brand-darkInk/90">
-                      Entrada libre · Aforo por orden de llegada
+                      {capacityDisplay}
                     </dd>
                   </div>
 
@@ -395,6 +504,36 @@ const coverSrc = activity?.cover_url || '/assets/logo/870.jpeg';
                       {categoryMeta?.label} ({categoryMeta?.tagline})
                     </dd>
                   </div>
+
+                  {specializedDetails.map((detail) => (
+                    <div>
+                      <dt class="text-brand-muted dark:text-brand-darkMuted uppercase tracking-wider font-semibold mb-1">
+                        {detail.label}
+                      </dt>
+                      <dd class="text-sm text-brand-ink/90 dark:text-brand-darkInk/90 leading-relaxed">
+                        {detail.value}
+                      </dd>
+                    </div>
+                  ))}
+
+                  {trailerExternalUrl && !trailerEmbedUrl && (
+                    <div>
+                      <dt class="text-brand-muted dark:text-brand-darkMuted uppercase tracking-wider font-semibold mb-1">
+                        Tráiler
+                      </dt>
+                      <dd class="text-sm">
+                        <a
+                          href={trailerExternalUrl}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          class="inline-flex items-center gap-1.5 text-brand-orange dark:text-brand-mustard hover:underline font-medium"
+                        >
+                          <span>Ver tráiler oficial</span>
+                          <ExternalLink class="w-3.5 h-3.5" />
+                        </a>
+                      </dd>
+                    </div>
+                  )}
                 </dl>
 
                 {/* Botones de Llamado a la Acción (CTA) */}
@@ -423,13 +562,15 @@ const coverSrc = activity?.cover_url || '/assets/logo/870.jpeg';
                   </button>
 
                   {/* Contacto / Dudas */}
-                  <a
-                    href={`mailto:contacto@870tivo.com?subject=Consulta%20sobre%20${encodeURIComponent(activity.title)}`}
-                    class="w-full inline-flex items-center justify-center gap-2 px-4 py-2 text-xs font-medium text-brand-muted dark:text-brand-darkMuted hover:text-brand-ink dark:hover:text-brand-darkInk transition-colors"
+                  <ContactEmail
+                    subject={`Consulta sobre ${activity.title}`}
+                    title="¿Dudas sobre el evento?"
+                    description={`Escríbenos sobre «${activity.title}». Copia el correo o ábrelo en Gmail.`}
+                    class="w-full inline-flex items-center justify-center gap-2 px-4 py-2 text-xs font-medium text-brand-muted dark:text-brand-darkMuted hover:text-brand-ink dark:hover:text-brand-darkInk transition-colors cursor-pointer"
                   >
                     <Mail class="w-3.5 h-3.5" />
                     <span>¿Dudas sobre el evento? Escríbenos</span>
-                  </a>
+                  </ContactEmail>
                 </div>
               </div>
             </aside>

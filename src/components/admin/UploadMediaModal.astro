@@ -3,9 +3,16 @@
  * UploadMediaModal.astro
  * Modal de carga / creación de obras para la Galería de Arte & Proyectos.
  * Incluye Drag & Drop, validación de archivos (tipo y peso), inputs de título,
- * descripción, categoría y estado (Publicado / Borrador).
+ * descripción, categoría dinámica (permite crear nuevas categorías) y estado.
  */
-import { GALLERY_CATEGORIES } from '../../types/gallery';
+interface Props {
+  categories?: string[];
+  canPublish?: boolean;
+}
+
+const { categories = [], canPublish = false } = Astro.props;
+const categoryOptions = categories.length > 0 ? categories : ['General'];
+const quickGalleryChips = categoryOptions.slice(0, 6);
 ---
 
 <div 
@@ -74,58 +81,67 @@ import { GALLERY_CATEGORIES } from '../../types/gallery';
 
       <!-- Drag & Drop File Area -->
       <div>
-        <label class="block admin-label text-neutral-700 dark:text-slate-200 mb-1.5">
-          Imagen de la Obra *
-        </label>
+        <div class="flex items-center justify-between mb-1.5">
+          <label class="block admin-label text-neutral-700 dark:text-slate-200">
+            Imágenes de la Obra *
+          </label>
+          <span class="admin-helper-text text-neutral-500 dark:text-slate-400">
+            Puedes subir 1 o varias (máx. 12). La primera será la portada.
+          </span>
+        </div>
         <div 
           id="uploadDropZone"
-          class="relative border-2 border-dashed border-[#E5DFD5] dark:border-slate-700 hover:border-amber-500 dark:hover:border-amber-400/60 rounded-2xl p-8 text-center cursor-pointer transition-all duration-300 bg-white dark:bg-slate-950/50 hover:bg-neutral-50 dark:hover:bg-slate-900/60 group"
+          class="relative border-2 border-dashed border-[#E5DFD5] dark:border-slate-700 hover:border-amber-500 dark:hover:border-amber-400/60 rounded-2xl p-6 text-center cursor-pointer transition-all duration-300 bg-white dark:bg-slate-950/50 hover:bg-neutral-50 dark:hover:bg-slate-900/60 group"
         >
           <input 
             type="file" 
             id="uploadFileInput" 
-            name="file" 
+            name="files" 
+            multiple
             accept="image/jpeg,image/png,image/webp,image/gif,image/avif" 
             class="absolute inset-0 opacity-0 cursor-pointer w-full h-full z-10" 
-            required 
           />
 
           <!-- Default Upload Prompt -->
-          <div id="uploadDropZoneContent" class="pointer-events-none space-y-3">
-            <div class="w-14 h-14 mx-auto rounded-2xl bg-[#FAF6F0] dark:bg-slate-800/80 border border-[#E5DFD5] dark:border-slate-700/60 flex items-center justify-center text-amber-500 dark:text-amber-400 group-hover:scale-110 group-hover:bg-amber-500/10 group-hover:border-amber-500/30 transition-all duration-300">
-              <svg class="w-7 h-7" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+          <div id="uploadDropZoneContent" class="pointer-events-none space-y-2.5">
+            <div class="w-12 h-12 mx-auto rounded-2xl bg-[#FAF6F0] dark:bg-slate-800/80 border border-[#E5DFD5] dark:border-slate-700/60 flex items-center justify-center text-amber-500 dark:text-amber-400 group-hover:scale-110 group-hover:bg-amber-500/10 group-hover:border-amber-500/30 transition-all duration-300">
+              <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                 <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M7 16a4 4 0 01-.88-7.903A5 5 0 1115.9 6L16 6a5 5 0 011 9.9M15 13l-3-3m0 0l-3 3m3-3v12" />
               </svg>
             </div>
             <div>
               <p class="text-sm font-medium text-neutral-700 dark:text-slate-200">
-                Arrastra tu imagen aquí o <span class="text-amber-600 dark:text-amber-400 underline underline-offset-2">examina archivos</span>
+                Arrastra tus imágenes aquí o <span class="text-amber-600 dark:text-amber-400 underline underline-offset-2">examina archivos</span>
               </p>
               <p class="admin-helper-text text-neutral-500 dark:text-slate-500 mt-1">
-                PNG, JPG, WEBP, GIF, AVIF — Máximo 10 MB
+                PNG, JPG, WEBP, GIF, AVIF — Máximo 10 MB por imagen
               </p>
             </div>
           </div>
+        </div>
 
-          <!-- Preview Container (hidden by default) -->
-          <div id="uploadPreviewContainer" class="hidden pointer-events-none">
-            <img 
-              id="uploadImagePreview" 
-              src="" 
-              alt="Vista previa de la obra" 
-              class="max-h-52 mx-auto rounded-xl object-contain shadow-lg border border-[#E5DFD5] dark:border-slate-700/60" 
-            />
-            <div class="mt-3 flex items-center justify-center gap-3">
-              <p id="uploadFileNameDisplay" class="text-xs text-neutral-500 dark:text-slate-400 truncate max-w-xs"></p>
-              <button 
-                type="button" 
-                id="uploadRemoveFileBtn" 
-                class="text-xs text-red-500 dark:text-red-400 hover:text-red-600 dark:hover:text-red-300 underline underline-offset-2 pointer-events-auto shrink-0 cursor-pointer"
+        <!-- Multi-Image Preview & Reorder Grid -->
+        <div id="uploadPreviewContainer" class="hidden mt-3 space-y-2.5">
+          <div class="flex items-center justify-between gap-2">
+            <span id="uploadFileCountDisplay" class="admin-helper-text font-semibold text-neutral-700 dark:text-slate-300"></span>
+            <div class="flex items-center gap-3">
+              <button
+                type="button"
+                id="uploadAddMoreBtn"
+                class="text-xs font-semibold text-[#E4572E] hover:text-[#CF4821] underline underline-offset-2 cursor-pointer"
               >
-                Cambiar
+                + Agregar más
+              </button>
+              <button
+                type="button"
+                id="uploadClearFilesBtn"
+                class="text-xs text-red-500 dark:text-red-400 hover:text-red-600 dark:hover:text-red-300 underline underline-offset-2 cursor-pointer"
+              >
+                Limpiar todo
               </button>
             </div>
           </div>
+          <div id="uploadPreviewsGrid" class="grid grid-cols-2 sm:grid-cols-3 gap-3"></div>
         </div>
       </div>
 
@@ -151,23 +167,33 @@ import { GALLERY_CATEGORIES } from '../../types/gallery';
           <label for="uploadMediaCategory" class="block admin-label text-neutral-700 dark:text-slate-200 mb-1.5">
             Categoría
           </label>
-          <div class="relative">
-            <select 
-              id="uploadMediaCategory" 
-              name="category" 
-              class="w-full px-4 py-2.5 bg-white dark:bg-slate-950/80 border border-[#E5DFD5] dark:border-slate-700/80 focus:border-amber-500 dark:focus:border-amber-400 rounded-xl admin-input font-medium text-[#1F1B16] dark:text-slate-200 focus:outline-none focus:ring-1 focus:ring-amber-500 dark:focus:ring-amber-400 cursor-pointer transition-all appearance-none pr-9"
-            >
-              <option value="general" class="bg-white dark:bg-slate-900 text-neutral-500 dark:text-slate-400">General</option>
-              {GALLERY_CATEGORIES.map((cat) => (
-                <option value={cat.toLowerCase()} class="bg-white dark:bg-slate-900 text-[#1F1B16] dark:text-white">
+          <input
+            type="text"
+            id="uploadMediaCategory"
+            name="category"
+            list="uploadGalleryCategorySuggestions"
+            placeholder="Escribe o elige una categoría..."
+            class="w-full px-4 py-2.5 bg-white dark:bg-slate-950/80 border border-[#E5DFD5] dark:border-slate-700/80 focus:border-amber-500 dark:focus:border-amber-400 rounded-xl admin-input font-medium text-[#1F1B16] dark:text-slate-200 focus:outline-none focus:ring-1 focus:ring-amber-500 dark:focus:ring-amber-400 transition-all"
+          />
+          <datalist id="uploadGalleryCategorySuggestions">
+            {categoryOptions.map((cat) => (
+              <option value={cat}></option>
+            ))}
+          </datalist>
+          {quickGalleryChips.length > 0 && (
+            <div class="flex items-center gap-1.5 mt-1.5 overflow-x-auto pb-1 text-[10px]">
+              <span class="text-neutral-500 dark:text-slate-400 shrink-0">Existentes:</span>
+              {quickGalleryChips.map((cat) => (
+                <button
+                  type="button"
+                  class="upload-gallery-cat-chip text-[#E4572E] hover:text-[#CF4821] bg-[#E4572E]/10 border border-[#E4572E]/25 px-1.5 py-0.5 rounded cursor-pointer whitespace-nowrap"
+                  data-cat={cat}
+                >
                   {cat}
-                </option>
+                </button>
               ))}
-            </select>
-            <svg class="w-4 h-4 text-neutral-400 dark:text-slate-400 absolute right-3.5 top-3 pointer-events-none" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7" />
-            </svg>
-          </div>
+            </div>
+          )}
         </div>
       </div>
 
@@ -190,18 +216,32 @@ import { GALLERY_CATEGORIES } from '../../types/gallery';
         <label for="uploadMediaStatus" class="block admin-label text-neutral-700 dark:text-slate-200 mb-1.5">
           Estado de Publicación
         </label>
-        <div class="flex items-center gap-3">
-          <label class="relative flex items-center gap-2.5 px-4 py-2.5 rounded-xl border border-[#E5DFD5] dark:border-[#282828] bg-white dark:bg-[#141414] cursor-pointer transition-all upload-status-option" data-status="borrador">
-            <input type="radio" name="status" value="borrador" checked class="sr-only peer" />
-            <span class="w-2.5 h-2.5 rounded-full bg-amber-400 shadow-sm shadow-amber-400/40"></span>
-            <span class="text-xs font-semibold text-neutral-600 dark:text-slate-300 peer-checked:text-[#1F1B16] dark:peer-checked:text-white">Borrador</span>
-          </label>
-          <label class="relative flex items-center gap-2.5 px-4 py-2.5 rounded-xl border border-[#E5DFD5] dark:border-[#282828] bg-white dark:bg-[#141414] cursor-pointer transition-all upload-status-option" data-status="publicado">
-            <input type="radio" name="status" value="publicado" class="sr-only peer" />
-            <span class="w-2.5 h-2.5 rounded-full bg-[#2F4B3A] shadow-sm shadow-[#2F4B3A]/40"></span>
-            <span class="text-xs font-semibold text-neutral-600 dark:text-neutral-300 peer-checked:text-[#1F1B16] dark:peer-checked:text-white">Publicado</span>
-          </label>
-        </div>
+        {canPublish ? (
+          <div class="flex items-center gap-3">
+            <label class="relative flex items-center gap-2.5 px-4 py-2.5 rounded-xl border border-[#E5DFD5] dark:border-[#282828] bg-white dark:bg-[#141414] cursor-pointer transition-all upload-status-option" data-status="borrador">
+              <input type="radio" name="status" value="borrador" checked class="sr-only peer" />
+              <span class="w-2.5 h-2.5 rounded-full bg-amber-400 shadow-sm shadow-amber-400/40"></span>
+              <span class="text-xs font-semibold text-neutral-600 dark:text-slate-300 peer-checked:text-[#1F1B16] dark:peer-checked:text-white">Borrador</span>
+            </label>
+            <label class="relative flex items-center gap-2.5 px-4 py-2.5 rounded-xl border border-[#E5DFD5] dark:border-[#282828] bg-white dark:bg-[#141414] cursor-pointer transition-all upload-status-option" data-status="publicado">
+              <input type="radio" name="status" value="publicado" class="sr-only peer" />
+              <span class="w-2.5 h-2.5 rounded-full bg-[#2F4B3A] shadow-sm shadow-[#2F4B3A]/40"></span>
+              <span class="text-xs font-semibold text-neutral-600 dark:text-neutral-300 peer-checked:text-[#1F1B16] dark:peer-checked:text-white">Publicado</span>
+            </label>
+          </div>
+        ) : (
+          <div class="p-3 rounded-xl bg-amber-500/10 border border-amber-500/25 space-y-1">
+            <div class="flex items-center gap-2">
+              <span class="w-2 h-2 rounded-full bg-amber-400"></span>
+              <span class="admin-status-pill text-amber-700 dark:text-amber-300">
+                En espera de aprobación
+              </span>
+            </div>
+            <p class="admin-helper-text text-[#78716A] dark:text-slate-400">
+              Se guardará como borrador hasta que un rol con permiso «Aprobar / Publicar» la publique en la galería.
+            </p>
+          </div>
+        )}
       </div>
 
       <!-- Info Callout -->
@@ -273,11 +313,11 @@ import { GALLERY_CATEGORIES } from '../../types/gallery';
   const form = document.getElementById('uploadMediaForm') as HTMLFormElement;
   const fileInput = document.getElementById('uploadFileInput') as HTMLInputElement;
   const dropZone = document.getElementById('uploadDropZone') as HTMLElement;
-  const dropZoneContent = document.getElementById('uploadDropZoneContent') as HTMLElement;
   const previewContainer = document.getElementById('uploadPreviewContainer') as HTMLElement;
-  const imagePreview = document.getElementById('uploadImagePreview') as HTMLImageElement;
-  const fileNameDisplay = document.getElementById('uploadFileNameDisplay') as HTMLElement;
-  const removeFileBtn = document.getElementById('uploadRemoveFileBtn') as HTMLButtonElement;
+  const previewsGrid = document.getElementById('uploadPreviewsGrid') as HTMLElement;
+  const fileCountDisplay = document.getElementById('uploadFileCountDisplay') as HTMLElement;
+  const addMoreBtn = document.getElementById('uploadAddMoreBtn') as HTMLButtonElement;
+  const clearFilesBtn = document.getElementById('uploadClearFilesBtn') as HTMLButtonElement;
   const errorBanner = document.getElementById('uploadModalError') as HTMLElement;
   const errorMsg = document.getElementById('uploadModalErrorMsg') as HTMLElement;
   const successBanner = document.getElementById('uploadModalSuccess') as HTMLElement;
@@ -288,10 +328,133 @@ import { GALLERY_CATEGORIES } from '../../types/gallery';
   const submitBtnText = document.getElementById('uploadBtnText') as HTMLElement;
   const closeBtn = document.getElementById('closeUploadModalBtn') as HTMLButtonElement;
   const cancelBtn = document.getElementById('cancelUploadBtn') as HTMLButtonElement;
+  const categoryInput = document.getElementById('uploadMediaCategory') as HTMLInputElement | null;
+  const galleryCatChips = document.querySelectorAll('.upload-gallery-cat-chip') as NodeListOf<HTMLButtonElement>;
+
+  galleryCatChips.forEach((chip) => {
+    chip.addEventListener('click', () => {
+      const cat = chip.getAttribute('data-cat') || '';
+      if (categoryInput) categoryInput.value = cat;
+    });
+  });
 
   // ─── Allowed types & size ─────────────────────────────────────────────
   const ALLOWED_TYPES = ['image/jpeg', 'image/png', 'image/webp', 'image/gif', 'image/avif'];
   const MAX_SIZE = 10 * 1024 * 1024; // 10MB
+  const MAX_FILES = 12;
+
+  interface SelectedGalleryFile {
+    file: File;
+    previewUrl: string;
+  }
+
+  let selectedFiles: SelectedGalleryFile[] = [];
+
+  function revokeSelectedPreviews() {
+    selectedFiles.forEach((item) => URL.revokeObjectURL(item.previewUrl));
+    selectedFiles = [];
+  }
+
+  function renderSelectedFiles() {
+    if (!previewsGrid || !previewContainer || !fileCountDisplay) return;
+
+    previewsGrid.innerHTML = '';
+
+    if (selectedFiles.length === 0) {
+      previewContainer.classList.add('hidden');
+      fileCountDisplay.textContent = '';
+      return;
+    }
+
+    previewContainer.classList.remove('hidden');
+    fileCountDisplay.textContent = `${selectedFiles.length} ${selectedFiles.length === 1 ? 'imagen seleccionada' : 'imágenes seleccionadas'} · Portada = primera imagen`;
+
+    selectedFiles.forEach((entry, idx) => {
+      const card = document.createElement('div');
+      card.className = 'relative rounded-xl overflow-hidden border border-[#E5DFD5] dark:border-slate-700/80 bg-white dark:bg-slate-900/80 flex flex-col';
+
+      const thumbWrap = document.createElement('div');
+      thumbWrap.className = 'relative aspect-[4/3] bg-slate-950 overflow-hidden';
+
+      const img = document.createElement('img');
+      img.src = entry.previewUrl;
+      img.alt = entry.file.name;
+      img.className = 'w-full h-full object-cover';
+      thumbWrap.appendChild(img);
+
+      if (idx === 0) {
+        const badge = document.createElement('span');
+        badge.className = 'absolute top-1.5 left-1.5 px-2 py-0.5 rounded-md bg-[#E4572E] text-white admin-badge shadow-xs';
+        badge.textContent = 'Portada';
+        thumbWrap.appendChild(badge);
+      }
+
+      const controls = document.createElement('div');
+      controls.className = 'p-1.5 flex items-center justify-between gap-1 bg-white dark:bg-[#141414] border-t border-[#E5DFD5] dark:border-[#282828]';
+
+      const orderGroup = document.createElement('div');
+      orderGroup.className = 'flex items-center gap-1';
+
+      const leftBtn = document.createElement('button');
+      leftBtn.type = 'button';
+      leftBtn.textContent = '←';
+      leftBtn.title = 'Mover antes';
+      leftBtn.disabled = idx === 0;
+      leftBtn.className = 'px-1.5 py-0.5 rounded text-[11px] border border-[#E5DFD5] dark:border-[#282828] text-neutral-700 dark:text-neutral-200 disabled:opacity-30 cursor-pointer';
+      leftBtn.addEventListener('click', () => {
+        if (idx === 0) return;
+        [selectedFiles[idx - 1], selectedFiles[idx]] = [selectedFiles[idx], selectedFiles[idx - 1]];
+        renderSelectedFiles();
+      });
+
+      const rightBtn = document.createElement('button');
+      rightBtn.type = 'button';
+      rightBtn.textContent = '→';
+      rightBtn.title = 'Mover después';
+      rightBtn.disabled = idx === selectedFiles.length - 1;
+      rightBtn.className = 'px-1.5 py-0.5 rounded text-[11px] border border-[#E5DFD5] dark:border-[#282828] text-neutral-700 dark:text-neutral-200 disabled:opacity-30 cursor-pointer';
+      rightBtn.addEventListener('click', () => {
+        if (idx >= selectedFiles.length - 1) return;
+        [selectedFiles[idx + 1], selectedFiles[idx]] = [selectedFiles[idx], selectedFiles[idx + 1]];
+        renderSelectedFiles();
+      });
+
+      orderGroup.appendChild(leftBtn);
+      orderGroup.appendChild(rightBtn);
+
+      if (idx > 0) {
+        const coverBtn = document.createElement('button');
+        coverBtn.type = 'button';
+        coverBtn.textContent = 'Portada';
+        coverBtn.title = 'Usar como imagen principal';
+        coverBtn.className = 'px-1.5 py-0.5 rounded text-[10px] font-semibold bg-[#E4572E]/10 text-[#E4572E] hover:bg-[#E4572E]/20 cursor-pointer';
+        coverBtn.addEventListener('click', () => {
+          const [chosen] = selectedFiles.splice(idx, 1);
+          selectedFiles.unshift(chosen);
+          renderSelectedFiles();
+        });
+        orderGroup.appendChild(coverBtn);
+      }
+
+      const removeBtn = document.createElement('button');
+      removeBtn.type = 'button';
+      removeBtn.textContent = '✕';
+      removeBtn.title = 'Quitar imagen';
+      removeBtn.className = 'px-1.5 py-0.5 rounded text-[11px] text-red-500 hover:bg-red-500/10 cursor-pointer';
+      removeBtn.addEventListener('click', () => {
+        const [removed] = selectedFiles.splice(idx, 1);
+        if (removed) URL.revokeObjectURL(removed.previewUrl);
+        renderSelectedFiles();
+      });
+
+      controls.appendChild(orderGroup);
+      controls.appendChild(removeBtn);
+
+      card.appendChild(thumbWrap);
+      card.appendChild(controls);
+      previewsGrid.appendChild(card);
+    });
+  }
 
   // ─── Modal Open / Close ───────────────────────────────────────────────
   function openUploadModal() {
@@ -314,9 +477,8 @@ import { GALLERY_CATEGORIES } from '../../types/gallery';
   function resetForm() {
     form.reset();
     fileInput.value = '';
-    imagePreview.src = '';
-    previewContainer.classList.add('hidden');
-    dropZoneContent.classList.remove('hidden');
+    revokeSelectedPreviews();
+    renderSelectedFiles();
     hideError();
     hideSuccess();
     submitBtn.disabled = false;
@@ -363,55 +525,53 @@ import { GALLERY_CATEGORIES } from '../../types/gallery';
   dropZone?.addEventListener('drop', (e) => {
     const files = (e as DragEvent).dataTransfer?.files;
     if (files && files.length > 0) {
-      // Set the file input's files
-      const dataTransfer = new DataTransfer();
-      dataTransfer.items.add(files[0]);
-      fileInput.files = dataTransfer.files;
-      validateAndPreview(files[0]);
+      addFilesToSelection(files);
     }
   });
 
   // ─── File Input Change ────────────────────────────────────────────────
   fileInput?.addEventListener('change', () => {
-    const file = fileInput.files?.[0];
-    if (file) validateAndPreview(file);
+    if (fileInput.files && fileInput.files.length > 0) {
+      addFilesToSelection(fileInput.files);
+      fileInput.value = '';
+    }
   });
 
-  function validateAndPreview(file: File) {
-    hideError();
+  addMoreBtn?.addEventListener('click', () => {
+    fileInput?.click();
+  });
 
-    if (!ALLOWED_TYPES.includes(file.type)) {
-      showError(`Formato no permitido (${file.type}). Usa: JPG, PNG, WEBP, GIF o AVIF.`);
-      fileInput.value = '';
-      return;
-    }
-
-    if (file.size > MAX_SIZE) {
-      showError(`El archivo pesa ${(file.size / (1024 * 1024)).toFixed(1)} MB. El límite es 10 MB.`);
-      fileInput.value = '';
-      return;
-    }
-
-    const reader = new FileReader();
-    reader.onload = (ev) => {
-      if (ev.target?.result) {
-        imagePreview.src = ev.target.result as string;
-      }
-      fileNameDisplay.textContent = `${file.name} (${(file.size / (1024 * 1024)).toFixed(2)} MB)`;
-      dropZoneContent.classList.add('hidden');
-      previewContainer.classList.remove('hidden');
-    };
-    reader.readAsDataURL(file);
-  }
-
-  removeFileBtn?.addEventListener('click', (e) => {
-    e.preventDefault();
-    e.stopPropagation();
+  clearFilesBtn?.addEventListener('click', () => {
     fileInput.value = '';
-    imagePreview.src = '';
-    previewContainer.classList.add('hidden');
-    dropZoneContent.classList.remove('hidden');
+    revokeSelectedPreviews();
+    renderSelectedFiles();
   });
+
+  function addFilesToSelection(fileList: FileList) {
+    hideError();
+    const incoming = Array.from(fileList);
+
+    for (const file of incoming) {
+      if (selectedFiles.length >= MAX_FILES) {
+        showError(`Se alcanzó el máximo permitido de ${MAX_FILES} imágenes por obra.`);
+        break;
+      }
+      if (!ALLOWED_TYPES.includes(file.type)) {
+        showError(`Formato no permitido (${file.type || file.name}). Usa: JPG, PNG, WEBP, GIF o AVIF.`);
+        continue;
+      }
+      if (file.size > MAX_SIZE) {
+        showError(`"${file.name}" pesa ${(file.size / (1024 * 1024)).toFixed(1)} MB. El límite es 10 MB.`);
+        continue;
+      }
+      selectedFiles.push({
+        file,
+        previewUrl: URL.createObjectURL(file),
+      });
+    }
+
+    renderSelectedFiles();
+  }
 
   // ─── Form Submit ──────────────────────────────────────────────────────
   form?.addEventListener('submit', async (e) => {
@@ -419,9 +579,8 @@ import { GALLERY_CATEGORIES } from '../../types/gallery';
     hideError();
     hideSuccess();
 
-    const file = fileInput.files?.[0];
-    if (!file) {
-      showError('Por favor selecciona una imagen.');
+    if (selectedFiles.length === 0) {
+      showError('Por favor selecciona al menos una imagen.');
       return;
     }
 
@@ -431,8 +590,19 @@ import { GALLERY_CATEGORIES } from '../../types/gallery';
       return;
     }
 
-    // Build FormData
-    const formData = new FormData(form);
+    const category = categoryInput?.value?.trim() || 'general';
+    const description = (form.querySelector('[name="description"]') as HTMLTextAreaElement)?.value?.trim() || '';
+    const statusInput = form.querySelector('[name="status"]:checked') as HTMLInputElement | null;
+    const status = statusInput?.value || 'borrador';
+
+    const formData = new FormData();
+    formData.append('title', title);
+    formData.append('category', category);
+    formData.append('description', description);
+    formData.append('status', status);
+    selectedFiles.forEach((entry) => {
+      formData.append('files', entry.file);
+    });
 
     try {
       setLoading(true);

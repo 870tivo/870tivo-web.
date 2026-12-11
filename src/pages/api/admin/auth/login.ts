@@ -158,7 +158,7 @@ export const POST: APIRoute = async ({ request }) => {
     // Con HttpOnly activo para proteger contra robo de tokens vía XSS.
     // El flag Secure solo se agrega en producción (HTTPS).
     const isProduction = import.meta.env.PROD;
-    const securePart = isProduction ? '; Secure' : '';
+    const securePart = isProduction ? 'Secure' : '';
 
     const accessCookie = [
       `sb-access-token=${data.session.access_token}`,

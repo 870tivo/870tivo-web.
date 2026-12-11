@@ -17,6 +17,7 @@ export interface SupabasePost {
   status: 'publicado' | 'borrador' | 'archivado';
   views: number;
   likes: number;
+  newsletter_sent_at?: string | null;
   created_at: string;
   updated_at: string;
 }

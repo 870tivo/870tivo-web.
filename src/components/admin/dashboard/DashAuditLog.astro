@@ -10,15 +10,12 @@
  */
 
 import { supabaseAdmin } from '../../../lib/supabase';
+import type { AuditLogRow } from '../../../types/database';
 
-interface AuditItem {
-  id: string;
-  user_email: string;
-  action: string;
-  target: string;
-  entity_type: 'post' | 'activity' | 'gallery' | 'role' | 'user';
-  created_at: string;
-}
+type AuditItem = Pick<
+  AuditLogRow,
+  'id' | 'user_email' | 'action' | 'target' | 'entity_type' | 'created_at'
+>;
 
 let auditFeed: AuditItem[] = [];
 
@@ -31,17 +28,17 @@ try {
     .limit(7);
 
   if (!error && data && data.length > 0) {
-    auditFeed = data as AuditItem[];
+    auditFeed = data;
   }
 } catch {
   // Ignorar si no existe y continuar a la síntesis
 }
 
-// 2. Si la tabla aún no tiene registros, sintetizar desde actividades y publicaciones reales
+// 2. Si la tabla aún no tiene registros, sintetizar desde actividades y artículos del Blog reales
 if (auditFeed.length === 0) {
   const synthesized: AuditItem[] = [];
 
-  // a) Publicaciones recientes
+  // a) Artículos recientes del Blog
   try {
     const { data: posts } = await supabaseAdmin
       .from('posts')
@@ -132,6 +129,11 @@ const entityConfig: Record<
     textClass: 'text-[#F2B134]',
     label: 'Galería',
   },
+  author: {
+    dotBg: 'bg-sky-400',
+    textClass: 'text-sky-400',
+    label: 'Autores',
+  },
   role: {
     dotBg: 'bg-indigo-400',
     textClass: 'text-indigo-400',
@@ -143,6 +145,66 @@ const entityConfig: Record<
     label: 'Usuario',
   },
 };
+
+function formatTarget(target: string): string {
+  const cleaned = (target || '').trim().replace(/^«+/, '').replace(/»+$/, '').trim();
+  return cleaned ? `«${cleaned}»` : '';
+}
+
+// 3. Resolver nombres de usuario desde `profiles` cruzando `user_email` (sin consultas N+1)
+const userDisplayNames = new Map<string, string>();
+const uniqueEmails = [
+  ...new Set(
+    auditFeed
+      .map((item) => (item.user_email || '').trim().toLowerCase())
+      .filter((email) => email.includes('@'))
+  ),
+];
+
+if (uniqueEmails.length > 0) {
+  try {
+    const emailSet = new Set(uniqueEmails);
+    const { data: authData } = await supabaseAdmin.auth.admin.listUsers({
+      page: 1,
+      perPage: 200,
+    });
+    const matchedUsers = (authData?.users || []).filter((u) =>
+      u.email ? emailSet.has(u.email.trim().toLowerCase()) : false
+    );
+
+    if (matchedUsers.length > 0) {
+      const { data: profiles } = await supabaseAdmin
+        .from('profiles')
+        .select('id, first_name, last_name')
+        .in(
+          'id',
+          matchedUsers.map((u) => u.id)
+        );
+
+      const profileMap = new Map<string, string>();
+      for (const p of profiles || []) {
+        const fullName = [p.first_name, p.last_name].filter(Boolean).join(' ').trim();
+        if (fullName) {
+          profileMap.set(p.id, fullName);
+        }
+      }
+
+      for (const u of matchedUsers) {
+        const emailKey = (u.email || '').trim().toLowerCase();
+        const meta = (u.user_metadata || {}) as Record<string, any>;
+        const metaName =
+          [meta.first_name, meta.last_name].filter(Boolean).join(' ').trim() ||
+          (typeof meta.full_name === 'string' ? meta.full_name.trim() : '');
+        const resolvedName = profileMap.get(u.id) || metaName;
+        if (emailKey && resolvedName) {
+          userDisplayNames.set(emailKey, resolvedName);
+        }
+      }
+    }
+  } catch {
+    // Fallback automático a user_email
+  }
+}
 
 function formatTime(dateStr: string): string {
   try {
@@ -197,6 +259,9 @@ function formatTime(dateStr: string): string {
       <div class="relative border-l border-zinc-800/80 ml-2 space-y-4 sm:space-y-5">
         {auditFeed.map((item) => {
           const cfg = entityConfig[item.entity_type] || entityConfig.post;
+          const displayName =
+            userDisplayNames.get((item.user_email || '').trim().toLowerCase()) || item.user_email;
+          const displayTarget = formatTarget(item.target);
 
           return (
             <div class="relative pl-5 group">
@@ -208,8 +273,8 @@ function formatTime(dateStr: string): string {
               <!-- Fila de usuario y acción -->
               <div class="flex flex-wrap items-baseline gap-x-1.5 gap-y-0.5 text-xs">
                 <!-- Nombre/Email del usuario -->
-                <span class="font-sans font-semibold text-slate-200">
-                  {item.user_email}
+                <span class="font-sans font-semibold text-slate-200" title={item.user_email}>
+                  {displayName}
                 </span>
 
                 <!-- Verbo de la acción -->
@@ -218,13 +283,13 @@ function formatTime(dateStr: string): string {
                 </span>
 
                 <!-- Objetivo (target) -->
-                <span class="text-slate-100 font-semibold truncate max-w-[200px] sm:max-w-xs" title={item.target}>
-                  {item.target}
+                <span class="text-slate-100 font-semibold truncate max-w-[200px] sm:max-w-xs" title={displayTarget}>
+                  {displayTarget}
                 </span>
               </div>
 
               <!-- Metadata: Tipo de entidad + Tiempo transcurrido -->
-              <div class="flex items-center gap-2 mt-1 text-[11px] font-sans text-slate-500">
+              <div class="flex items-center gap-2 mt-1 text-[11px] font-mono tabular-nums text-slate-500">
                 <span class={`font-semibold ${cfg.textClass}`}>
                   [{cfg.label}]
                 </span>
@@ -246,7 +311,7 @@ function formatTime(dateStr: string): string {
       </svg>
       <span>Trazabilidad y persistencia de operaciones</span>
     </div>
-    <span class="text-[11px] text-zinc-500 font-sans">audit_log</span>
+    <span class="text-[11px] text-zinc-500 font-mono">audit_log</span>
   </div>
 </div>
 
