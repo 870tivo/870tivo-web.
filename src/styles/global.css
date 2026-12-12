@@ -538,6 +538,108 @@
     text-align: center;
   }
 
+  /* ── Fachada ligera de YouTube (Lite Embed) ── */
+  .youtube-lite-embed {
+    position: relative;
+    width: 100%;
+    aspect-ratio: 16 / 9;
+    background-color: #0b0b0c;
+    overflow: hidden;
+    cursor: pointer;
+    user-select: none;
+  }
+
+  .youtube-lite-embed::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(
+      to top,
+      rgba(10, 10, 11, 0.55) 0%,
+      rgba(10, 10, 11, 0.15) 50%,
+      rgba(10, 10, 11, 0.3) 100%
+    );
+    pointer-events: none;
+    transition: opacity 0.25s ease;
+  }
+
+  .youtube-lite-embed.is-activated {
+    cursor: default;
+  }
+
+  .youtube-lite-embed.is-activated::after {
+    opacity: 0;
+  }
+
+  .youtube-lite-embed .youtube-lite-thumb {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    margin: 0;
+    border: 0;
+    border-radius: 0;
+    transition: transform 0.35s ease, filter 0.35s ease;
+  }
+
+  .youtube-lite-embed:hover .youtube-lite-thumb {
+    transform: scale(1.02);
+    filter: brightness(0.92);
+  }
+
+  .youtube-lite-play {
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    z-index: 2;
+    transform: translate(-50%, -50%);
+    width: 4.25rem;
+    height: 4.25rem;
+    border-radius: 9999px;
+    border: 1px solid rgba(255, 255, 255, 0.28);
+    background-color: rgba(15, 15, 17, 0.78);
+    backdrop-filter: blur(6px);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    box-shadow: 0 10px 28px rgba(0, 0, 0, 0.55);
+    transition: background-color 0.2s ease, border-color 0.2s ease, transform 0.2s ease, box-shadow 0.2s ease;
+  }
+
+  .youtube-lite-embed:hover .youtube-lite-play,
+  .youtube-lite-play:hover,
+  .youtube-lite-play:focus-visible {
+    background-color: #E4572E;
+    border-color: #E4572E;
+    transform: translate(-50%, -50%) scale(1.06);
+    box-shadow: 0 12px 30px rgba(228, 87, 46, 0.42);
+  }
+
+  .youtube-lite-play:focus-visible {
+    outline: 2px solid #FAF6F0;
+    outline-offset: 3px;
+  }
+
+  .youtube-lite-play-icon {
+    display: block;
+    width: 1.25rem;
+    height: 1.45rem;
+    margin-left: 0.2rem;
+    background-color: #FAF6F0;
+    clip-path: polygon(0 0, 100% 50%, 0 100%);
+  }
+
+  .youtube-lite-embed iframe,
+  .youtube-lite-iframe {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    border: 0;
+  }
+
   /* ── Bloque de Imagen secundaria editorial (Modo Claro / Oscuro) ── */
   .post-image-block {
     margin: 2rem 0;

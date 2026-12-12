@@ -551,10 +551,12 @@ const seoDescription =
 
 <script>
   import { initPostCarousels } from '../../lib/postCarousel';
+  import { setupYouTubeLiteEmbeds } from '../../lib/youtubeLite';
 
-  // ── Script de cliente: Carruseles, Compartir y Registro de Vista ─────────
+  // ── Script de cliente: Carruseles, YouTube Lite, Compartir y Registro de Vista ─────────
   if (typeof window !== 'undefined') {
     initPostCarousels(document);
+    setupYouTubeLiteEmbeds();
 
     const copyBtn = document.getElementById('copyPostLinkBtn');
     const copyText = document.getElementById('copyPostLinkText');

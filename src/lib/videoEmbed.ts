@@ -1,3 +1,9 @@
+export const YOUTUBE_VIDEO_ID_REGEX = /^[a-zA-Z0-9_-]{11}$/;
+
+export function isValidYouTubeVideoId(videoId: string): boolean {
+  return YOUTUBE_VIDEO_ID_REGEX.test(videoId.trim());
+}
+
 export type VideoEmbedProvider = 'youtube' | 'vimeo';
 
 export interface ParsedVideoEmbed {
@@ -91,14 +97,14 @@ export function parseVideoEmbedUrl(rawInput: string): ParsedVideoEmbed | null {
       videoId = pathSegments[1] || '';
     }
 
-    if (!/^[A-Za-z0-9_-]{11}$/.test(videoId)) {
+    if (!YOUTUBE_VIDEO_ID_REGEX.test(videoId)) {
       return null;
     }
 
     return {
       provider: 'youtube',
       videoId,
-      embedUrl: `https://www.youtube.com/embed/${videoId}`,
+      embedUrl: `https://www.youtube-nocookie.com/embed/${videoId}`,
       thumbnailUrl: `https://i.ytimg.com/vi/${videoId}/hqdefault.jpg`,
     };
   }
@@ -163,6 +169,7 @@ export function parseVideoEmbedUrl(rawInput: string): ParsedVideoEmbed | null {
 export function buildResponsiveVideoHtml(params: {
   embedUrl: string;
   provider?: VideoEmbedProvider;
+  videoId?: string;
   title?: string;
   caption?: string;
 }): string {
@@ -170,12 +177,30 @@ export function buildResponsiveVideoHtml(params: {
     params.provider ||
     (/vimeo\.com/i.test(params.embedUrl) ? 'vimeo' : 'youtube');
 
-  const safeUrl = escapeVideoHtml(params.embedUrl.trim());
-  const safeTitle = escapeVideoHtml((params.title || 'Video embebido 870tivo').trim());
   const cleanCaption = params.caption?.trim() || '';
   const captionHtml = cleanCaption
     ? `<figcaption class="post-video-caption">${escapeVideoHtml(cleanCaption)}</figcaption>`
     : '';
+
+  if (inferredProvider === 'youtube') {
+    const resolvedId = (
+      params.videoId?.trim() ||
+      parseVideoEmbedUrl(params.embedUrl)?.videoId ||
+      ''
+    ).trim();
+
+    if (!isValidYouTubeVideoId(resolvedId)) {
+      return '';
+    }
+
+    const nocookieUrl = `https://www.youtube-nocookie.com/embed/${resolvedId}`;
+    const thumbUrl = `https://i.ytimg.com/vi/${resolvedId}/hqdefault.jpg`;
+
+    return `<figure class="post-video-block not-prose" data-video-embed="true" data-video-provider="youtube" data-video-src="${nocookieUrl}"><div class="youtube-lite-embed" data-youtube-lite="true" data-video-id="${resolvedId}"><img src="${thumbUrl}" alt="Reproducir video de YouTube" loading="lazy" decoding="async" class="youtube-lite-thumb" /><button type="button" class="youtube-lite-play" aria-label="Reproducir video de YouTube"><span class="youtube-lite-play-icon" aria-hidden="true"></span></button></div>${captionHtml}</figure>`;
+  }
+
+  const safeUrl = escapeVideoHtml(params.embedUrl.trim());
+  const safeTitle = escapeVideoHtml((params.title || 'Video embebido 870tivo').trim());
 
   return `<figure class="post-video-block not-prose" data-video-embed="true" data-video-provider="${inferredProvider}" data-video-src="${safeUrl}"><div class="post-video-frame"><iframe src="${safeUrl}" title="${safeTitle}" loading="lazy" referrerpolicy="strict-origin-when-cross-origin" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share" allowfullscreen></iframe></div>${captionHtml}</figure>`;
 }

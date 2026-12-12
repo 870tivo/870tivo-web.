@@ -1,6 +1,10 @@
 import { Marked } from 'marked';
 import { FilterXSS, type IFilterXSSOptions } from 'xss';
-import { buildResponsiveVideoHtml, parseVideoEmbedUrl } from './videoEmbed';
+import {
+  buildResponsiveVideoHtml,
+  isValidYouTubeVideoId,
+  parseVideoEmbedUrl,
+} from './videoEmbed';
 
 /**
  * Clases tipográficas compartidas entre la vista pública `/blog/[slug]`
@@ -139,10 +143,11 @@ const EDITORIAL_XSS_OPTIONS: IFilterXSSOptions = {
       'data-editorial-image',
     ],
     figcaption: ['class'],
-    img: ['src', 'alt', 'title', 'loading', 'width', 'height', 'class'],
+    img: ['src', 'alt', 'title', 'loading', 'decoding', 'width', 'height', 'class'],
     a: ['href', 'title', 'target', 'rel'],
-    span: ['class'],
-    div: ['class', 'data-carousel'],
+    button: ['type', 'class', 'aria-label'],
+    span: ['class', 'aria-hidden'],
+    div: ['class', 'data-carousel', 'data-youtube-lite', 'data-video-id'],
     sub: [],
     sup: [],
     table: [],
@@ -204,6 +209,28 @@ const EDITORIAL_XSS_OPTIONS: IFilterXSSOptions = {
       const cleanUrl = decodeAttrEntitiesForUrl(value);
       const parsed = parseVideoEmbedUrl(cleanUrl);
       return parsed ? `data-video-src="${escapeAttrValue(parsed.embedUrl)}"` : '';
+    }
+
+    if (tagName === 'div' && attrName === 'data-youtube-lite') {
+      return value.trim() === 'true' ? 'data-youtube-lite="true"' : '';
+    }
+
+    if (tagName === 'div' && attrName === 'data-video-id') {
+      const cleanId = value.trim();
+      return isValidYouTubeVideoId(cleanId) ? `data-video-id="${cleanId}"` : '';
+    }
+
+    if (tagName === 'img' && attrName === 'decoding') {
+      const v = value.trim().toLowerCase();
+      return v === 'async' || v === 'sync' || v === 'auto' ? `decoding="${v}"` : '';
+    }
+
+    if (tagName === 'button' && attrName === 'type') {
+      return value.trim().toLowerCase() === 'button' ? 'type="button"' : '';
+    }
+
+    if (tagName === 'span' && attrName === 'aria-hidden') {
+      return value.trim().toLowerCase() === 'true' ? 'aria-hidden="true"' : '';
     }
 
     if ((tagName === 'img' || tagName === 'iframe') && attrName === 'loading') {
@@ -270,13 +297,37 @@ export function sanitizeEditorialHtml(html: string): string {
     return full;
   });
 
-  // Eliminar iframes sin src de embed válido (YouTube / Vimeo)
+  // Garantizar que data-youtube-lite solo sobreviva si data-video-id es válido
+  clean = clean.replace(/<div\b([^>]*)>/gi, (full, attrs: string) => {
+    if (/\bdata-youtube-lite\s*=\s*"true"/i.test(attrs)) {
+      const videoId = extractAttr(attrs, 'data-video-id');
+      if (!isValidYouTubeVideoId(videoId)) {
+        const cleanedAttrs = attrs
+          .replace(/\s*\bdata-youtube-lite\s*=\s*"[^"]*"/gi, '')
+          .replace(/\s*\bdata-video-id\s*=\s*"[^"]*"/gi, '');
+        return `<div${cleanedAttrs}>`;
+      }
+    }
+    return full;
+  });
+
+  // Eliminar iframes sin src de embed válido (YouTube / Vimeo) y reforzar atributos seguros
   clean = clean.replace(
-    /<iframe\b([^>]*)>[\s\S]*?<\/iframe>|<iframe\b([^>]*?)\s*\/?>/gi,
-    (full, attrsPair?: string, attrsSelf?: string) => {
+    /<iframe\b([^>]*)>([\s\S]*?)<\/iframe>|<iframe\b([^>]*?)\s*\/?>/gi,
+    (_full, attrsPair?: string, inner?: string, attrsSelf?: string) => {
       const attrs = attrsPair ?? attrsSelf ?? '';
       const src = extractAttr(attrs, 'src');
-      return src && parseVideoEmbedUrl(src) ? full : '';
+      if (!src || !parseVideoEmbedUrl(src)) {
+        return '';
+      }
+      let nextAttrs = attrs;
+      if (!/\bloading\s*=/i.test(nextAttrs)) {
+        nextAttrs += ' loading="lazy"';
+      }
+      if (!/\breferrerpolicy\s*=/i.test(nextAttrs)) {
+        nextAttrs += ' referrerpolicy="strict-origin-when-cross-origin"';
+      }
+      return `<iframe${nextAttrs}>${inner ?? ''}</iframe>`;
     }
   );
 
@@ -345,6 +396,7 @@ function normalizeVideoEmbeds(html: string): string {
         buildResponsiveVideoHtml({
           embedUrl: parsed.embedUrl,
           provider: parsed.provider,
+          videoId: parsed.videoId,
           title,
           caption,
         })
@@ -367,6 +419,7 @@ function normalizeVideoEmbeds(html: string): string {
         buildResponsiveVideoHtml({
           embedUrl: parsed.embedUrl,
           provider: parsed.provider,
+          videoId: parsed.videoId,
           title,
         })
       );
@@ -387,6 +440,7 @@ function normalizeVideoEmbeds(html: string): string {
       return buildResponsiveVideoHtml({
         embedUrl: parsed.embedUrl,
         provider: parsed.provider,
+        videoId: parsed.videoId,
         title,
       });
     }

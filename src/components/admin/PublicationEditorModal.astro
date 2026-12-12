@@ -772,6 +772,7 @@ const editorCategories = categories.length > 0 ? categories : ['EDITORIAL'];
 
 <script>
   import { initPostCarousels } from '../../lib/postCarousel';
+  import { initYouTubeLiteEmbeds } from '../../lib/youtubeLite';
   import { confirmAdminDialog, isAdminConfirmOpen } from '../../lib/adminConfirm';
   import { refreshAdminSelect, closeAllAdminSelects } from '../../lib/adminSelect';
   import { showAdminToast, type AdminToastVariant } from '../../lib/adminToast';
@@ -2284,6 +2285,7 @@ const editorCategories = categories.length > 0 ? categories : ['EDITORIAL'];
     `;
 
     initPostCarousels(livePreviewContent);
+    initYouTubeLiteEmbeds(livePreviewContent);
   }
 
   // ─── Guardar Borrador / Archivar / Guardar Cambios (si ya está publicado) ────

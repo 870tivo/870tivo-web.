@@ -831,6 +831,7 @@ const { canPublish = false, canCreateAuthors = false } = Astro.props;
     loadEditorialEditorContent,
   } from '../../lib/editorialEditorBridge';
   import { renderEditorialMarkdown } from '../../lib/markdownRenderer';
+  import { initYouTubeLiteEmbeds } from '../../lib/youtubeLite';
   import { parseVideoEmbedUrl } from '../../lib/videoEmbed';
   import { formatAuthorsList } from '../../lib/authorFormat';
   import { getAuthorMultiSelect } from '../../lib/authorMultiSelectRegistry';
@@ -1614,6 +1615,8 @@ const { canPublish = false, canCreateAuthors = false } = Astro.props;
         </div>
       </div>
     `;
+
+    initYouTubeLiteEmbeds(livePreviewContent);
   }
 
   function resetForm(): void {

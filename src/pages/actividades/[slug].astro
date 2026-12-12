@@ -241,6 +241,7 @@ const activityTags = Array.isArray(activity?.tags)
 
 const specializedDetails: Array<{ label: string; value: string }> = [];
 let trailerEmbedUrl: string | null = null;
+let trailerYouTubeId: string | null = null;
 let trailerExternalUrl: string | null = null;
 
 if (activity?.category === 'ciclos-cine') {
@@ -260,6 +261,9 @@ if (activity?.category === 'ciclos-cine') {
     const parsedTrailer = parseVideoEmbedUrl(rawTrailer);
     if (parsedTrailer) {
       trailerEmbedUrl = parsedTrailer.embedUrl;
+      if (parsedTrailer.provider === 'youtube') {
+        trailerYouTubeId = parsedTrailer.videoId;
+      }
     }
     if (/^https?:\/\//i.test(rawTrailer)) {
       trailerExternalUrl = rawTrailer;
@@ -476,17 +480,42 @@ const coverSrc = activity?.cover_url || '/assets/logo/870.jpeg';
                   <h2 class="font-serif text-xl sm:text-2xl font-bold text-brand-ink dark:text-brand-darkInk">
                     Tráiler de la proyección
                   </h2>
-                  <div class="relative w-full aspect-video rounded-sm overflow-hidden border border-brand-ink/10 dark:border-white/10 bg-black shadow-md">
-                    <iframe
-                      src={trailerEmbedUrl}
-                      title={`Tráiler — ${activity.title}`}
-                      loading="lazy"
-                      referrerpolicy="strict-origin-when-cross-origin"
-                      allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
-                      allowfullscreen
-                      class="w-full h-full"
-                    ></iframe>
-                  </div>
+                  {trailerYouTubeId ? (
+                    <div class="rounded-sm overflow-hidden border border-brand-ink/10 dark:border-white/10 bg-black shadow-md">
+                      <div
+                        class="youtube-lite-embed"
+                        data-youtube-lite="true"
+                        data-video-id={trailerYouTubeId}
+                      >
+                        <img
+                          src={`https://i.ytimg.com/vi/${trailerYouTubeId}/hqdefault.jpg`}
+                          alt={`Reproducir tráiler — ${activity.title}`}
+                          loading="lazy"
+                          decoding="async"
+                          class="youtube-lite-thumb"
+                        />
+                        <button
+                          type="button"
+                          class="youtube-lite-play"
+                          aria-label="Reproducir video de YouTube"
+                        >
+                          <span class="youtube-lite-play-icon" aria-hidden="true"></span>
+                        </button>
+                      </div>
+                    </div>
+                  ) : (
+                    <div class="relative w-full aspect-video rounded-sm overflow-hidden border border-brand-ink/10 dark:border-white/10 bg-black shadow-md">
+                      <iframe
+                        src={trailerEmbedUrl}
+                        title={`Tráiler — ${activity.title}`}
+                        loading="lazy"
+                        referrerpolicy="strict-origin-when-cross-origin"
+                        allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
+                        allowfullscreen
+                        class="w-full h-full"
+                      ></iframe>
+                    </div>
+                  )}
                 </section>
               )}
 
@@ -696,6 +725,10 @@ const coverSrc = activity?.cover_url || '/assets/logo/870.jpeg';
 </BaseLayout>
 
 <script>
+  import { setupYouTubeLiteEmbeds } from '../../lib/youtubeLite';
+
+  setupYouTubeLiteEmbeds();
+
   // ── Interactividad de Compartir Enlace ──────────────────────────────────────
   const shareBtn = document.getElementById('btn-share-activity');
   const shareIcon = document.getElementById('share-icon');

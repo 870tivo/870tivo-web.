@@ -195,14 +195,16 @@ if (socialLinks && typeof socialLinks === 'object') {
   </div>
 
   <!-- Ficha Editorial Principal -->
-  <div class="relative bg-brand-card dark:bg-brand-darkCard border border-brand-ink/10 dark:border-white/10 rounded-2xl p-6 sm:p-10 lg:p-12 shadow-sm overflow-hidden">
-    <!-- Marca de agua decorativa sutil de fondo -->
-    <div
-      class="absolute -right-8 -bottom-10 select-none pointer-events-none opacity-[0.03] dark:opacity-[0.04] font-serif font-black text-9xl sm:text-[14rem] text-brand-ink dark:text-white"
+  <div class="relative isolate bg-brand-card dark:bg-brand-darkCard border border-brand-ink/10 dark:border-white/10 rounded-2xl p-6 sm:p-10 lg:p-12 shadow-sm overflow-hidden">
+    <!-- Ilustración decorativa sutil de fondo (tapa 870) -->
+    <img
+      src="/assets/logo/870negro.jpeg"
+      alt=""
       aria-hidden="true"
-    >
-      870
-    </div>
+      loading="eager"
+      decoding="async"
+      class="pointer-events-none select-none absolute -right-8 -bottom-10 md:-right-10 md:-bottom-14 w-56 sm:w-72 md:w-80 lg:w-[380px] h-auto -rotate-6 brightness-90 contrast-125 invert mix-blend-multiply opacity-[0.06] dark:invert-0 dark:mix-blend-screen dark:opacity-[0.10] [mask-image:radial-gradient(ellipse_at_70%_70%,black_35%,transparent_80%)] [-webkit-mask-image:radial-gradient(ellipse_at_70%_70%,black_35%,transparent_80%)]"
+    />
 
     <div class="relative z-10 flex flex-col md:flex-row items-center md:items-start gap-8 lg:gap-12 text-center md:text-left">
       <!-- Avatar con marco y sombras editoriales -->
