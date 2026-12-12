@@ -1,5 +1,5 @@
 import { Marked } from 'marked';
-import sanitizeHtml, { type IOptions } from 'sanitize-html';
+import { FilterXSS, type IFilterXSSOptions } from 'xss';
 import { buildResponsiveVideoHtml, parseVideoEmbedUrl } from './videoEmbed';
 
 /**
@@ -38,17 +38,42 @@ editorialMarked.use({
   },
 });
 
-const ALLOWED_VIDEO_IFRAME_HOSTS = [
-  'www.youtube.com',
-  'youtube.com',
-  'www.youtube-nocookie.com',
-  'player.vimeo.com',
-  'vimeo.com',
-];
+function escapeAttrValue(value: string): string {
+  return value
+    .replace(/"/g, '&quot;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;');
+}
+
+function decodeAttrEntitiesForUrl(raw: string): string {
+  const decoded = raw
+    .replace(/&quot;/gi, '"')
+    .replace(/&amp;/gi, '&')
+    .replace(/&#(\d+);?/g, (_, dec: string) => {
+      const code = Number.parseInt(dec, 10);
+      return Number.isFinite(code) && code > 0 && code <= 0x10ffff
+        ? String.fromCodePoint(code)
+        : '';
+    })
+    .replace(/&#x([0-9a-f]+);?/gi, (_, hex: string) => {
+      const code = Number.parseInt(hex, 16);
+      return Number.isFinite(code) && code > 0 && code <= 0x10ffff
+        ? String.fromCodePoint(code)
+        : '';
+    })
+    .replace(/&colon;?/gi, ':')
+    .replace(/&newline;?/gi, ' ');
+
+  let cleaned = '';
+  for (let i = 0; i < decoded.length; i++) {
+    cleaned += decoded.charCodeAt(i) < 32 ? ' ' : decoded.charAt(i);
+  }
+  return cleaned.trim();
+}
 
 function isSafeRelativeOrHttpUrl(rawUrl: string | undefined): boolean {
   if (!rawUrl) return false;
-  const trimmed = rawUrl.trim();
+  const trimmed = decodeAttrEntitiesForUrl(rawUrl);
   if (!trimmed) return false;
   if (trimmed.startsWith('/')) {
     return !trimmed.startsWith('//');
@@ -63,7 +88,7 @@ function isSafeRelativeOrHttpUrl(rawUrl: string | undefined): boolean {
 
 function isSafeLinkUrl(rawUrl: string | undefined): boolean {
   if (!rawUrl) return false;
-  const trimmed = rawUrl.trim();
+  const trimmed = decodeAttrEntitiesForUrl(rawUrl);
   if (!trimmed) return false;
   if (trimmed.startsWith('#')) return true;
   if (trimmed.startsWith('/')) {
@@ -81,52 +106,30 @@ function isSafeLinkUrl(rawUrl: string | undefined): boolean {
   }
 }
 
-const EDITORIAL_SANITIZE_OPTIONS: IOptions = {
-  allowedTags: [
-    'h1',
-    'h2',
-    'h3',
-    'h4',
-    'h5',
-    'h6',
-    'p',
-    'strong',
-    'b',
-    'em',
-    'i',
-    'u',
-    's',
-    'del',
-    'blockquote',
-    'ul',
-    'ol',
-    'li',
-    'hr',
-    'br',
-    'code',
-    'pre',
-    'figure',
-    'figcaption',
-    'img',
-    'a',
-    'span',
-    'div',
-    'sub',
-    'sup',
-    'table',
-    'thead',
-    'tbody',
-    'tr',
-    'th',
-    'td',
-    'audio',
-    'source',
-    'iframe',
-  ],
-  disallowedTagsMode: 'discard',
-  allowedAttributes: {
-    a: ['href', 'title', 'target', 'rel'],
-    img: ['src', 'alt', 'title', 'loading', 'width', 'height', 'class'],
+const EDITORIAL_XSS_OPTIONS: IFilterXSSOptions = {
+  whiteList: {
+    h1: ['class'],
+    h2: ['class'],
+    h3: ['class'],
+    h4: ['class'],
+    h5: ['class'],
+    h6: ['class'],
+    p: ['class'],
+    strong: ['class'],
+    b: [],
+    em: [],
+    i: [],
+    u: [],
+    s: [],
+    del: [],
+    blockquote: ['class'],
+    ul: ['class'],
+    ol: ['class'],
+    li: ['class'],
+    hr: ['class'],
+    br: [],
+    code: ['class'],
+    pre: ['class'],
     figure: [
       'class',
       'data-video-embed',
@@ -136,138 +139,166 @@ const EDITORIAL_SANITIZE_OPTIONS: IOptions = {
       'data-editorial-image',
     ],
     figcaption: ['class'],
-    div: ['class', 'data-carousel'],
+    img: ['src', 'alt', 'title', 'loading', 'width', 'height', 'class'],
+    a: ['href', 'title', 'target', 'rel'],
     span: ['class'],
-    strong: ['class'],
-    p: ['class'],
-    blockquote: ['class'],
-    code: ['class'],
-    pre: ['class'],
-    h1: ['class'],
-    h2: ['class'],
-    h3: ['class'],
-    h4: ['class'],
-    ul: ['class'],
-    ol: ['class'],
-    li: ['class'],
-    hr: ['class'],
+    div: ['class', 'data-carousel'],
+    sub: [],
+    sup: [],
+    table: [],
+    thead: [],
+    tbody: [],
+    tr: [],
+    th: [],
+    td: [],
     audio: ['controls', 'preload', 'class', 'src'],
+    video: ['controls', 'preload', 'class', 'src', 'poster', 'width', 'height', 'playsinline'],
     source: ['src', 'type'],
-    iframe: [
-      'src',
-      'title',
-      'loading',
-      'referrerpolicy',
-      'allow',
-      'allowfullscreen',
-    ],
+    iframe: ['src', 'title', 'loading', 'referrerpolicy', 'allow', 'allowfullscreen'],
   },
-  allowedSchemes: ['http', 'https', 'mailto'],
-  allowedSchemesByTag: {
-    img: ['http', 'https'],
-    audio: ['http', 'https'],
-    source: ['http', 'https'],
-    iframe: ['https'],
-  },
-  allowProtocolRelative: false,
-  allowedIframeHostnames: ALLOWED_VIDEO_IFRAME_HOSTS,
-  enforceHtmlBoundary: true,
-  transformTags: {
-    a: (tagName, attribs) => {
-      const nextAttribs: Record<string, string> = {};
-      if (isSafeLinkUrl(attribs.href)) {
-        nextAttribs.href = attribs.href.trim();
-      }
-      if (attribs.title) {
-        nextAttribs.title = attribs.title;
-      }
-      if (attribs.target === '_blank') {
-        nextAttribs.target = '_blank';
-        nextAttribs.rel = 'noopener noreferrer';
-      } else if (attribs.rel) {
-        nextAttribs.rel = 'noopener noreferrer';
-      }
-      return { tagName, attribs: nextAttribs };
-    },
-    img: (tagName, attribs) => {
-      const nextAttribs: Record<string, string> = {};
-      if (isSafeRelativeOrHttpUrl(attribs.src)) {
-        nextAttribs.src = attribs.src.trim();
-      }
-      if (attribs.alt !== undefined) nextAttribs.alt = attribs.alt;
-      if (attribs.title) nextAttribs.title = attribs.title;
-      if (attribs.loading === 'lazy' || attribs.loading === 'eager') {
-        nextAttribs.loading = attribs.loading;
-      }
-      if (attribs.class) nextAttribs.class = attribs.class;
-      return { tagName, attribs: nextAttribs };
-    },
-    audio: (tagName, attribs) => {
-      const nextAttribs: Record<string, string> = {
-        controls: '',
-      };
-      if (attribs.preload === 'none' || attribs.preload === 'metadata' || attribs.preload === 'auto') {
-        nextAttribs.preload = attribs.preload;
-      } else {
-        nextAttribs.preload = 'metadata';
-      }
-      if (attribs.class) nextAttribs.class = attribs.class;
-      if (isSafeRelativeOrHttpUrl(attribs.src)) {
-        nextAttribs.src = attribs.src.trim();
-      }
-      return { tagName, attribs: nextAttribs };
-    },
-    source: (tagName, attribs) => {
-      const nextAttribs: Record<string, string> = {};
-      if (isSafeRelativeOrHttpUrl(attribs.src)) {
-        nextAttribs.src = attribs.src.trim();
-      }
-      if (attribs.type && /^audio\/[a-z0-9.+-]+$/i.test(attribs.type.trim())) {
-        nextAttribs.type = attribs.type.trim();
-      }
-      return { tagName, attribs: nextAttribs };
-    },
-    iframe: (tagName, attribs) => {
-      const parsed = parseVideoEmbedUrl(attribs.src || '');
-      if (!parsed) {
-        const emptyAttribs: Record<string, string> = {};
-        return { tagName, attribs: emptyAttribs };
-      }
-      const safeAttribs: Record<string, string> = {
-        src: parsed.embedUrl,
-        title: (attribs.title || 'Video embebido 870tivo').trim(),
-        loading: 'lazy',
-        referrerpolicy: 'strict-origin-when-cross-origin',
-        allow:
-          'accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share',
-        allowfullscreen: '',
-      };
-      return {
-        tagName,
-        attribs: safeAttribs,
-      };
-    },
-  },
-  exclusiveFilter: (frame) => {
-    if (frame.tag === 'iframe') {
-      return !parseVideoEmbedUrl(frame.attribs.src || '');
+  stripIgnoreTag: true,
+  stripIgnoreTagBody: ['script', 'style', 'object', 'embed', 'noscript', 'template'],
+  css: false,
+  allowCommentTag: false,
+  onTagAttr: (tag, name, value, isWhiteAttr) => {
+    const tagName = tag.toLowerCase();
+    const attrName = name.toLowerCase();
+
+    if (!isWhiteAttr || attrName.startsWith('on')) {
+      return '';
     }
-    if (frame.tag === 'img') {
-      return !isSafeRelativeOrHttpUrl(frame.attribs.src);
+
+    if (tagName === 'a') {
+      if (attrName === 'href') {
+        const cleanUrl = decodeAttrEntitiesForUrl(value);
+        return isSafeLinkUrl(cleanUrl) ? `href="${escapeAttrValue(cleanUrl)}"` : '';
+      }
+      if (attrName === 'target') {
+        return value.trim() === '_blank' ? 'target="_blank"' : '';
+      }
+      if (attrName === 'rel') {
+        return 'rel="noopener noreferrer"';
+      }
     }
-    if (frame.tag === 'source') {
-      return !isSafeRelativeOrHttpUrl(frame.attribs.src);
+
+    if (
+      attrName === 'src' &&
+      (tagName === 'img' || tagName === 'audio' || tagName === 'video' || tagName === 'source')
+    ) {
+      const cleanUrl = decodeAttrEntitiesForUrl(value);
+      return isSafeRelativeOrHttpUrl(cleanUrl) ? `src="${escapeAttrValue(cleanUrl)}"` : '';
     }
-    return false;
+
+    if (tagName === 'video' && attrName === 'poster') {
+      const cleanUrl = decodeAttrEntitiesForUrl(value);
+      return isSafeRelativeOrHttpUrl(cleanUrl) ? `poster="${escapeAttrValue(cleanUrl)}"` : '';
+    }
+
+    if (tagName === 'iframe' && attrName === 'src') {
+      const cleanUrl = decodeAttrEntitiesForUrl(value);
+      const parsed = parseVideoEmbedUrl(cleanUrl);
+      return parsed ? `src="${escapeAttrValue(parsed.embedUrl)}"` : '';
+    }
+
+    if (tagName === 'figure' && attrName === 'data-video-src') {
+      const cleanUrl = decodeAttrEntitiesForUrl(value);
+      const parsed = parseVideoEmbedUrl(cleanUrl);
+      return parsed ? `data-video-src="${escapeAttrValue(parsed.embedUrl)}"` : '';
+    }
+
+    if ((tagName === 'img' || tagName === 'iframe') && attrName === 'loading') {
+      const v = value.trim().toLowerCase();
+      return v === 'lazy' || v === 'eager' ? `loading="${v}"` : '';
+    }
+
+    if (
+      (tagName === 'img' || tagName === 'video') &&
+      (attrName === 'width' || attrName === 'height')
+    ) {
+      const v = value.trim();
+      return /^\d{1,5}$/.test(v) ? `${attrName}="${v}"` : '';
+    }
+
+    if ((tagName === 'audio' || tagName === 'video') && attrName === 'preload') {
+      const v = value.trim().toLowerCase();
+      return v === 'none' || v === 'metadata' || v === 'auto' ? `preload="${v}"` : '';
+    }
+
+    if (tagName === 'source' && attrName === 'type') {
+      const v = value.trim();
+      return /^(?:audio|video)\/[a-z0-9.+-]+$/i.test(v)
+        ? `type="${escapeAttrValue(v)}"`
+        : '';
+    }
+
+    if (tagName === 'iframe' && attrName === 'referrerpolicy') {
+      return 'referrerpolicy="strict-origin-when-cross-origin"';
+    }
+
+    if (tagName === 'iframe' && attrName === 'allow') {
+      return 'allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"';
+    }
+
+    if (attrName === 'controls' || attrName === 'allowfullscreen' || attrName === 'playsinline') {
+      return attrName;
+    }
+
+    return `${attrName}="${escapeAttrValue(value)}"`;
   },
 };
 
+const editorialXss = new FilterXSS(EDITORIAL_XSS_OPTIONS);
+
 /**
- * Sanitiza HTML editorial mediante un parser HTML5 real (sanitize-html / htmlparser2)
- * con lista blanca estricta de etiquetas, atributos y esquemas seguros.
+ * Sanitiza HTML editorial mediante `xss` (FilterXSS) con lista blanca estricta
+ * de etiquetas, atributos, protocolos seguros e invariantes por etiqueta.
  */
-function sanitizeEditorialHtml(html: string): string {
-  return sanitizeHtml(html, EDITORIAL_SANITIZE_OPTIONS);
+export function sanitizeEditorialHtml(html: string): string {
+  if (!html || typeof html !== 'string') return '';
+
+  let clean = editorialXss.process(html);
+
+  // Forzar rel="noopener noreferrer" en enlaces con target="_blank"
+  clean = clean.replace(/<a\b([^>]*)>/gi, (full, attrs: string) => {
+    if (/\btarget\s*=\s*"_blank"/i.test(attrs)) {
+      if (/\brel\s*=/i.test(attrs)) {
+        const updated = attrs.replace(/\brel\s*=\s*"[^"]*"/gi, 'rel="noopener noreferrer"');
+        return `<a${updated}>`;
+      }
+      return `<a${attrs} rel="noopener noreferrer">`;
+    }
+    return full;
+  });
+
+  // Eliminar iframes sin src de embed válido (YouTube / Vimeo)
+  clean = clean.replace(
+    /<iframe\b([^>]*)>[\s\S]*?<\/iframe>|<iframe\b([^>]*?)\s*\/?>/gi,
+    (full, attrsPair?: string, attrsSelf?: string) => {
+      const attrs = attrsPair ?? attrsSelf ?? '';
+      const src = extractAttr(attrs, 'src');
+      return src && parseVideoEmbedUrl(src) ? full : '';
+    }
+  );
+
+  // Eliminar <img> y <source> sin src seguro válido
+  clean = clean.replace(/<(img|source)\b([^>]*?)\s*\/?>/gi, (full, _tag: string, attrs: string) => {
+    const src = extractAttr(attrs, 'src');
+    return isSafeRelativeOrHttpUrl(src) ? full : '';
+  });
+
+  // Garantizar controls y preload en bloques <audio>
+  clean = clean.replace(/<audio\b([^>]*)>/gi, (_, attrs: string) => {
+    let nextAttrs = attrs;
+    if (!/\bcontrols\b/i.test(nextAttrs)) {
+      nextAttrs = ` controls${nextAttrs}`;
+    }
+    if (!/\bpreload\s*=/i.test(nextAttrs)) {
+      nextAttrs = `${nextAttrs} preload="metadata"`;
+    }
+    return `<audio${nextAttrs}>`;
+  });
+
+  return clean;
 }
 
 function extractAttr(attrs: string, attrName: string): string {
@@ -371,7 +402,7 @@ function normalizeVideoEmbeds(html: string): string {
 /**
  * Renderiza contenido editorial (Markdown + HTML embebido) de forma idéntica
  * entre la vista pública SSR y la Vista Previa en Vivo del panel administrativo.
- * Normaliza embeds de YouTube/Vimeo y sanitiza la salida final con parser HTML5 real.
+ * Normaliza embeds de YouTube/Vimeo y sanitiza la salida final con `xss` (FilterXSS).
  */
 export function renderEditorialMarkdown(rawContent: string | null | undefined): string {
   if (!rawContent || typeof rawContent !== 'string' || !rawContent.trim()) {
