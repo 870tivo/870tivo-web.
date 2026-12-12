@@ -4,15 +4,22 @@
  * Tarjeta editorial para eventos y actividades del colectivo 870tivo.
  * Presenta fecha, hora, ubicación, categoría con acento de color y enlace a la ficha.
  */
-import { Calendar, Clock, MapPin, ArrowRight } from 'lucide-astro';
+import { Calendar, Clock, MapPin, ArrowRight, Users } from 'lucide-astro';
 import type { ActivityRow } from '../../types/database';
+import type { AuthorSummary } from '../../lib/authorFormat';
 import { ACTIVITY_CATEGORIES } from '../../types/database';
 
 interface Props {
-  activity: ActivityRow;
+  activity: ActivityRow & { authors?: AuthorSummary[] };
+  authors?: AuthorSummary[];
 }
 
-const { activity } = Astro.props;
+const { activity, authors: authorsProp } = Astro.props;
+const authors = Array.isArray(authorsProp)
+  ? authorsProp
+  : Array.isArray(activity.authors)
+    ? activity.authors
+    : [];
 
 const categoryMeta = ACTIVITY_CATEGORIES[activity.category] ?? {
   slug: activity.category,
@@ -107,6 +114,26 @@ const coverSrc = activity.cover_url || '/assets/logo/870.jpeg';
         <p class="text-sm text-brand-ink/70 dark:text-brand-darkMuted line-clamp-3 leading-relaxed mb-4">
           {activity.description}
         </p>
+      )}
+
+      <!-- Autores / Facilitadores acreditados -->
+      {authors.length > 0 && (
+        <div class="flex items-start gap-1.5 text-xs text-brand-muted dark:text-brand-darkMuted mb-4">
+          <Users class="w-3.5 h-3.5 text-brand-orange/80 dark:text-brand-mustard/80 shrink-0 mt-0.5" />
+          <p class="leading-snug">
+            {authors.map((a, idx) => (
+              <>
+                {idx > 0 && (idx === authors.length - 1 ? ' y ' : ', ')}
+                <a
+                  href={`/autores/${a.slug || a.id}`}
+                  class="font-medium text-brand-ink dark:text-brand-darkInk hover:text-brand-orange dark:hover:text-brand-mustard transition-colors"
+                >
+                  {a.name}
+                </a>
+              </>
+            ))}
+          </p>
+        </div>
       )}
     </div>
 

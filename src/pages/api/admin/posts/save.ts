@@ -4,6 +4,8 @@ import { hasPermission } from '../../../../lib/auth';
 import { calculateReadingTime } from '../../../../lib/customPosts';
 import { notifySubscribersOnPublish } from '../../../../lib/newsletter';
 import { recordAuditLog } from '../../../../lib/auditLog';
+import { formatAuthorsList, normalizeAuthorIds } from '../../../../lib/authorFormat';
+import { syncEntityAuthors, validateAndFetchAuthorsByIds } from '../../../../lib/authorsServer';
 
 export const prerender = false;
 
@@ -43,6 +45,8 @@ export const POST: APIRoute = async ({ request, locals }) => {
       subtitle,
       badge,
       author,
+      author_id,
+      author_ids,
       authorSocial,
       heroImage,
       content,
@@ -152,7 +156,6 @@ export const POST: APIRoute = async ({ request, locals }) => {
 
     const cleanSubtitle = typeof subtitle === 'string' && subtitle.trim() ? subtitle.trim() : null;
     const cleanCategory = (typeof badge === 'string' && badge.trim() ? badge.trim() : 'EDITORIAL').toUpperCase();
-    const cleanAuthor = typeof author === 'string' && author.trim() ? author.trim() : 'Redactor 870tivo';
     const cleanAuthorSocial =
       typeof authorSocial === 'string' && authorSocial.trim() ? authorSocial.trim() : null;
     const cleanCoverImage =
@@ -161,24 +164,88 @@ export const POST: APIRoute = async ({ request, locals }) => {
     const readTime = calculateReadingTime(cleanContent);
     const nowIso = new Date().toISOString();
 
+    // Resolver y validar múltiples autores (con fallback a author_id o nombre legacy)
+    const normalizedAuthors = normalizeAuthorIds(author_ids, author_id);
+    if (normalizedAuthors.invalid.length > 0) {
+      return new Response(
+        JSON.stringify({
+          success: false,
+          message: 'Uno o más identificadores de autor no tienen formato UUID válido.',
+        }),
+        { status: 400, headers: JSON_HEADERS }
+      );
+    }
+
+    let resolvedIds = normalizedAuthors.ids;
+    if (resolvedIds.length === 0 && author_ids === undefined && typeof author === 'string' && author.trim()) {
+      const { data: legacyAuthor } = await supabaseAdmin
+        .from('authors')
+        .select('id')
+        .ilike('name', author.trim())
+        .maybeSingle();
+      if (legacyAuthor?.id) {
+        resolvedIds = [legacyAuthor.id];
+      }
+    }
+
+    if (resolvedIds.length === 0) {
+      return new Response(
+        JSON.stringify({
+          success: false,
+          message: 'Debes seleccionar al menos un autor para esta publicación.',
+        }),
+        { status: 400, headers: JSON_HEADERS }
+      );
+    }
+
+    const authorCheck = await validateAndFetchAuthorsByIds(resolvedIds);
+    if (!authorCheck.valid) {
+      return new Response(
+        JSON.stringify({ success: false, message: authorCheck.message }),
+        { status: 400, headers: JSON_HEADERS }
+      );
+    }
+
+    const resolvedAuthors = authorCheck.authors;
+    const primaryAuthor = resolvedAuthors[0];
+    const cleanAuthor = formatAuthorsList(resolvedAuthors, 'Redactor 870tivo');
+    const resolvedAuthorSocial = cleanAuthorSocial || primaryAuthor.social_url || null;
+
+    const postPayload: {
+      slug: string;
+      title: string;
+      subtitle: string | null;
+      category: string;
+      author: string;
+      author_id?: string;
+      author_social_url: string | null;
+      cover_image: string | null;
+      content: string;
+      status: 'publicado' | 'borrador' | 'archivado';
+      read_time: string;
+      updated_at: string;
+    } = {
+      slug: finalSlug,
+      title: cleanTitle,
+      subtitle: cleanSubtitle,
+      category: cleanCategory,
+      author: cleanAuthor,
+      author_social_url: resolvedAuthorSocial,
+      cover_image: cleanCoverImage,
+      content: cleanContent,
+      status: postStatus,
+      read_time: readTime,
+      updated_at: nowIso,
+    };
+
+    // posts.author_id referencia al usuario autenticado (users), nunca a public.authors
+    if (!isUpdate) {
+      postPayload.author_id = locals.user.id;
+    }
+
     const { data: savedPost, error: upsertError } = await supabaseAdmin
       .from('posts')
-      .upsert(
-        {
-          slug: finalSlug,
-          title: cleanTitle,
-          subtitle: cleanSubtitle,
-          category: cleanCategory,
-          author: cleanAuthor,
-          author_social_url: cleanAuthorSocial,
-          cover_image: cleanCoverImage,
-          content: cleanContent,
-          status: postStatus,
-          read_time: readTime,
-          updated_at: nowIso,
-        },
-        { onConflict: 'slug' }
-      )
+      .upsert(postPayload, { onConflict: 'slug' })
       .select('*')
       .single();
 
@@ -193,6 +260,19 @@ export const POST: APIRoute = async ({ request, locals }) => {
       );
     }
 
+    try {
+      await syncEntityAuthors('post_authors', 'post_id', savedPost.id, resolvedIds);
+    } catch (bridgeErr: any) {
+      console.error('[save.ts] Error sincronizando post_authors:', bridgeErr);
+      return new Response(
+        JSON.stringify({
+          success: false,
+          message: bridgeErr?.message || 'Error al asociar los autores del artículo.',
+        }),
+        { status: 500, headers: JSON_HEADERS }
+      );
+    }
+
     // Disparar newsletter únicamente la primera vez que el artículo pasa a 'publicado'
     if (postStatus === 'publicado' && !savedPost.newsletter_sent_at) {
       try {
@@ -202,6 +282,7 @@ export const POST: APIRoute = async ({ request, locals }) => {
           subtitle: savedPost.subtitle,
           category: savedPost.category,
           author: savedPost.author,
+          authors: resolvedAuthors.map((a) => a.name),
           coverImage: savedPost.cover_image,
         });
 
@@ -237,7 +318,12 @@ export const POST: APIRoute = async ({ request, locals }) => {
       action: auditAction,
       target: `«${savedPost.title}»`,
       entityType: 'post',
-      details: { slug: savedPost.slug, status: postStatus, category: savedPost.category },
+      details: {
+        slug: savedPost.slug,
+        status: postStatus,
+        category: savedPost.category,
+        authorIds: resolvedIds,
+      },
     });
 
     const successMessage =
@@ -253,7 +339,11 @@ export const POST: APIRoute = async ({ request, locals }) => {
       JSON.stringify({
         success: true,
         message: successMessage,
-        post: savedPost,
+        post: {
+          ...savedPost,
+          author_ids: resolvedIds,
+          authors: resolvedAuthors,
+        },
         status: postStatus,
       }),
       { status: 200, headers: JSON_HEADERS }

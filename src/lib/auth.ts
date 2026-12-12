@@ -132,26 +132,32 @@ export async function hasPermission(
 ): Promise<boolean> {
   if (!userId) return false;
 
+  let rpcResult: unknown = undefined;
+  let rpcError: { message?: string } | null = null;
+
   try {
     // 1. Intento primario: Llamada a la RPC 'has_permission'
-    const { data: rpcResult, error: rpcError } = await supabaseAdmin.rpc('has_permission', {
+    const res = await supabaseAdmin.rpc('has_permission', {
       _user_id: userId,
       _module: module,
       _action: action,
     });
+    rpcResult = res.data;
+    rpcError = res.error;
 
-    if (!rpcError && typeof rpcResult === 'boolean') {
-      return rpcResult;
+    if (!rpcError && rpcResult === true) {
+      return true;
     }
 
     if (rpcError) {
       console.warn('RPC has_permission fallback to direct query:', rpcError.message);
     }
   } catch (err) {
+    rpcError = { message: String(err) };
     console.warn('Error llamando a RPC has_permission, ejecutando fallback:', err);
   }
 
-  // 2. Fallback: Consulta directa a 'user_roles' uniendo con 'roles'
+  // 2. Fallback y garantía para Super Administrador: Consulta directa a 'user_roles' uniendo con 'roles'
   try {
     const { data, error } = await supabaseAdmin
       .from('user_roles')
@@ -160,15 +166,21 @@ export async function hasPermission(
       .maybeSingle();
 
     if (error || !data || !data.roles) {
-      return false;
+      return !rpcError && typeof rpcResult === 'boolean' ? rpcResult : false;
     }
 
     const roleData = Array.isArray(data.roles) ? data.roles[0] : data.roles;
-    if (!roleData) return false;
+    if (!roleData) {
+      return !rpcError && typeof rpcResult === 'boolean' ? rpcResult : false;
+    }
 
-    // Super Administrador tiene todos los privilegios
+    // Super Administrador siempre conserva todos los privilegios del sistema
     if (isSuperAdminRole(roleData)) {
       return true;
+    }
+
+    if (!rpcError && typeof rpcResult === 'boolean') {
+      return rpcResult;
     }
 
     const permissions = roleData.permissions as RolePermissions | undefined;
@@ -180,7 +192,7 @@ export async function hasPermission(
     return Boolean(moduleActions[action]);
   } catch (err) {
     console.error('Error verificando permiso en hasPermission:', err);
-    return false;
+    return !rpcError && typeof rpcResult === 'boolean' ? rpcResult : false;
   }
 }
 
@@ -209,11 +221,14 @@ export async function getUserRoleAndPermissions(userId: string): Promise<{
       return { role: null, permissions: null, isSuperAdmin: false };
     }
 
-    const role = (Array.isArray(data.roles) ? data.roles[0] : data.roles) as Role;
-    const isSuperAdmin = isSuperAdminRole(role);
+    const rawRole = (Array.isArray(data.roles) ? data.roles[0] : data.roles) as Role;
+    const isSuperAdmin = isSuperAdminRole(rawRole);
     const permissions: RolePermissions = isSuperAdmin
       ? FULL_SUPERADMIN_PERMISSIONS
-      : (role.permissions as RolePermissions);
+      : (rawRole.permissions as RolePermissions);
+    const role: Role = isSuperAdmin
+      ? { ...rawRole, permissions: FULL_SUPERADMIN_PERMISSIONS }
+      : rawRole;
 
     return {
       role,
@@ -272,6 +287,7 @@ export async function getAllRoles(): Promise<Role[]> {
 
     return roles.map((r: any) => ({
       ...r,
+      permissions: isSuperAdminRole(r) ? FULL_SUPERADMIN_PERMISSIONS : r.permissions,
       user_count: countsByRoleId[r.id] || 0,
     }));
   } catch (err) {

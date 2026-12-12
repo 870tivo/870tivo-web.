@@ -4,6 +4,12 @@ import { hasPermission } from '../../../../lib/auth';
 import { recordAuditLog } from '../../../../lib/auditLog';
 import { GALLERY_BUCKET, getGalleryImages } from '../../../../types/gallery';
 import type { GalleryUpdate } from '../../../../types/database';
+import { normalizeAuthorIds } from '../../../../lib/authorFormat';
+import {
+  fetchAuthorsMapForEntities,
+  syncEntityAuthors,
+  validateAndFetchAuthorsByIds,
+} from '../../../../lib/authorsServer';
 import {
   extractGalleryFiles,
   GalleryUploadError,
@@ -49,7 +55,23 @@ export const GET: APIRoute = async (context) => {
 
     if (error) throw error;
 
-    return new Response(JSON.stringify({ success: true, items: data || [] }), {
+    const rows = data || [];
+    const authorsMap = await fetchAuthorsMapForEntities(
+      'gallery_authors',
+      'gallery_id',
+      rows.map((r) => r.id)
+    );
+
+    const hydratedItems = rows.map((row) => {
+      const authors = authorsMap.get(row.id) || [];
+      return {
+        ...row,
+        authors,
+        author_ids: authors.map((a) => a.id),
+      };
+    });
+
+    return new Response(JSON.stringify({ success: true, items: hydratedItems }), {
       status: 200,
       headers: JSON_HEADERS,
     });
@@ -94,6 +116,35 @@ export const POST: APIRoute = async (context) => {
     const description = ((formData.get('description') as string) || '').trim() || null;
     const category = ((formData.get('category') as string) || '').trim() || 'general';
     const status = ((formData.get('status') as string) || '').trim() || 'borrador';
+    const rawAuthorIdsEntries = formData
+      .getAll('author_ids')
+      .filter((entry): entry is string => typeof entry === 'string' && entry.trim().length > 0);
+    const rawAuthorIdsInput =
+      rawAuthorIdsEntries.length > 1
+        ? rawAuthorIdsEntries
+        : rawAuthorIdsEntries[0] ?? undefined;
+    const rawSingleAuthorId = formData.get('author_id');
+
+    const normalizedAuthors = normalizeAuthorIds(rawAuthorIdsInput, rawSingleAuthorId);
+    if (normalizedAuthors.invalid.length > 0) {
+      return new Response(
+        JSON.stringify({
+          success: false,
+          message: 'Uno o más identificadores de autor no tienen formato UUID válido.',
+        }),
+        { status: 400, headers: JSON_HEADERS }
+      );
+    }
+
+    const authorCheck = await validateAndFetchAuthorsByIds(normalizedAuthors.ids);
+    if (!authorCheck.valid) {
+      return new Response(
+        JSON.stringify({ success: false, message: authorCheck.message }),
+        { status: 400, headers: JSON_HEADERS }
+      );
+    }
+    const resolvedIds = normalizedAuthors.ids;
+    const resolvedAuthors = authorCheck.authors;
 
     if (!title) {
       return new Response(
@@ -151,6 +202,21 @@ export const POST: APIRoute = async (context) => {
       throw new Error(`Error al registrar la obra: ${insertError.message}`);
     }
 
+    if (resolvedIds.length > 0) {
+      try {
+        await syncEntityAuthors('gallery_authors', 'gallery_id', insertedItem.id, resolvedIds);
+      } catch (bridgeErr: any) {
+        await supabaseAdmin.from('gallery').delete().eq('id', insertedItem.id);
+        if (uploadedStoragePaths.length > 0) {
+          await supabaseAdmin.storage.from(GALLERY_BUCKET).remove(uploadedStoragePaths);
+        }
+        throw new GalleryUploadError(
+          bridgeErr?.message || 'Error al asociar los autores de la obra.',
+          500
+        );
+      }
+    }
+
     await recordAuditLog({
       userEmail: user.email || 'Equipo Galería',
       action: status === 'publicado' ? 'publicó la obra' : 'añadió la obra',
@@ -161,6 +227,7 @@ export const POST: APIRoute = async (context) => {
         category: insertedItem.category,
         status: insertedItem.status,
         imageCount: urls.length,
+        authorIds: resolvedIds,
       },
     });
 
@@ -170,7 +237,11 @@ export const POST: APIRoute = async (context) => {
         message: canToggle
           ? 'Obra registrada exitosamente.'
           : 'Obra guardada como borrador en espera de aprobación.',
-        item: insertedItem,
+        item: {
+          ...insertedItem,
+          author_ids: resolvedIds,
+          authors: resolvedAuthors,
+        },
       }),
       { status: 201, headers: JSON_HEADERS }
     );
@@ -299,6 +370,8 @@ export const PATCH: APIRoute = async (context) => {
       description?: string;
       category?: string;
       images?: string[];
+      author_ids?: string[];
+      author_id?: string | null;
     };
 
     try {
@@ -310,7 +383,7 @@ export const PATCH: APIRoute = async (context) => {
       );
     }
 
-    const { id, status, title, description, category, images } = body;
+    const { id, status, title, description, category, images, author_ids, author_id } = body;
     if (!id) {
       return new Response(
         JSON.stringify({ success: false, message: 'El ID de la obra es requerido.' }),
@@ -318,12 +391,15 @@ export const PATCH: APIRoute = async (context) => {
       );
     }
 
+    const hasAuthorUpdate = author_ids !== undefined || author_id !== undefined;
+
     const isStatusOnly =
       status !== undefined &&
       title === undefined &&
       description === undefined &&
       category === undefined &&
-      images === undefined;
+      images === undefined &&
+      !hasAuthorUpdate;
 
     const isSuperAdmin = Boolean((context.locals as any).isSuperAdmin);
     const canToggle = isSuperAdmin || (await hasPermission(user.id, 'galeria', 'toggle_visibility'));
@@ -431,24 +507,72 @@ export const PATCH: APIRoute = async (context) => {
       updates.image_url = cleanImages[0];
     }
 
-    if (Object.keys(updates).length === 0) {
+    let resolvedIds: string[] = [];
+    if (hasAuthorUpdate) {
+      const normalizedAuthors = normalizeAuthorIds(author_ids, author_id);
+      if (normalizedAuthors.invalid.length > 0) {
+        return new Response(
+          JSON.stringify({
+            success: false,
+            message: 'Uno o más identificadores de autor no tienen formato UUID válido.',
+          }),
+          { status: 400, headers: JSON_HEADERS }
+        );
+      }
+
+      const authorCheck = await validateAndFetchAuthorsByIds(normalizedAuthors.ids);
+      if (!authorCheck.valid) {
+        return new Response(
+          JSON.stringify({ success: false, message: authorCheck.message }),
+          { status: 400, headers: JSON_HEADERS }
+        );
+      }
+      resolvedIds = normalizedAuthors.ids;
+    }
+
+    if (Object.keys(updates).length === 0 && !hasAuthorUpdate) {
       return new Response(
         JSON.stringify({ success: false, message: 'No se enviaron campos para actualizar.' }),
         { status: 400, headers: JSON_HEADERS }
       );
     }
 
-    const { data: updatedItem, error } = await supabaseAdmin
-      .from('gallery')
-      .update(updates)
-      .eq('id', id)
-      .select()
-      .single();
+    let updatedItem: any;
+    if (Object.keys(updates).length > 0) {
+      const { data, error } = await supabaseAdmin
+        .from('gallery')
+        .update(updates)
+        .eq('id', id)
+        .select()
+        .single();
 
-    if (error) {
-      console.error('Error actualizando obra en gallery:', error);
-      throw new Error(`Error al actualizar obra: ${error.message}`);
+      if (error || !data) {
+        console.error('Error actualizando obra en gallery:', error);
+        throw new Error(`Error al actualizar obra: ${error?.message || 'Obra no encontrada'}`);
+      }
+      updatedItem = data;
+    } else {
+      const { data, error } = await supabaseAdmin
+        .from('gallery')
+        .select('*')
+        .eq('id', id)
+        .maybeSingle();
+
+      if (error || !data) {
+        return new Response(
+          JSON.stringify({ success: false, message: 'La obra especificada no existe.' }),
+          { status: 404, headers: JSON_HEADERS }
+        );
+      }
+      updatedItem = data;
     }
+
+    if (hasAuthorUpdate) {
+      await syncEntityAuthors('gallery_authors', 'gallery_id', updatedItem.id, resolvedIds);
+    }
+
+    const authorsMap = await fetchAuthorsMapForEntities('gallery_authors', 'gallery_id', [updatedItem.id]);
+    const hydratedAuthors = authorsMap.get(updatedItem.id) || [];
 
     await recordAuditLog({
       userEmail: user.email || 'Equipo Galería',
@@ -459,11 +583,23 @@ export const PATCH: APIRoute = async (context) => {
         : 'actualizó la obra',
       target: `«${updatedItem.title}»`,
       entityType: 'gallery',
-      details: { id: updatedItem.id, updates },
+      details: {
+        id: updatedItem.id,
+        updates,
+        ...(hasAuthorUpdate ? { authorIds: resolvedIds } : {}),
+      },
     });
 
     return new Response(
-      JSON.stringify({ success: true, message: 'Obra actualizada exitosamente.', item: updatedItem }),
+      JSON.stringify({
+        success: true,
+        message: 'Obra actualizada exitosamente.',
+        item: {
+          ...updatedItem,
+          author_ids: hydratedAuthors.map((a) => a.id),
+          authors: hydratedAuthors,
+        },
+      }),
       { status: 200, headers: JSON_HEADERS }
     );
   } catch (err: any) {

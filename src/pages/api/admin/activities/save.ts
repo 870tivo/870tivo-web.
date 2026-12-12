@@ -10,6 +10,12 @@ import { supabaseAdmin } from '../../../../lib/supabase';
 import { hasPermission } from '../../../../lib/auth';
 import { recordAuditLog } from '../../../../lib/auditLog';
 import type { ActivityCategory, Json } from '../../../../types/database';
+import { normalizeAuthorIds } from '../../../../lib/authorFormat';
+import {
+  fetchAuthorsMapForEntities,
+  syncEntityAuthors,
+  validateAndFetchAuthorsByIds,
+} from '../../../../lib/authorsServer';
 
 export const prerender = false;
 
@@ -189,6 +195,8 @@ export const POST: APIRoute = async (context) => {
       description,
       content,
       tags,
+      author_ids,
+      author_id,
       status,
       is_published,
       metadata,
@@ -274,6 +282,30 @@ export const POST: APIRoute = async (context) => {
         JSON.stringify({ success: false, message: metaValidation.error }),
         { status: 400, headers: JSON_HEADERS }
       );
+    }
+
+    const hasAuthorUpdate = author_ids !== undefined || author_id !== undefined;
+    let resolvedAuthorIds: string[] = [];
+    if (hasAuthorUpdate) {
+      const normalizedAuthors = normalizeAuthorIds(author_ids, author_id);
+      if (normalizedAuthors.invalid.length > 0) {
+        return new Response(
+          JSON.stringify({
+            success: false,
+            message: 'Uno o más identificadores de autor no tienen formato UUID válido.',
+          }),
+          { status: 400, headers: JSON_HEADERS }
+        );
+      }
+
+      const authorCheck = await validateAndFetchAuthorsByIds(normalizedAuthors.ids);
+      if (!authorCheck.valid) {
+        return new Response(
+          JSON.stringify({ success: false, message: authorCheck.message }),
+          { status: 400, headers: JSON_HEADERS }
+        );
+      }
+      resolvedAuthorIds = normalizedAuthors.ids;
     }
 
     // 2. Generar / Sanitizar slug
@@ -442,6 +474,13 @@ export const POST: APIRoute = async (context) => {
         );
       }
 
+      if (hasAuthorUpdate) {
+        await syncEntityAuthors('activity_authors', 'activity_id', updated.id, resolvedAuthorIds);
+      }
+
+      const authorsMap = await fetchAuthorsMapForEntities('activity_authors', 'activity_id', [updated.id]);
+      const hydratedAuthors = authorsMap.get(updated.id) || [];
+
       const auditAction =
         finalStatus === 'archivado'
           ? 'archivó la actividad'
@@ -454,7 +493,13 @@ export const POST: APIRoute = async (context) => {
         action: auditAction,
         target: `«${updated.title}»`,
         entityType: 'activity',
-        details: { id: updated.id, slug: updated.slug, category: updated.category, status: updated.status },
+        details: {
+          id: updated.id,
+          slug: updated.slug,
+          category: updated.category,
+          status: updated.status,
+          ...(hasAuthorUpdate ? { authorIds: resolvedAuthorIds } : {}),
+        },
       });
 
       const successMessage =
@@ -468,7 +513,11 @@ export const POST: APIRoute = async (context) => {
         JSON.stringify({
           success: true,
           message: successMessage,
-          activity: updated,
+          activity: {
+            ...updated,
+            author_ids: hydratedAuthors.map((a) => a.id),
+            authors: hydratedAuthors,
+          },
         }),
         { status: 200, headers: JSON_HEADERS }
       );
@@ -538,12 +587,36 @@ export const POST: APIRoute = async (context) => {
       );
     }
 
+    if (resolvedAuthorIds.length > 0) {
+      try {
+        await syncEntityAuthors('activity_authors', 'activity_id', inserted.id, resolvedAuthorIds);
+      } catch (bridgeErr: any) {
+        await supabaseAdmin.from('activities').delete().eq('id', inserted.id);
+        return new Response(
+          JSON.stringify({
+            success: false,
+            message: bridgeErr?.message || 'Error al asociar los autores de la actividad.',
+          }),
+          { status: 500, headers: JSON_HEADERS }
+        );
+      }
+    }
+
+    const authorsMap = await fetchAuthorsMapForEntities('activity_authors', 'activity_id', [inserted.id]);
+    const hydratedAuthors = authorsMap.get(inserted.id) || [];
+
     await recordAuditLog({
       userEmail: user.email || 'Equipo Editorial',
       action: createStatus === 'archivado' ? 'creó actividad archivada' : 'creó el borrador de actividad',
       target: `«${inserted.title}»`,
       entityType: 'activity',
-      details: { id: inserted.id, slug: inserted.slug, category: inserted.category, status: inserted.status },
+      details: {
+        id: inserted.id,
+        slug: inserted.slug,
+        category: inserted.category,
+        status: inserted.status,
+        authorIds: resolvedAuthorIds,
+      },
     });
 
     const createMessage =
@@ -557,7 +630,11 @@ export const POST: APIRoute = async (context) => {
       JSON.stringify({
         success: true,
         message: createMessage,
-        activity: inserted,
+        activity: {
+          ...inserted,
+          author_ids: hydratedAuthors.map((a) => a.id),
+          authors: hydratedAuthors,
+        },
       }),
       { status: 201, headers: JSON_HEADERS }
     );

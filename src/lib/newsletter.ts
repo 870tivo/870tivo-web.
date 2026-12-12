@@ -1,5 +1,6 @@
 import { supabaseAdmin } from './supabase';
 import { createGmailTransporter, getGmailCredentials, getSiteUrl } from './mailer';
+import { formatAuthorsList } from './authorFormat';
 
 export interface PublishAlertPayload {
   title: string;
@@ -7,7 +8,17 @@ export interface PublishAlertPayload {
   subtitle?: string | null;
   category?: string | null;
   author?: string | null;
+  authors?: Array<string | { name: string }> | null;
   coverImage?: string | null;
+}
+
+function escapeEmailHtml(value: string): string {
+  return value
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
 }
 
 /**
@@ -16,7 +27,14 @@ export interface PublishAlertPayload {
 export function buildPublicationEmailTemplate(payload: PublishAlertPayload): string {
   const siteUrl = getSiteUrl();
   const postUrl = `${siteUrl}/blog/${payload.slug}`;
-  const authorName = payload.author?.trim() || 'Colectivo 870';
+  const formattedAuthors =
+    Array.isArray(payload.authors) && payload.authors.length > 0
+      ? formatAuthorsList(payload.authors, '')
+      : '';
+  const authorName = formattedAuthors || payload.author?.trim() || 'Colectivo 870';
+  const safeTitle = escapeEmailHtml(payload.title);
+  const safeAuthorName = escapeEmailHtml(authorName);
+  const safeSubtitle = payload.subtitle ? escapeEmailHtml(payload.subtitle) : '';
   const categoryBadge = payload.category?.toUpperCase() || 'EDITORIAL';
   const logoBase64 = `${siteUrl}/logo.png`;
 
@@ -26,7 +44,7 @@ export function buildPublicationEmailTemplate(payload: PublishAlertPayload): str
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>${payload.title} · 870tivo</title>
+  <title>${safeTitle} · 870tivo</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=Playfair+Display:ital,wght@0,400;0,600;0,700;1,400&display=swap" rel="stylesheet">
@@ -137,9 +155,9 @@ export function buildPublicationEmailTemplate(payload: PublishAlertPayload): str
 
     <div class="body-content">
       <div class="tag" style="margin-bottom: 8px;">Nueva Publicación</div>
-      <h1>${payload.title}</h1>
-      <div class="author-meta">Por ${authorName}</div>
-      ${payload.subtitle ? `<p class="subtitle">${payload.subtitle}</p>` : ''}
+      <h1>${safeTitle}</h1>
+      <div class="author-meta">Por ${safeAuthorName}</div>
+      ${safeSubtitle ? `<p class="subtitle">${safeSubtitle}</p>` : ''}
 
       <div class="btn-container">
         <a href="${postUrl}" class="btn" target="_blank" rel="noopener noreferrer">

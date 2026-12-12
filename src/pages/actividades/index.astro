@@ -8,6 +8,8 @@
 import BaseLayout from '../../layouts/BaseLayout.astro';
 import ActivityCard from '../../components/actividades/ActivityCard.astro';
 import { supabase } from '../../lib/supabase';
+import { fetchAuthorsMapForEntities } from '../../lib/authorsServer';
+import type { AuthorSummary } from '../../lib/authorFormat';
 import type { ActivityRow, ActivityCategory } from '../../types/database';
 import { ACTIVITY_CATEGORIES } from '../../types/database';
 import { Calendar, Filter, Sparkles } from 'lucide-astro';
@@ -93,9 +95,23 @@ const FALLBACK_ACTIVITIES: ActivityRow[] = [
   },
 ];
 
-const activities: ActivityRow[] = (rawActivities && rawActivities.length > 0)
+const hasDbActivities = Boolean(rawActivities && rawActivities.length > 0);
+const baseActivities: ActivityRow[] = hasDbActivities
   ? (rawActivities as ActivityRow[])
   : FALLBACK_ACTIVITIES;
+
+const activityAuthorsMap = hasDbActivities
+  ? await fetchAuthorsMapForEntities(
+      'activity_authors',
+      'activity_id',
+      baseActivities.map((a) => a.id)
+    )
+  : new Map<string, AuthorSummary[]>();
+
+const activities = baseActivities.map((a) => ({
+  ...a,
+  authors: activityAuthorsMap.get(a.id) || [],
+}));
 
 // Categorías disponibles
 const categoryKeys: ActivityCategory[] = ['ciclos-cine', 'club-lectura', 'talleres', 'encuentros'];

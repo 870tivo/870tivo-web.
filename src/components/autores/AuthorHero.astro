@@ -16,6 +16,7 @@ interface Props {
   socialLinks?: Json | null;
   worksCount?: number;
   galleryCount?: number;
+  activitiesCount?: number;
   memberSince?: string;
 }
 
@@ -28,6 +29,7 @@ const {
   socialLinks,
   worksCount = 0,
   galleryCount = 0,
+  activitiesCount = 0,
   memberSince,
 } = Astro.props;
 
@@ -338,6 +340,17 @@ if (socialLinks && typeof socialLinks === 'object') {
               </span>
               <span class="text-brand-muted uppercase tracking-widest text-[11px] font-semibold">
                 {galleryCount === 1 ? 'Obra en Galería' : 'Obras en Galería'}
+              </span>
+            </div>
+          )}
+
+          {activitiesCount > 0 && (
+            <div class="flex items-center gap-2">
+              <span class="font-serif text-xl sm:text-2xl font-bold text-brand-ink dark:text-white">
+                {activitiesCount}
+              </span>
+              <span class="text-brand-muted uppercase tracking-widest text-[11px] font-semibold">
+                {activitiesCount === 1 ? 'Actividad' : 'Actividades'}
               </span>
             </div>
           )}

@@ -1,13 +1,12 @@
 ---
 import AdminLayout from '../../../layouts/AdminLayout.astro';
 import AdminFloatingAction from '../../../components/admin/AdminFloatingAction.astro';
-import { getAllRoles, isUserAdminOrHasAccess } from '../../../lib/auth';
+import { getAllRoles, isSuperAdminRole, isUserAdminOrHasAccess } from '../../../lib/auth';
 import Button from '../../../components/common/Button.astro';
 import Card from '../../../components/common/Card.astro';
 import Modal from '../../../components/common/Modal.astro';
 import { SYSTEM_MODULES_CONFIG } from '../../../types/roles';
 
-const SUPER_ADMIN_NAME = 'Super Administrador';
 const ADMIN_BASE = '/2416f50b-da02-4a5b-86a8-61ae470ed3bd';
 
 // 1. SSR Auth & RBAC Guard (Defense in Depth)
@@ -23,9 +22,9 @@ if (!isUserAdminOrHasAccess(role, permissions)) {
 }
 
 // 2. Solo un Super Administrador puede ver el rol Super Administrador (el servidor lo vuelve a validar)
-const currentUserIsSuperAdmin = Boolean(Astro.locals.isSuperAdmin || role?.name === SUPER_ADMIN_NAME);
+const currentUserIsSuperAdmin = Boolean(Astro.locals.isSuperAdmin || isSuperAdminRole(role));
 const allRoles = await getAllRoles();
-const roles = currentUserIsSuperAdmin ? allRoles : allRoles.filter((r) => r.name !== SUPER_ADMIN_NAME);
+const roles = currentUserIsSuperAdmin ? allRoles : allRoles.filter((r) => !isSuperAdminRole(r));
 const totalRoles = roles.length;
 const totalUsersWithRoles = roles.reduce((acc, r) => acc + (r.user_count || 0), 0);
 
@@ -169,7 +168,7 @@ function getRolePerms(p: unknown): PermsMap {
   <!-- Roles: tarjetas compactas -->
   <div class="space-y-2.5 mb-8">
     {roles.map((r) => {
-      const isSuperAdmin = r.name === SUPER_ADMIN_NAME;
+      const isSuperAdmin = isSuperAdminRole(r);
       const perms = getRolePerms(r.permissions);
 
       return (
@@ -202,34 +201,48 @@ function getRolePerms(p: unknown): PermsMap {
                     <span class="font-mono tabular-nums">{r.user_count || 0}</span> usuario(s)
                   </span>
                 </div>
-                <p class="admin-meta text-neutral-500 dark:text-slate-400 truncate">
-                  {r.description || 'Sin descripción asignada.'}
-                </p>
+                {!isSuperAdmin && (
+                  <p class="admin-meta text-neutral-500 dark:text-slate-400 truncate">
+                    {r.description || 'Sin descripción asignada.'}
+                  </p>
+                )}
               </div>
             </div>
 
             <div class="flex items-center gap-2 self-end sm:self-center shrink-0">
-              <Button variant="secondary" size="sm" class="edit-role-btn" data-role-id={r.id}>
-                <svg class="w-3.5 h-3.5 text-editorial-primary" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                  <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z" />
-                </svg>
-                <span>Editar Permisos</span>
-              </Button>
-
-              {!isSuperAdmin && (
-                <button 
-                  type="button" 
-                  class="delete-role-btn p-1.5 rounded-xl text-neutral-400 dark:text-slate-400 hover:text-red-500 dark:hover:text-red-400 hover:bg-red-500/10 border border-transparent hover:border-red-500/20 cursor-pointer transition-colors"
-                  data-role-id={r.id}
-                  data-role-name={r.name}
-                  data-user-count={r.user_count || 0}
-                  title="Eliminar rol"
-                  aria-label={`Eliminar rol ${r.name}`}
+              {isSuperAdmin ? (
+                <span
+                  class="admin-status-pill inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl bg-[#FAF6F0] dark:bg-[#181818] text-neutral-600 dark:text-slate-300 border border-[#E5DFD5] dark:border-[#282828] select-none"
+                  title="El rol Super Administrador es inmutable y siempre conserva todos los permisos del sistema."
                 >
-                  <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
+                  <svg class="w-3.5 h-3.5 text-editorial-primary shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z" />
                   </svg>
-                </button>
+                  <span>Inmutable</span>
+                </span>
+              ) : (
+                <>
+                  <Button variant="secondary" size="sm" class="edit-role-btn" data-role-id={r.id}>
+                    <svg class="w-3.5 h-3.5 text-editorial-primary" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                      <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z" />
+                    </svg>
+                    <span>Editar Permisos</span>
+                  </Button>
+
+                  <button 
+                    type="button" 
+                    class="delete-role-btn p-1.5 rounded-xl text-neutral-400 dark:text-slate-400 hover:text-red-500 dark:hover:text-red-400 hover:bg-red-500/10 border border-transparent hover:border-red-500/20 cursor-pointer transition-colors"
+                    data-role-id={r.id}
+                    data-role-name={r.name}
+                    data-user-count={r.user_count || 0}
+                    title="Eliminar rol"
+                    aria-label={`Eliminar rol ${r.name}`}
+                  >
+                    <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                      <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
+                    </svg>
+                  </button>
+                </>
               )}
             </div>
           </div>
@@ -241,7 +254,7 @@ function getRolePerms(p: unknown): PermsMap {
                 <svg class="w-4 h-4 shrink-0 text-[#2F4B3A] dark:text-emerald-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                   <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z" />
                 </svg>
-                Acceso total e irrestricto a todos los módulos del sistema.
+                {r.description || 'Acceso total e irrestricto a todos los módulos y operaciones del sistema.'}
               </p>
             ) : (
               <div class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-2">
@@ -524,6 +537,11 @@ function getRolePerms(p: unknown): PermsMap {
   const saveBtnText = document.getElementById('saveRoleBtnText');
   const presetHintText = document.getElementById('presetHintText');
 
+  const SUPER_ADMIN_ROLE_NAMES = new Set(['super administrador', 'superadmin']);
+  function isSuperAdminName(name?: string | null): boolean {
+    return SUPER_ADMIN_ROLE_NAMES.has((name || '').trim().toLowerCase());
+  }
+
   function setPresetHint(text: string) {
     if (presetHintText) {
       presetHintText.textContent = text;
@@ -533,13 +551,20 @@ function getRolePerms(p: unknown): PermsMap {
   function openModal(isEdit = false, roleData?: Role) {
     if (!modal || !modalCard) return;
 
+    if (isEdit && roleData && isSuperAdminName(roleData.name)) {
+      showAdminToast(
+        'El rol Super Administrador es inmutable y siempre conserva todos los permisos del sistema.',
+        'warning'
+      );
+      return;
+    }
+
     if (isEdit && roleData) {
       if (modalTitle) modalTitle.textContent = `Editar Rol: ${roleData.name}`;
       if (roleIdInput) roleIdInput.value = roleData.id;
       if (roleNameInput) {
         roleNameInput.value = roleData.name;
-        // Don't allow changing the system Super Admin name
-        roleNameInput.disabled = roleData.name === 'Super Administrador';
+        roleNameInput.disabled = false;
       }
       if (roleDescInput) roleDescInput.value = roleData.description || '';
       if (saveBtnText) saveBtnText.textContent = 'Actualizar Rol';
@@ -691,6 +716,14 @@ function getRolePerms(p: unknown): PermsMap {
     if (!name) {
       showAdminToast('Por favor ingresa un nombre para el rol.', 'warning');
       roleNameInput.focus();
+      return;
+    }
+
+    if (isSuperAdminName(name)) {
+      showAdminToast(
+        'El rol Super Administrador es inmutable y no puede crearse ni editarse desde este formulario.',
+        'warning'
+      );
       return;
     }
 

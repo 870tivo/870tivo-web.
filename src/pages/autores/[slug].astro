@@ -8,9 +8,12 @@
 import BaseLayout from '../../layouts/BaseLayout.astro';
 import AuthorHero from '../../components/autores/AuthorHero.astro';
 import AuthorWorksGrid from '../../components/autores/AuthorWorksGrid.astro';
-import { supabase } from '../../lib/supabase';
+import { supabaseAdmin } from '../../lib/supabase';
+import { fetchEntityIdsByAuthor } from '../../lib/authorsServer';
 import type { AuthorRow } from '../../types/database';
 import type { SupabasePost } from '../../types/posts';
+import type { GalleryItem } from '../../types/gallery';
+import type { ActivityWithAuthors } from '../../types/activities';
 
 export const prerender = false;
 
@@ -23,7 +26,7 @@ if (!slug) {
 // 1. Consultar autor en Supabase por slug
 let author: AuthorRow | null = null;
 
-const { data: authorBySlug } = await supabase
+const { data: authorBySlug } = await supabaseAdmin
   .from('authors')
   .select('*')
   .eq('slug', slug)
@@ -35,7 +38,7 @@ if (authorBySlug) {
   // Búsqueda de respaldo por UUID en caso de navegación con ID legado
   const isUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(slug);
   if (isUuid) {
-    const { data: authorById } = await supabase
+    const { data: authorById } = await supabaseAdmin
       .from('authors')
       .select('*')
       .eq('id', slug)
@@ -55,42 +58,85 @@ if (!author) {
   Astro.response.status = 404;
 }
 
-// 2. Si el autor existe, consultar sus publicaciones en `public.posts`
+// 2. Si el autor existe, consultar sus participaciones en Blog, Galería y Actividades (sin duplicados)
 let authorPosts: SupabasePost[] = [];
-let galleryCount = 0;
+let authorGallery: GalleryItem[] = [];
+let authorActivities: ActivityWithAuthors[] = [];
 
 if (author) {
-  // A. Publicaciones vinculadas por author_id
-  const { data: postsById } = await supabase
-    .from('posts')
-    .select('id, title, slug, subtitle, category, author, author_social_url, cover_image, read_time, created_at')
-    .eq('status', 'publicado')
-    .eq('author_id', author.id)
-    .order('created_at', { ascending: false });
+  const [bridgePostIds, bridgeGalleryIds, bridgeActivityIds] = await Promise.all([
+    fetchEntityIdsByAuthor('post_authors', 'post_id', author.id),
+    fetchEntityIdsByAuthor('gallery_authors', 'gallery_id', author.id),
+    fetchEntityIdsByAuthor('activity_authors', 'activity_id', author.id),
+  ]);
 
-  // B. Publicaciones vinculadas por coincidencia de nombre
-  const { data: postsByName } = await supabase
-    .from('posts')
-    .select('id, title, slug, subtitle, category, author, author_social_url, cover_image, read_time, created_at')
-    .eq('status', 'publicado')
-    .ilike('author', author.name)
-    .order('created_at', { ascending: false });
+  // A. Blog: post_authors + fallback legacy por nombre en posts.author
+  const postSelect = 'id, title, slug, subtitle, category, author, author_social_url, cover_image, read_time, created_at';
+  const [postsByNameRes, postsByBridgeRes] = await Promise.all([
+    supabaseAdmin
+      .from('posts')
+      .select(postSelect)
+      .eq('status', 'publicado')
+      .ilike('author', author.name)
+      .order('created_at', { ascending: false }),
+    bridgePostIds.length > 0
+      ? supabaseAdmin
+          .from('posts')
+          .select(postSelect)
+          .eq('status', 'publicado')
+          .in('id', bridgePostIds)
+          .order('created_at', { ascending: false })
+      : Promise.resolve({ data: [] as any[], error: null }),
+  ]);
 
-  // Unificar y deduplicar por ID
-  const map = new Map<string, SupabasePost>();
-  for (const post of (postsById || [])) {
-    map.set(post.id, post as SupabasePost);
+  const postMap = new Map<string, SupabasePost>();
+  for (const post of (postsByBridgeRes.data || [])) {
+    postMap.set(post.id, post as SupabasePost);
   }
-  for (const post of (postsByName || [])) {
-    map.set(post.id, post as SupabasePost);
+  for (const post of (postsByNameRes.data || [])) {
+    postMap.set(post.id, post as SupabasePost);
   }
 
-  authorPosts = Array.from(map.values()).sort(
+  authorPosts = Array.from(postMap.values()).sort(
     (a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime()
   );
 
-  // C. `public.gallery` no posee columna `artist` en el esquema actual; se mantiene galleryCount en 0.
-  galleryCount = 0;
+  // B. Galería: gallery_authors -> public.gallery (solo status = 'publicado')
+  if (bridgeGalleryIds.length > 0) {
+    const { data: galData } = await supabaseAdmin
+      .from('gallery')
+      .select('id, title, description, image_url, images, category, status, created_at')
+      .eq('status', 'publicado')
+      .in('id', bridgeGalleryIds)
+      .order('created_at', { ascending: false });
+
+    const galMap = new Map<string, GalleryItem>();
+    for (const item of (galData || [])) {
+      galMap.set(item.id, item as GalleryItem);
+    }
+    authorGallery = Array.from(galMap.values()).sort(
+      (a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime()
+    );
+  }
+
+  // C. Actividades: activity_authors -> public.activities (solo publicadas)
+  if (bridgeActivityIds.length > 0) {
+    const { data: actData } = await supabaseAdmin
+      .from('activities')
+      .select('*')
+      .eq('status', 'publicado')
+      .eq('is_published', true)
+      .in('id', bridgeActivityIds)
+      .order('event_date', { ascending: false });
+
+    const actMap = new Map<string, ActivityWithAuthors>();
+    for (const act of (actData || [])) {
+      actMap.set(act.id, act as ActivityWithAuthors);
+    }
+    authorActivities = Array.from(actMap.values()).sort(
+      (a, b) => new Date(b.event_date).getTime() - new Date(a.event_date).getTime()
+    );
+  }
 }
 
 const pageTitle = author
@@ -117,12 +163,15 @@ const pageDescription = author?.bio
             socialUrl={author.social_url}
             socialLinks={author.social_links}
             worksCount={authorPosts.length}
-            galleryCount={galleryCount}
+            galleryCount={authorGallery.length}
+            activitiesCount={authorActivities.length}
             memberSince={author.created_at}
           />
 
           <AuthorWorksGrid
             posts={authorPosts}
+            galleryItems={authorGallery}
+            activities={authorActivities}
             authorName={author.name}
           />
         </>

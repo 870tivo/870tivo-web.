@@ -9,6 +9,8 @@ import BaseLayout from '../../layouts/BaseLayout.astro';
 import ActivityCard from '../../components/actividades/ActivityCard.astro';
 import ContactEmail from '../../components/common/ContactEmail.astro';
 import { supabase } from '../../lib/supabase';
+import { fetchAuthorsMapForEntities } from '../../lib/authorsServer';
+import type { AuthorSummary } from '../../lib/authorFormat';
 import type { ActivityRow } from '../../types/database';
 import { ACTIVITY_CATEGORIES } from '../../types/database';
 import {
@@ -22,6 +24,7 @@ import {
   ExternalLink,
   Mail,
   Check,
+  Users,
 } from 'lucide-astro';
 import { renderEditorialMarkdown } from '../../lib/markdownRenderer';
 import { parseVideoEmbedUrl } from '../../lib/videoEmbed';
@@ -152,8 +155,9 @@ if (!activity) {
   Astro.response.status = 404;
 }
 
-// ── 2. Consultar otras actividades recomendadas ─────────────────────────────
-let relatedActivities: ActivityRow[] = [];
+// ── 2. Consultar otras actividades recomendadas y autores acreditados ──────
+let activityAuthors: AuthorSummary[] = [];
+let relatedActivities: Array<ActivityRow & { authors?: AuthorSummary[] }> = [];
 
 if (activity) {
   const { data: relatedData } = await supabase
@@ -165,11 +169,30 @@ if (activity) {
     .order('event_date', { ascending: true })
     .limit(3);
 
-  if (relatedData && relatedData.length > 0) {
-    relatedActivities = relatedData as ActivityRow[];
-  } else {
-    relatedActivities = FALLBACK_ACTIVITIES.filter((a) => a.slug !== activity?.slug).slice(0, 3);
+  const baseRelated: ActivityRow[] =
+    relatedData && relatedData.length > 0
+      ? (relatedData as ActivityRow[])
+      : FALLBACK_ACTIVITIES.filter((a) => a.slug !== activity?.slug).slice(0, 3);
+
+  const realActivityIds = [
+    ...(dbActivity ? [activity.id] : []),
+    ...(relatedData ? baseRelated.map((r) => r.id) : []),
+  ];
+
+  const authorsMap = await fetchAuthorsMapForEntities(
+    'activity_authors',
+    'activity_id',
+    realActivityIds
+  );
+
+  if (dbActivity) {
+    activityAuthors = authorsMap.get(activity.id) || [];
   }
+
+  relatedActivities = baseRelated.map((rel) => ({
+    ...rel,
+    authors: authorsMap.get(rel.id) || [],
+  }));
 }
 
 // ── Formateo de fechas y horas ──────────────────────────────────────────────
@@ -392,6 +415,26 @@ const coverSrc = activity?.cover_url || '/assets/logo/870.jpeg';
                 <MapPin class="w-4 h-4 text-brand-orange/80 dark:text-brand-mustard/80 shrink-0" />
                 <span>{activity.location}</span>
               </div>
+
+              {/* Autores / Facilitadores */}
+              {activityAuthors.length > 0 && (
+                <div class="inline-flex items-center gap-2 text-brand-muted dark:text-brand-darkMuted">
+                  <Users class="w-4 h-4 text-brand-orange/80 dark:text-brand-mustard/80 shrink-0" />
+                  <span>
+                    {activityAuthors.map((a, idx) => (
+                      <>
+                        {idx > 0 && (idx === activityAuthors.length - 1 ? ' y ' : ', ')}
+                        <a
+                          href={`/autores/${a.slug || a.id}`}
+                          class="font-medium text-brand-ink dark:text-brand-darkInk hover:text-brand-orange dark:hover:text-brand-mustard transition-colors"
+                        >
+                          {a.name}
+                        </a>
+                      </>
+                    ))}
+                  </span>
+                </div>
+              )}
             </div>
           </div>
         </header>
@@ -504,6 +547,27 @@ const coverSrc = activity?.cover_url || '/assets/logo/870.jpeg';
                       {categoryMeta?.label} ({categoryMeta?.tagline})
                     </dd>
                   </div>
+
+                  {activityAuthors.length > 0 && (
+                    <div>
+                      <dt class="text-brand-muted dark:text-brand-darkMuted uppercase tracking-wider font-semibold mb-1">
+                        Autoría / Facilitación
+                      </dt>
+                      <dd class="text-sm text-brand-ink/90 dark:text-brand-darkInk/90 leading-relaxed">
+                        {activityAuthors.map((a, idx) => (
+                          <>
+                            {idx > 0 && (idx === activityAuthors.length - 1 ? ' y ' : ', ')}
+                            <a
+                              href={`/autores/${a.slug || a.id}`}
+                              class="font-medium text-brand-orange dark:text-brand-mustard hover:underline"
+                            >
+                              {a.name}
+                            </a>
+                          </>
+                        ))}
+                      </dd>
+                    </div>
+                  )}
 
                   {specializedDetails.map((detail) => (
                     <div>

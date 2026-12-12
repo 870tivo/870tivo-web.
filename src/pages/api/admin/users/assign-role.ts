@@ -134,7 +134,19 @@ export const POST: APIRoute = async ({ request, locals }) => {
       );
     }
 
-    // Validación B: Solo un Super Administrador puede asignar roles administrativos reservados (Super Administrador / Administrador)
+    // Validación B: El rol Super Administrador es único del sistema y nunca puede asignarse (incluso por un Super Admin)
+    if (isSuperAdminRole(targetRole)) {
+      return new Response(
+        JSON.stringify({
+          success: false,
+          message:
+            'Acceso denegado: El rol «Super Administrador» es un rol único del sistema y no puede asignarse a otros usuarios.',
+        }),
+        { status: 403, headers: { 'Content-Type': 'application/json' } }
+      );
+    }
+
+    // Validación C: Solo un Super Administrador puede asignar roles administrativos reservados (Administrador)
     if (!requesterIsSuperAdmin && isReservedAdminRoleName(targetRole.name)) {
       return new Response(
         JSON.stringify({ 

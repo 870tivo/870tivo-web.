@@ -11,6 +11,7 @@ export const prerender = false;
 import BaseLayout from '../../layouts/BaseLayout.astro';
 import { supabaseAdmin } from '../../lib/supabase';
 import { extractDistinctCategories } from '../../lib/categories';
+import { fetchAuthorsMapForEntities } from '../../lib/authorsServer';
 import { getGalleryImages, type GalleryItem } from '../../types/gallery';
 import { ChevronLeft, ChevronRight, Maximize2, X } from 'lucide-astro';
 
@@ -37,6 +38,22 @@ try {
     if (!legacyError && legacyData) {
       items = legacyData as GalleryItem[];
     }
+  }
+
+  if (items.length > 0) {
+    const authorsMap = await fetchAuthorsMapForEntities(
+      'gallery_authors',
+      'gallery_id',
+      items.map((item) => item.id)
+    );
+    items = items.map((item) => {
+      const authors = authorsMap.get(item.id) || [];
+      return {
+        ...item,
+        authors,
+        author_ids: authors.map((a) => a.id),
+      };
+    });
   }
 } catch (err) {
   console.error('[galeria/index.astro] Error consultando public.gallery:', err);
@@ -131,6 +148,7 @@ function formatDate(dateStr: string) {
               const itemImages = getGalleryImages(item);
               const hasMultiple = itemImages.length > 1;
               const formattedDate = formatDate(item.created_at);
+              const itemAuthors = item.authors || [];
 
               return (
                 <article
@@ -140,6 +158,9 @@ function formatDate(dateStr: string) {
                   data-description={item.description || ''}
                   data-date={formattedDate}
                   data-images={JSON.stringify(itemImages)}
+                  data-authors={JSON.stringify(
+                    itemAuthors.map((a) => ({ name: a.name, slug: a.slug || a.id }))
+                  )}
                 >
                   <!-- Carrusel / Visor de Imagen -->
                   <div class="relative aspect-[4/3] bg-zinc-100 dark:bg-zinc-900 overflow-hidden">
@@ -226,8 +247,25 @@ function formatDate(dateStr: string) {
                     </div>
 
                     {item.description && (
-                      <p class="font-sans text-xs sm:text-sm text-[#78716A] dark:text-zinc-400 line-clamp-3 leading-relaxed mb-4">
+                      <p class="font-sans text-xs sm:text-sm text-[#78716A] dark:text-zinc-400 line-clamp-3 leading-relaxed mb-3">
                         {item.description}
+                      </p>
+                    )}
+
+                    {itemAuthors.length > 0 && (
+                      <p class="font-sans text-xs text-[#78716A] dark:text-zinc-400 mb-3 leading-snug">
+                        <span class="text-[#78716A]/80 dark:text-zinc-500">por </span>
+                        {itemAuthors.map((a, idx) => (
+                          <>
+                            {idx > 0 && (idx === itemAuthors.length - 1 ? ' y ' : ', ')}
+                            <a
+                              href={`/autores/${a.slug || a.id}`}
+                              class="font-medium text-brand-ink dark:text-zinc-200 hover:text-[#E4572E] dark:hover:text-[#E4572E] transition-colors"
+                            >
+                              {a.name}
+                            </a>
+                          </>
+                        ))}
                       </p>
                     )}
 
@@ -320,6 +358,7 @@ function formatDate(dateStr: string) {
             <span id="publicLightboxDate" class="font-sans text-xs text-[#78716A] dark:text-zinc-500"></span>
           </div>
           <h3 id="publicLightboxTitle" class="font-serif text-2xl sm:text-3xl font-bold text-brand-ink dark:text-white leading-tight"></h3>
+          <div id="publicLightboxAuthors" class="hidden font-sans text-xs sm:text-sm text-[#78716A] dark:text-zinc-400"></div>
           <p id="publicLightboxDescription" class="font-sans text-sm text-[#78716A] dark:text-zinc-300 leading-relaxed whitespace-pre-line"></p>
         </div>
       </div>
@@ -465,6 +504,7 @@ function formatDate(dateStr: string) {
   const lightboxCategory = document.getElementById('publicLightboxCategory');
   const lightboxDate = document.getElementById('publicLightboxDate');
   const lightboxTitle = document.getElementById('publicLightboxTitle');
+  const lightboxAuthors = document.getElementById('publicLightboxAuthors');
   const lightboxDescription = document.getElementById('publicLightboxDescription');
 
   let lbImages: string[] = [];
@@ -558,6 +598,41 @@ function formatDate(dateStr: string) {
     if (lightboxCategory) lightboxCategory.textContent = category;
     if (lightboxDate) lightboxDate.textContent = date;
     if (lightboxTitle) lightboxTitle.textContent = title;
+    if (lightboxAuthors) {
+      lightboxAuthors.innerHTML = '';
+      let parsedAuthors: Array<{ name: string; slug: string }> = [];
+      try {
+        const raw = JSON.parse(card.dataset.authors || '[]');
+        if (Array.isArray(raw)) {
+          parsedAuthors = raw.filter(
+            (a) => a && typeof a.name === 'string' && typeof a.slug === 'string' && a.name.trim()
+          );
+        }
+      } catch {
+        parsedAuthors = [];
+      }
+
+      if (parsedAuthors.length > 0) {
+        const prefix = document.createElement('span');
+        prefix.textContent = 'por ';
+        lightboxAuthors.appendChild(prefix);
+
+        parsedAuthors.forEach((a, idx) => {
+          if (idx > 0) {
+            const sep = document.createTextNode(idx === parsedAuthors.length - 1 ? ' y ' : ', ');
+            lightboxAuthors.appendChild(sep);
+          }
+          const link = document.createElement('a');
+          link.href = `/autores/${encodeURIComponent(a.slug)}`;
+          link.textContent = a.name;
+          link.className = 'font-semibold text-[#E4572E] hover:underline';
+          lightboxAuthors.appendChild(link);
+        });
+        lightboxAuthors.classList.remove('hidden');
+      } else {
+        lightboxAuthors.classList.add('hidden');
+      }
+    }
     if (lightboxDescription) {
       lightboxDescription.textContent = description;
       lightboxDescription.classList.toggle('hidden', !description);

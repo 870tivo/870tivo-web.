@@ -14,13 +14,17 @@
 import AdminLayout from '../../../layouts/AdminLayout.astro';
 import AdminFloatingAction from '../../../components/admin/AdminFloatingAction.astro';
 import ActivityEditorModal from '../../../components/admin/ActivityEditorModal.astro';
+import CreateAuthorModal from '../../../components/admin/CreateAuthorModal.astro';
 import Card from '../../../components/common/Card.astro';
 import Button from '../../../components/common/Button.astro';
 import Pagination from '../../../components/common/Pagination.astro';
 import SearchInput from '../../../components/common/SearchInput.astro';
 import { supabaseAdmin } from '../../../lib/supabase';
 import { hasPermission } from '../../../lib/auth';
-import type { ActivityCategory, ActivityRow } from '../../../types/database';
+import { formatAuthorsCompact } from '../../../lib/authorFormat';
+import { canManageAuthors, fetchAuthorsMapForEntities } from '../../../lib/authorsServer';
+import type { ActivityCategory } from '../../../types/database';
+import type { ActivityWithAuthors } from '../../../types/activities';
 import { ACTIVITY_CATEGORIES } from '../../../types/database';
 
 export const prerender = false;
@@ -42,6 +46,7 @@ const canUpdate = isSuperAdmin || (await hasPermission(user.id, 'actividades', '
 const canDelete = isSuperAdmin || (await hasPermission(user.id, 'actividades', 'delete'));
 const canToggleVisibility =
   isSuperAdmin || (await hasPermission(user.id, 'actividades', 'toggle_visibility'));
+const canCreateAuthors = await canManageAuthors(user.id, isSuperAdmin);
 
 // 3. Parámetros de URL para SSR (filtros, búsqueda, paginación y deep-links desde Dashboard)
 const validCategories = new Set<string>(['todas', 'ciclos-cine', 'club-lectura', 'talleres', 'encuentros']);
@@ -72,10 +77,10 @@ const shouldAutoOpenNew = Astro.url.searchParams.get('new') === '1' && canCreate
 const editSlugParam = (Astro.url.searchParams.get('edit') || '').trim();
 
 // 4. Consultas reales a Supabase (sin FALLBACK_ACTIVITIES)
-let activities: ActivityRow[] = [];
+let activities: ActivityWithAuthors[] = [];
 let totalFiltered = 0;
 let dbErrorMessage = '';
-let initialEditActivity: ActivityRow | null = null;
+let initialEditActivity: ActivityWithAuthors | null = null;
 
 const counts = {
   todas: 0,
@@ -147,7 +152,7 @@ if (canRead) {
     if (pageErr) {
       dbErrorMessage = pageErr.message;
     } else {
-      activities = (pageRows as ActivityRow[]) || [];
+      activities = (pageRows as ActivityWithAuthors[]) || [];
       totalFiltered = filteredCount ?? activities.length;
     }
 
@@ -163,8 +168,37 @@ if (canRead) {
           .eq('slug', editSlugParam)
           .maybeSingle();
         if (targetRow) {
-          initialEditActivity = targetRow as ActivityRow;
+          initialEditActivity = targetRow as ActivityWithAuthors;
         }
+      }
+    }
+
+    // 4.4 Hidratar múltiples autores desde activity_authors
+    const allActivityIds = [
+      ...activities.map((a) => a.id),
+      ...(initialEditActivity ? [initialEditActivity.id] : []),
+    ];
+    if (allActivityIds.length > 0) {
+      const authorsMap = await fetchAuthorsMapForEntities(
+        'activity_authors',
+        'activity_id',
+        allActivityIds
+      );
+      activities = activities.map((act) => {
+        const actAuthors = authorsMap.get(act.id) || [];
+        return {
+          ...act,
+          authors: actAuthors,
+          author_ids: actAuthors.map((a) => a.id),
+        };
+      });
+      if (initialEditActivity) {
+        const initAuthors = authorsMap.get(initialEditActivity.id) || [];
+        initialEditActivity = {
+          ...initialEditActivity,
+          authors: initAuthors,
+          author_ids: initAuthors.map((a) => a.id),
+        };
       }
     }
   } catch (err: any) {
@@ -572,6 +606,7 @@ const hasActiveFilters =
                     <tr class="border-b border-[#E5DFD5] dark:border-[#282828] bg-[#FAF6F0] dark:bg-[#141414] text-[#78716A] dark:text-neutral-400 admin-table-head">
                       <th scope="col" class="py-3.5 px-3 xl:px-4">Actividad</th>
                       <th scope="col" class="py-3.5 px-2.5 xl:px-3.5 whitespace-nowrap">Categoría</th>
+                      <th scope="col" class="py-3.5 px-2.5 xl:px-3.5 whitespace-nowrap">Autores</th>
                       <th scope="col" class="py-3.5 px-2.5 xl:px-3.5 whitespace-nowrap">Fecha & Lugar</th>
                       <th scope="col" class="py-3.5 px-2.5 xl:px-3.5 whitespace-nowrap">Estado & Visibilidad</th>
                       <th scope="col" class="py-3.5 px-3 xl:px-4 text-right whitespace-nowrap">Acciones</th>
@@ -584,6 +619,8 @@ const hasActiveFilters =
                       const isPublished = act.is_published && act.status === 'publicado';
                       const isArchived = act.status === 'archivado';
                       const dt = formatDateTimeColombia(act.event_date);
+                      const actAuthors = act.authors || [];
+                      const compactAuthors = formatAuthorsCompact(actAuthors, '—');
 
                       return (
                         <tr
@@ -633,6 +670,24 @@ const hasActiveFilters =
                             <span class={`inline-flex items-center px-2.5 py-0.5 rounded-full admin-badge border ${meta.badgeClass}`}>
                               {meta.label}
                             </span>
+                          </td>
+
+                          <!-- Autores -->
+                          <td class="py-3.5 px-2.5 xl:px-3.5">
+                            {actAuthors.length > 0 ? (
+                              <div class="flex items-center gap-1.5 min-w-0" title={compactAuthors.fullText}>
+                                <span class="admin-meta text-[#1F1B16] dark:text-neutral-200 truncate max-w-[110px] xl:max-w-[140px]">
+                                  {compactAuthors.primary}
+                                </span>
+                                {compactAuthors.extraCount > 0 && (
+                                  <span class="admin-micro font-mono tabular-nums px-1.5 py-0.5 rounded bg-[#E4572E]/10 text-[#E4572E] border border-[#E4572E]/25 shrink-0">
+                                    +{compactAuthors.extraCount}
+                                  </span>
+                                )}
+                              </div>
+                            ) : (
+                              <span class="admin-micro text-[#78716A] dark:text-neutral-500">—</span>
+                            )}
                           </td>
 
                           <!-- Fecha (America/Bogota) & Ubicación -->
@@ -816,6 +871,8 @@ const hasActiveFilters =
                 const isPublished = act.is_published && act.status === 'publicado';
                 const isArchived = act.status === 'archivado';
                 const dt = formatDateTimeColombia(act.event_date);
+                const actAuthors = act.authors || [];
+                const compactAuthors = formatAuthorsCompact(actAuthors, '');
 
                 return (
                   <article
@@ -879,6 +936,18 @@ const hasActiveFilters =
                         <p class="admin-item-subtitle text-[#78716A] dark:text-neutral-400 line-clamp-2">
                           {act.description || 'Sin sinopsis disponible.'}
                         </p>
+                        {actAuthors.length > 0 && (
+                          <div class="flex items-center gap-1.5 min-w-0 pt-0.5" title={compactAuthors.fullText}>
+                            <span class="admin-micro text-[#78716A] dark:text-neutral-400 truncate">
+                              {compactAuthors.primary}
+                            </span>
+                            {compactAuthors.extraCount > 0 && (
+                              <span class="admin-micro font-mono tabular-nums px-1.5 py-0.5 rounded bg-[#E4572E]/10 text-[#E4572E] border border-[#E4572E]/25 shrink-0">
+                                +{compactAuthors.extraCount}
+                              </span>
+                            )}
+                          </div>
+                        )}
                       </div>
 
                       <div class="pt-3 border-t border-[#E5DFD5] dark:border-[#282828] flex items-center justify-between gap-2">
@@ -988,7 +1057,11 @@ const hasActiveFilters =
   )}
 
   {canRead && (canCreate || canUpdate) && (
-    <ActivityEditorModal canPublish={canToggleVisibility} />
+    <ActivityEditorModal canPublish={canToggleVisibility} canCreateAuthors={canCreateAuthors} />
+  )}
+
+  {canRead && (canCreate || canUpdate) && canCreateAuthors && (
+    <CreateAuthorModal />
   )}
 
   {canRead && (
@@ -999,12 +1072,13 @@ const hasActiveFilters =
 <script>
   import { showAdminToast } from '../../../lib/adminToast';
   import { confirmAdminDialog } from '../../../lib/adminConfirm';
-  import type { ActivityCategory, ActivityRow } from '../../../types/database';
+  import type { ActivityCategory } from '../../../types/database';
+  import type { ActivityWithAuthors } from '../../../types/activities';
 
   const dataScript = document.getElementById('activitiesDataJson');
   let pageState: {
-    activities: ActivityRow[];
-    initialEditActivity: ActivityRow | null;
+    activities: ActivityWithAuthors[];
+    initialEditActivity: ActivityWithAuthors | null;
     autoOpenNew: boolean;
     activeCategory: string;
   } = {
@@ -1022,7 +1096,7 @@ const hasActiveFilters =
     }
   }
 
-  const activityById = new Map<string, ActivityRow>();
+  const activityById = new Map<string, ActivityWithAuthors>();
   for (const act of pageState.activities) {
     activityById.set(act.id, act);
   }

@@ -7,13 +7,15 @@
  */
 import Button from '../common/Button.astro';
 import EditorialRichEditor from './EditorialRichEditor';
+import AuthorMultiSelect from './AuthorMultiSelect.astro';
 
 interface Props {
   categories?: string[];
   canPublish?: boolean;
+  canCreateAuthors?: boolean;
 }
 
-const { categories = [], canPublish = false } = Astro.props;
+const { categories = [], canPublish = false, canCreateAuthors = false } = Astro.props;
 const editorCategories = categories.length > 0 ? categories : ['EDITORIAL'];
 ---
 
@@ -132,51 +134,19 @@ const editorCategories = categories.length > 0 ? categories : ['EDITORIAL'];
         </div>
 
         <!-- 2. AUTORÍA DINÁMICA Y METADATA FLEXIBLE -->
-        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 items-start">
           
-          <!-- Selector de Autor con opción + Crear Autor (abre modal externo) -->
+          <!-- Selector Múltiple de Autores con opción + Crear Autor -->
           <div>
-            <div class="flex items-center justify-between mb-1.5">
-              <label for="postAuthorSelect" class="block admin-label text-[#1F1B16] dark:text-neutral-200">
-                Autor / Redactor <span class="text-[#E4572E]">*</span>
-              </label>
-              <button 
-                type="button" 
-                id="openCreateAuthorFromEditorBtn" 
-                class="text-xs font-semibold text-[#E4572E] hover:text-[#CF4821] flex items-center gap-1 cursor-pointer transition-colors"
-                title="Abre un formulario separado para crear un nuevo autor"
-              >
-                <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                  <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M12 4v16m8-8H4" />
-                </svg>
-                <span>Crear Autor</span>
-              </button>
-            </div>
-
-            <!-- Campo oculto donde reside el valor final del autor que viaja en el POST -->
             <input type="hidden" id="postAuthorInput" name="author" value="" />
-
-            <!-- Selector Select dinámico de autores (cargado por JS desde la API) -->
-            <div class="relative">
-              <select 
-                id="postAuthorSelect" 
-                data-admin-select
-                data-admin-select-icon="left"
-                class="w-full pl-9 pr-9 py-2.5 bg-white dark:bg-[#181818] border border-[#E5DFD5] dark:border-[#282828] focus:border-[#E4572E] dark:focus:border-[#E4572E] rounded-xl admin-input text-[#1F1B16] dark:text-white focus:outline-none focus:ring-1 focus:ring-[#E4572E] transition-all cursor-pointer appearance-none shadow-xs"
-              >
-                <option value="">Seleccionar autor...</option>
-              </select>
-              <svg class="w-4 h-4 text-[#78716A] dark:text-neutral-400 absolute left-3 top-3 pointer-events-none z-10" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z" />
-              </svg>
-              <svg data-admin-select-native-chevron class="w-4 h-4 text-[#78716A] dark:text-neutral-400 absolute right-3 top-3 pointer-events-none" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7" />
-              </svg>
-            </div>
-
-            <span class="admin-helper-text text-[#78716A] dark:text-neutral-400 mt-1 block">
-              Selecciona o crea un autor para este artículo.
-            </span>
+            <AuthorMultiSelect
+              id="postAuthorsMultiSelect"
+              label="Autor(es) / Redactor(es)"
+              required={true}
+              placeholder="Buscar y añadir autor(es)..."
+              helperText="Selecciona al menos 1 autor. El primero aparece como principal."
+              canCreateAuthor={canCreateAuthors}
+            />
           </div>
 
           <!-- Enlace Social del Autor -->
@@ -808,6 +778,8 @@ const editorCategories = categories.length > 0 ? categories : ['EDITORIAL'];
   import { EDITORIAL_PROSE_CLASSES, renderEditorialMarkdown } from '../../lib/markdownRenderer';
   import { calculateReadingTime } from '../../lib/customPosts';
   import { parseVideoEmbedUrl } from '../../lib/videoEmbed';
+  import { formatAuthorsList } from '../../lib/authorFormat';
+  import { getAuthorMultiSelect } from '../../lib/authorMultiSelectRegistry';
   import {
     configureEditorialEditorHandlers,
     getEditorialEditorHtml,
@@ -844,9 +816,7 @@ const editorCategories = categories.length > 0 ? categories : ['EDITORIAL'];
 
   // Autoría Dinámica
   const authorInput = document.getElementById('postAuthorInput') as HTMLInputElement;
-  const authorSelect = document.getElementById('postAuthorSelect') as HTMLSelectElement;
   const authorSocialInput = document.getElementById('postAuthorSocialInput') as HTMLInputElement;
-  const openCreateAuthorBtn = document.getElementById('openCreateAuthorFromEditorBtn') as HTMLButtonElement;
 
   const categorySelect = document.getElementById('postCategorySelect') as HTMLSelectElement;
   const toggleCreateCategoryBtn = document.getElementById('toggleCreateCategoryBtn') as HTMLButtonElement;
@@ -947,7 +917,7 @@ const editorCategories = categories.length > 0 ? categories : ['EDITORIAL'];
   let currentEditingSlug: string | null = null;
   let currentEditingStatus: EditorialPostStatus = 'borrador';
   let openSessionSeq = 0;
-  let authorSelectionTouched = false;
+  let authorSocialCustomized = false;
   let isConfirmingClose = false;
 
   const PRIMARY_BTN_CLASSES = ['bg-[#E4572E]', 'hover:bg-[#CF4821]', 'text-white', 'border-[#E4572E]'];
@@ -994,6 +964,7 @@ const editorCategories = categories.length > 0 ? categories : ['EDITORIAL'];
     slug: string;
     isAutoSlug: boolean;
     author: string;
+    authorIds: string[];
     authorSocial: string;
     badge: string;
     subtitle: string;
@@ -1002,12 +973,27 @@ const editorCategories = categories.length > 0 ? categories : ['EDITORIAL'];
     editingStatus?: EditorialPostStatus;
   }
 
+  function getPostAuthorMultiSelect() {
+    return getAuthorMultiSelect('postAuthorsMultiSelect');
+  }
+
+  function getResolvedAuthorDisplay(): string {
+    const picker = getPostAuthorMultiSelect();
+    const selected = picker?.getSelectedAuthors() || [];
+    if (selected.length > 0) {
+      return formatAuthorsList(selected, '');
+    }
+    return authorInput?.value.trim() || '';
+  }
+
   function getBlogDraftSnapshot(): BlogPostDraftData {
+    const picker = getPostAuthorMultiSelect();
     return {
       title: titleInput?.value || '',
       slug: slugInput?.value || '',
       isAutoSlug,
-      author: authorInput?.value || authorSelect?.value || '',
+      author: getResolvedAuthorDisplay(),
+      authorIds: picker ? picker.getAuthorIds() : [],
       authorSocial: authorSocialInput?.value || '',
       badge: categorySelect?.value || '',
       subtitle: subtitleInput?.value || '',
@@ -1030,7 +1016,8 @@ const editorCategories = categories.length > 0 ? categories : ['EDITORIAL'];
           data.subtitle.trim() ||
           data.content.trim() ||
           data.heroImage.trim() ||
-          data.badge.trim()
+          data.badge.trim() ||
+          (Array.isArray(data.authorIds) && data.authorIds.length > 0)
       ),
     onAutoSaved: (draft) => {
       if (!footerStatusHint) return;
@@ -1087,131 +1074,66 @@ const editorCategories = categories.length > 0 ? categories : ['EDITORIAL'];
     draftManager.markChanged();
   });
 
-  // ─── Gestión de Autores (API Dinámica) ───────────────────────────────────────
-  let loadedAuthors: Array<{ name: string; socialUrl?: string }> = [];
+  // ─── Gestión de Autores Múltiples (AuthorMultiSelect) ───────────────────────
+  function syncAuthorsToHiddenAndSocial(authors: Array<{ name: string; socialUrl?: string }>) {
+    const formatted = formatAuthorsList(authors, '');
+    if (authorInput) authorInput.value = formatted;
 
-  async function fetchAuthors(
-    preferredAuthorName?: string,
+    if (!authorSocialCustomized && authorSocialInput) {
+      authorSocialInput.value = authors[0]?.socialUrl || '';
+    }
+  }
+
+  const postAuthorsPicker = getPostAuthorMultiSelect();
+  postAuthorsPicker?.onChange((_ids, authors) => {
+    syncAuthorsToHiddenAndSocial(authors);
+    draftManager.markChanged();
+  });
+
+  authorSocialInput?.addEventListener('input', () => {
+    authorSocialCustomized = authorSocialInput.value.trim().length > 0;
+  });
+
+  async function hydratePostAuthors(
+    authorIds: string[],
     options?: {
+      fallbackNames?: string[];
       preserveSocial?: string;
       patchBaselineOnResolve?: boolean;
       sessionSeq?: number;
     }
   ) {
-    if (!authorSelect) return;
-    try {
-      const res = await fetch('/api/admin/posts/authors');
-      const data = await res.json();
-      if (options?.sessionSeq !== undefined && options.sessionSeq !== openSessionSeq) {
-        return;
-      }
-      if (data.success && Array.isArray(data.authors)) {
-        loadedAuthors = data.authors;
-        const currentUserChoice = authorSelectionTouched ? authorSelect.value : undefined;
-        const targetAuthor = currentUserChoice || preferredAuthorName;
+    const picker = getPostAuthorMultiSelect();
+    if (!picker) return;
 
-        authorSelect.innerHTML = '';
+    await picker.setAuthorIds(authorIds, {
+      silent: true,
+      fallbackNames: options?.fallbackNames,
+    });
 
-        const placeholderOpt = document.createElement('option');
-        placeholderOpt.value = '';
-        placeholderOpt.textContent =
-          loadedAuthors.length === 0 ? 'Sin autores (crea uno)' : 'Seleccionar autor...';
-        authorSelect.appendChild(placeholderOpt);
-
-        for (const a of loadedAuthors) {
-          const opt = document.createElement('option');
-          opt.value = a.name;
-          opt.textContent = a.name;
-          if (a.socialUrl) opt.setAttribute('data-social', a.socialUrl);
-          authorSelect.appendChild(opt);
-        }
-
-        // Si se especificó un autor preferido, seleccionarlo o añadirlo temporalmente;
-        // en Nuevo Artículo iniciar vacío sin preseleccionar ningún autor.
-        if (targetAuthor) {
-          let found = false;
-          for (let i = 0; i < authorSelect.options.length; i++) {
-            if (authorSelect.options[i].value.toLowerCase() === targetAuthor.toLowerCase()) {
-              authorSelect.selectedIndex = i;
-              found = true;
-              break;
-            }
-          }
-          if (!found) {
-            const opt = document.createElement('option');
-            opt.value = targetAuthor;
-            opt.textContent = targetAuthor;
-            authorSelect.appendChild(opt);
-            authorSelect.value = targetAuthor;
-          }
-        } else {
-          authorSelect.selectedIndex = 0;
-          authorSelect.value = '';
-        }
-
-        syncAuthorSelection();
-
-        if (!authorSelectionTouched && options?.preserveSocial !== undefined && authorSocialInput) {
-          authorSocialInput.value = options.preserveSocial;
-        }
-
-        refreshAdminSelect(authorSelect);
-
-        if (options?.patchBaselineOnResolve) {
-          draftManager.patchBaseline({
-            author: authorInput?.value || authorSelect.value || '',
-            authorSocial: authorSocialInput?.value || '',
-          });
-        }
-      }
-    } catch (err) {
-      console.warn('Error al cargar autores:', err);
+    if (options?.sessionSeq !== undefined && options.sessionSeq !== openSessionSeq) {
+      return;
     }
-  }
 
-  // Sincronizar selección de autor con inputs correspondientes
-  authorSelect?.addEventListener('change', () => {
-    authorSelectionTouched = true;
-    syncAuthorSelection();
-    draftManager.markChanged();
-  });
+    const selected = picker.getSelectedAuthors();
+    const formatted = formatAuthorsList(selected, options?.fallbackNames?.[0] || '');
+    if (authorInput) authorInput.value = formatted;
 
-  authorSocialInput?.addEventListener('input', () => {
-    authorSelectionTouched = true;
-  });
-
-  function syncAuthorSelection() {
-    if (!authorSelect) return;
-    const selectedOption = authorSelect.options[authorSelect.selectedIndex];
-    if (selectedOption && selectedOption.value) {
-      const authorName = selectedOption.value;
-      const authorSocial = selectedOption.getAttribute('data-social') || '';
-      if (authorInput) authorInput.value = authorName;
-      if (authorSocialInput) authorSocialInput.value = authorSocial;
-    } else {
-      if (authorInput) authorInput.value = '';
-      if (authorSocialInput) authorSocialInput.value = '';
+    if (options?.preserveSocial !== undefined && authorSocialInput) {
+      authorSocialInput.value = options.preserveSocial;
+      const primarySocial = selected[0]?.socialUrl || '';
+      authorSocialCustomized =
+        Boolean(options.preserveSocial.trim()) && options.preserveSocial.trim() !== primarySocial;
     }
-  }
 
-  // Abrir Modal Externo de Crear Autor
-  openCreateAuthorBtn?.addEventListener('click', (e) => {
-    e.preventDefault();
-    if (typeof (window as any).__openCreateAuthorModal === 'function') {
-      (window as any).__openCreateAuthorModal();
-    }
-  });
-
-  // Escuchar cuando se crea un autor desde el modal externo
-  window.addEventListener('author-created', (e: any) => {
-    const created = e.detail;
-    if (created && created.name) {
-      authorSelectionTouched = true;
-      fetchAuthors(created.name).then(() => {
-        draftManager.markChanged();
+    if (options?.patchBaselineOnResolve) {
+      draftManager.patchBaseline({
+        author: formatted,
+        authorIds: picker.getAuthorIds(),
+        authorSocial: authorSocialInput?.value || '',
       });
     }
-  });
+  }
 
   // ─── Selector de Categoría + Popover "+ Crear categoría" ─────────────────────
   function closeInlineCategoryBox() {
@@ -1349,6 +1271,7 @@ const editorCategories = categories.length > 0 ? categories : ['EDITORIAL'];
       subtitle?: string;
       badge?: string;
       author?: string;
+      authorIds?: string[];
       authorSocial?: string;
       heroImage?: string;
       content?: string;
@@ -1359,7 +1282,7 @@ const editorCategories = categories.length > 0 ? categories : ['EDITORIAL'];
     }
   ) {
     const sessionSeq = ++openSessionSeq;
-    authorSelectionTouched = false;
+    authorSocialCustomized = false;
     isConfirmingClose = false;
 
     showAlert(''); // Limpiar alertas previas
@@ -1400,7 +1323,9 @@ const editorCategories = categories.length > 0 ? categories : ['EDITORIAL'];
 
       if (authorInput) authorInput.value = d.author || '';
       if (authorSocialInput) authorSocialInput.value = d.authorSocial || '';
-      fetchAuthors(d.author || undefined, {
+      const draftIds = Array.isArray(d.authorIds) ? d.authorIds : [];
+      void hydratePostAuthors(draftIds, {
+        fallbackNames: d.author ? [d.author] : undefined,
         preserveSocial: d.authorSocial || '',
         sessionSeq,
       });
@@ -1453,8 +1378,9 @@ const editorCategories = categories.length > 0 ? categories : ['EDITORIAL'];
       slugInput.value = postData.slug || '';
       if (slugPreviewDisplay) slugPreviewDisplay.textContent = `/blog/${postData.slug || ''}`;
 
-      // Configurar autor en selector desde API
+      // Configurar autores en selector múltiple desde API
       const incomingAuthor = postData.author?.trim() || '';
+      const incomingIds = Array.isArray(postData.authorIds) ? postData.authorIds : [];
       const incomingSocial = postData.authorSocial || '';
       if (authorInput) authorInput.value = incomingAuthor;
       if (authorSocialInput) authorSocialInput.value = incomingSocial;
@@ -1481,7 +1407,8 @@ const editorCategories = categories.length > 0 ? categories : ['EDITORIAL'];
         sessionSeq,
       });
 
-      fetchAuthors(incomingAuthor, {
+      void hydratePostAuthors(incomingIds, {
+        fallbackNames: incomingAuthor ? [incomingAuthor] : undefined,
         preserveSocial: incomingSocial,
         patchBaselineOnResolve: true,
         sessionSeq,
@@ -1503,10 +1430,7 @@ const editorCategories = categories.length > 0 ? categories : ['EDITORIAL'];
         categorySelect.value = '';
         refreshAdminSelect(categorySelect);
       }
-      if (authorSelect) {
-        authorSelect.value = '';
-        refreshAdminSelect(authorSelect);
-      }
+      getPostAuthorMultiSelect()?.reset({ silent: true });
       if (authorInput) authorInput.value = '';
       if (authorSocialInput) authorSocialInput.value = '';
       contentInput.value = '';
@@ -1522,11 +1446,6 @@ const editorCategories = categories.length > 0 ? categories : ['EDITORIAL'];
       loadEditorialEditorContent({
         rawContent: '',
         isResumedDraft: false,
-        sessionSeq,
-      });
-
-      fetchAuthors(undefined, {
-        patchBaselineOnResolve: true,
         sessionSeq,
       });
     }
@@ -2263,7 +2182,7 @@ const editorCategories = categories.length > 0 ? categories : ['EDITORIAL'];
     const title = titleInput?.value.trim() || 'Título del artículo sin definir';
     const subtitle = subtitleInput?.value.trim() || '';
     const category = categorySelect?.value.trim() || 'EDITORIAL';
-    const author = authorInput?.value.trim() || authorSelect?.value.trim() || 'Redacción 870tivo';
+    const author = getResolvedAuthorDisplay() || 'Redacción 870tivo';
     const authorSocial = authorSocialInput?.value.trim() || '';
     const heroImage = heroImageUrlHidden?.value.trim() || '';
     const slug = slugify(slugInput?.value.trim() || currentEditingSlug || title) || 'nuevo-articulo';
@@ -2387,9 +2306,13 @@ const editorCategories = categories.length > 0 ? categories : ['EDITORIAL'];
     }
 
     const slug = slugInput.value.trim() || currentEditingSlug || slugify(title);
-    const author = authorInput.value.trim() || authorSelect.value.trim();
-    if (!author) {
-      showAlert('Por favor selecciona o crea un autor para esta publicación.');
+    const picker = getPostAuthorMultiSelect();
+    const authorIds = picker ? picker.getAuthorIds() : [];
+    const selectedAuthors = picker ? picker.getSelectedAuthors() : [];
+    const author = formatAuthorsList(selectedAuthors, '') || authorInput.value.trim();
+
+    if (authorIds.length === 0) {
+      showAlert('Por favor selecciona al menos un autor para esta publicación.');
       return;
     }
     const authorSocial = authorSocialInput.value.trim();
@@ -2404,6 +2327,7 @@ const editorCategories = categories.length > 0 ? categories : ['EDITORIAL'];
       subtitle,
       badge,
       author,
+      author_ids: authorIds,
       authorSocial,
       heroImage,
       content,

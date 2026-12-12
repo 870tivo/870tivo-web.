@@ -12,8 +12,6 @@ import type { RoleFormInput } from '../../../../types/roles';
 
 export const prerender = false;
 
-const SUPER_ADMIN_NAME = 'Super Administrador';
-
 /**
  * GET: Obtener listado de roles con número de usuarios asociados
  */
@@ -212,9 +210,23 @@ export const PUT: APIRoute = async ({ request, locals }) => {
       );
     }
 
-    if (isSuperAdminRole(existingRole) && name.trim() !== SUPER_ADMIN_NAME) {
+    if (isSuperAdminRole(existingRole)) {
       return new Response(
-        JSON.stringify({ success: false, message: 'No está permitido cambiar el nombre del rol "Super Administrador".' }),
+        JSON.stringify({
+          success: false,
+          message:
+            'El rol Super Administrador es inmutable y siempre conserva todos los permisos del sistema.',
+        }),
+        { status: 403, headers: { 'Content-Type': 'application/json' } }
+      );
+    }
+
+    if (isSuperAdminRole({ name })) {
+      return new Response(
+        JSON.stringify({
+          success: false,
+          message: 'El nombre "Super Administrador" está reservado por el sistema.',
+        }),
         { status: 403, headers: { 'Content-Type': 'application/json' } }
       );
     }
@@ -318,27 +330,31 @@ export const DELETE: APIRoute = async ({ request, locals }) => {
     }
 
     // Verificar si es Super Administrador o rol administrativo reservado
-    const { data: role, error: fetchErr } = await supabaseAdmin
+    const { data: existingRole, error: fetchErr } = await supabaseAdmin
       .from('roles')
       .select('name')
       .eq('id', id)
       .single();
 
-    if (fetchErr || !role) {
+    if (fetchErr || !existingRole) {
       return new Response(
         JSON.stringify({ success: false, message: 'El rol especificado no existe.' }),
         { status: 404, headers: { 'Content-Type': 'application/json' } }
       );
     }
 
-    if (isSuperAdminRole(role)) {
+    if (isSuperAdminRole(existingRole)) {
       return new Response(
-        JSON.stringify({ success: false, message: 'El rol "Super Administrador" es vital para el sistema y no puede eliminarse.' }),
+        JSON.stringify({
+          success: false,
+          message:
+            'El rol Super Administrador es inmutable y siempre conserva todos los permisos del sistema.',
+        }),
         { status: 403, headers: { 'Content-Type': 'application/json' } }
       );
     }
 
-    if (!requesterIsSuperAdmin && isReservedAdminRoleName(role.name)) {
+    if (!requesterIsSuperAdmin && isReservedAdminRoleName(existingRole.name)) {
       return new Response(
         JSON.stringify({ success: false, message: 'Acceso denegado: Solo un Super Administrador puede eliminar roles administrativos reservados.' }),
         { status: 403, headers: { 'Content-Type': 'application/json' } }
@@ -372,9 +388,9 @@ export const DELETE: APIRoute = async ({ request, locals }) => {
     await recordAuditLog({
       userEmail: locals.user.email || 'Administrador',
       action: 'eliminó el rol',
-      target: `«${role.name}»`,
+      target: `«${existingRole.name}»`,
       entityType: 'role',
-      details: { id, name: role.name },
+      details: { id, name: existingRole.name },
     });
 
     return new Response(
