@@ -12,6 +12,7 @@ import {
   isSuperAdminRole,
   isUserAdminOrHasAccess,
 } from '../../../lib/auth';
+import { resolveUserRegisteredAt } from '../../../lib/userRegistrations';
 import type { AdminUserListItem } from '../../../types/roles';
 
 // 1. SSR Auth & RBAC Guard (Defense in Depth)
@@ -69,12 +70,31 @@ try {
     }
   }
 
-  // 4. Fetch all profiles to bring first_name, last_name, avatar_url
-  const profileMap: Record<string, { first_name: string; last_name: string; avatar_url: string | null }> = {};
+  // 4. Fetch all profiles to bring first_name, last_name, avatar_url, registered_at, updated_at
+  const profileMap: Record<
+    string,
+    {
+      first_name: string;
+      last_name: string;
+      avatar_url: string | null;
+      registered_at: string | null;
+      updated_at: string | null;
+    }
+  > = {};
   try {
-    const { data: profilesData } = await supabaseAdmin
+    let profilesData: any[] | null = null;
+    const primaryProfiles = await supabaseAdmin
       .from('profiles')
-      .select('id, first_name, last_name, avatar_url');
+      .select('id, first_name, last_name, avatar_url, registered_at, updated_at');
+
+    if (!primaryProfiles.error) {
+      profilesData = primaryProfiles.data;
+    } else {
+      const fallbackProfiles = await supabaseAdmin
+        .from('profiles')
+        .select('id, first_name, last_name, avatar_url, updated_at');
+      profilesData = fallbackProfiles.data;
+    }
 
     if (profilesData) {
       for (const p of profilesData) {
@@ -83,6 +103,8 @@ try {
             first_name: (p.first_name || '').trim(),
             last_name: (p.last_name || '').trim(),
             avatar_url: p.avatar_url || null,
+            registered_at: p.registered_at || null,
+            updated_at: p.updated_at || null,
           };
         }
       }
@@ -99,6 +121,16 @@ try {
     const lastName = prof?.last_name || (u.user_metadata?.last_name as string) || '';
     const combinedFullName = [firstName, lastName].filter(Boolean).join(' ') || u.user_metadata?.full_name || u.user_metadata?.name || null;
 
+    const registeredAt = resolveUserRegisteredAt({
+      profileRegisteredAt: prof?.registered_at,
+      profileUpdatedAt: prof?.updated_at,
+      metaRegisteredAt: typeof u.user_metadata?.registered_at === 'string' ? u.user_metadata.registered_at : null,
+      emailConfirmedAt: u.email_confirmed_at || null,
+      confirmedAt: u.confirmed_at || null,
+      lastSignInAt: u.last_sign_in_at || null,
+      hasCompletedName: Boolean(combinedFullName),
+    });
+
     return {
       id: u.id,
       email: u.email || 'Sin correo',
@@ -106,6 +138,8 @@ try {
       last_name: lastName || null,
       full_name: combinedFullName,
       created_at: u.created_at,
+      invited_at: u.invited_at || u.created_at,
+      registered_at: registeredAt,
       last_sign_in_at: u.last_sign_in_at || null,
       roleId: assigned?.roleId || null,
       roleName: assigned?.roleName || null,
@@ -304,11 +338,19 @@ function getUserInitials(name?: string | null, email?: string | null): string {
               ? 'Solo un Super Administrador puede modificar los roles de usuario.'
               : undefined;
             const userInitial = getUserInitials(user.full_name, user.email);
-            const dateFormatted = new Date(user.created_at).toLocaleDateString('es-ES', {
+            const dateFormatOptions: Intl.DateTimeFormatOptions = {
+              timeZone: 'America/Bogota',
               year: 'numeric',
               month: 'short',
               day: 'numeric',
-            });
+            };
+            const registeredDateFormatted = user.registered_at
+              ? new Date(user.registered_at).toLocaleDateString('es-CO', dateFormatOptions)
+              : null;
+            const invitedDateFormatted = new Date(user.invited_at || user.created_at).toLocaleDateString(
+              'es-CO',
+              dateFormatOptions
+            );
 
             return (
               <tr 
@@ -356,10 +398,29 @@ function getUserInitials(name?: string | null, email?: string | null): string {
 
                 <!-- Date -->
                 <td class="py-4 px-6 whitespace-nowrap">
-                  <span class="admin-date text-[#1F1B16] dark:text-neutral-300">{dateFormatted}</span>
-                  <div class="admin-item-subtitle text-[#78716A] dark:text-neutral-500 mt-0.5">
-                    {user.last_sign_in_at ? 'Conectado recientemente' : 'Sin inicio de sesión'}
-                  </div>
+                  {registeredDateFormatted ? (
+                    <>
+                      <span
+                        class="admin-date text-[#1F1B16] dark:text-neutral-300"
+                        title={`Invitado el ${invitedDateFormatted}`}
+                      >
+                        {registeredDateFormatted}
+                      </span>
+                      <div class="admin-item-subtitle text-[#78716A] dark:text-neutral-500 mt-0.5">
+                        {user.last_sign_in_at ? 'Conectado recientemente' : 'Perfil activado'}
+                      </div>
+                    </>
+                  ) : (
+                    <>
+                      <span class="admin-status-pill inline-flex items-center gap-1.5 text-amber-600 dark:text-amber-400">
+                        <span class="w-1.5 h-1.5 rounded-full bg-amber-500 dark:bg-amber-400"></span>
+                        Pendiente
+                      </span>
+                      <div class="admin-date text-[11px] text-[#78716A] dark:text-neutral-500 mt-0.5">
+                        Invitado: {invitedDateFormatted}
+                      </div>
+                    </>
+                  )}
                 </td>
 
                 <!-- Rol (Badge fijo para Super Admin / Interactive Select para demás usuarios) -->

@@ -5,18 +5,19 @@
  *
  * ESTRUCTURA:
  *   [DashHeader]  — Cabecera con saludo, rol, correo y acciones rápidas
- *   [DashKpis]    — 4 KPIs con datos reales de Supabase                     ← Fase 2 ✓
- *   [DashContent] — Bloque central 2 columnas (Fase 3 — próximo)
- *   [DashBottom]  — Moderación + Bitácora  (Fase 4 — próximo)
+ *   [DashKpis]    — 4 KPIs con datos reales de Supabase
+ *   [DashContent] — Gráfica detallada de vistas + Top contenido más visto
+ *   [DashBottom]  — Moderación de comentarios + Bitácora (solo Super Admin)
  */
 
 import AdminLayout from '../../layouts/AdminLayout.astro';
 import DashHeader from '../../components/admin/dashboard/DashHeader.astro';
 import DashKpis from '../../components/admin/dashboard/DashKpis.astro';
-import DashEditorialTabs from '../../components/admin/dashboard/DashEditorialTabs.astro';
-import DashActividades from '../../components/admin/dashboard/DashActividades.astro';
+import DashViewsChart from '../../components/admin/dashboard/DashViewsChart.astro';
+import DashTopContent from '../../components/admin/dashboard/DashTopContent.astro';
 import DashComments from '../../components/admin/dashboard/DashComments.astro';
 import DashAuditLog from '../../components/admin/dashboard/DashAuditLog.astro';
+import { isSuperAdminRole } from '../../lib/auth';
 
 // ── Autenticación SSR ──────────────────────────────────────────
 const user = Astro.locals.user;
@@ -26,6 +27,7 @@ if (!user?.id) {
 
 const role     = Astro.locals.role;
 const isSuperAdmin = Astro.locals.isSuperAdmin;
+const canViewAuditLog = Boolean(isSuperAdmin || isSuperAdminRole(role));
 
 // Nombre visible
 const userEmail     = user.email ?? 'admin@870tivo.com';
@@ -132,40 +134,42 @@ const kpiRange: 7 | 30 = Astro.url.searchParams.get('range') === '7' ? 7 : 30;
   </section>
 
   <!-- ═══════════════════════════════════════════════════════
-       ZONA 3: Gestión Activa de Contenidos (2 Columnas)
-       Columna Izquierda: Blog / Galería / Autores (Tabs)
-       Columna Derecha: Panel Integral de Actividades
+       ZONA 3: Analítica de Lecturas (2 Columnas)
+       Columna Izquierda: Gráfica de Tendencia de Vistas
+       Columna Derecha: Top Contenido Más Visto
        ═══════════════════════════════════════════════════════ -->
-  <section class="mb-8" aria-label="Gestión activa de contenidos y programación">
+  <section class="mb-8" aria-label="Analítica detallada de vistas y contenido más visto">
     <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-stretch">
-      <!-- Columna Izquierda (7 cols): Catálogo & Gestión Editorial -->
+      <!-- Columna Izquierda (7 cols): Tendencia diaria de vistas -->
       <div class="lg:col-span-7 xl:col-span-7 flex flex-col">
-        <DashEditorialTabs adminBase={ADMIN_BASE} />
+        <DashViewsChart range={kpiRange} />
       </div>
 
-      <!-- Columna Derecha (5 cols): Programación Cultural -->
+      <!-- Columna Derecha (5 cols): Top contenido más visto -->
       <div class="lg:col-span-5 xl:col-span-5 flex flex-col">
-        <DashActividades adminBase={ADMIN_BASE} />
+        <DashTopContent range={kpiRange} adminBase={ADMIN_BASE} />
       </div>
     </div>
   </section>
 
   <!-- ═══════════════════════════════════════════════════════
-       ZONA 4: Moderación y Auditoría (2 Columnas)
+       ZONA 4: Moderación y Auditoría
        Columna Izquierda: Comentarios Recientes (Aprobar/Responder/Eliminar)
-       Columna Derecha: Bitácora de Cambios (Audit Log cronológico)
+       Columna Derecha: Bitácora de Cambios (Solo Super Administrador)
        ═══════════════════════════════════════════════════════ -->
   <section class="mb-8" aria-label="Moderación de comentarios y bitácora de cambios">
-    <div class="grid grid-cols-1 lg:grid-cols-2 gap-6 items-stretch">
+    <div class={`grid grid-cols-1 ${canViewAuditLog ? 'lg:grid-cols-2' : ''} gap-6 items-stretch`}>
       <!-- Columna Izquierda: Moderación de Comentarios -->
       <div class="flex flex-col">
         <DashComments />
       </div>
 
-      <!-- Columna Derecha: Bitácora de Cambios (Audit Log) -->
-      <div class="flex flex-col">
-        <DashAuditLog />
-      </div>
+      <!-- Columna Derecha: Bitácora de Cambios (exclusiva para Super Administrador) -->
+      {canViewAuditLog && (
+        <div class="flex flex-col">
+          <DashAuditLog />
+        </div>
+      )}
     </div>
   </section>
 

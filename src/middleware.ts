@@ -42,6 +42,18 @@ const CRITICAL_API_ADMIN_PREFIXES = [
 ];
 
 /**
+ * Rutas y endpoints reservados exclusivamente para el Super Administrador.
+ */
+const SUPER_ADMIN_ONLY_ADMIN_PREFIXES = [
+  `${ADMIN_PATH}/bitacora`,
+  `${ADMIN_PATH}/audit-log`,
+];
+
+const SUPER_ADMIN_ONLY_API_PREFIXES = [
+  '/api/admin/audit-log',
+];
+
+/**
  * Endpoints de la API interna que son públicos y no requieren sesión activa.
  * Se excluyen explícitamente para evitar que el middleware los bloquee con 401.
  */
@@ -117,8 +129,8 @@ export const onRequest = defineMiddleware(async (context, next) => {
   // de administración (ej: /admin, /admin/, /admin/users, /admin/dashboard, /login),
   // se responde con HTTP 404 de inmediato para ocultar por completo su existencia.
   if (
-    pathname === '/admin' || 
-    pathname.startsWith('/admin/') || 
+    pathname === '/admin' ||
+    pathname.startsWith('/admin/') ||
     pathname === '/login' ||
     pathname.startsWith('/login/')
   ) {
@@ -304,14 +316,14 @@ export const onRequest = defineMiddleware(async (context, next) => {
   if (!isAuthenticated && !isPublicAdminRoute) {
     if (isApiRoute) {
       return new Response(
-        JSON.stringify({ 
-          success: false, 
-          error: 'Unauthorized', 
-          message: 'No autorizado. Se requiere iniciar sesión.' 
+        JSON.stringify({
+          success: false,
+          error: 'Unauthorized',
+          message: 'No autorizado. Se requiere iniciar sesión.'
         }),
-        { 
-          status: 401, 
-          headers: { 'Content-Type': 'application/json' } 
+        {
+          status: 401,
+          headers: { 'Content-Type': 'application/json' }
         }
       );
     }
@@ -331,6 +343,38 @@ export const onRequest = defineMiddleware(async (context, next) => {
   // =========================================================================
   // 7. CONTROL DE ACCESO BASADO EN ROLES (RBAC)
   // =========================================================================
+  const isSuperAdminPageRoute = SUPER_ADMIN_ONLY_ADMIN_PREFIXES.some(
+    prefix => pathname === prefix || pathname.startsWith(`${prefix}/`)
+  );
+  const isSuperAdminApiRoute = SUPER_ADMIN_ONLY_API_PREFIXES.some(
+    prefix => pathname === prefix || pathname.startsWith(`${prefix}/`)
+  );
+
+  if (isSuperAdminPageRoute || isSuperAdminApiRoute) {
+    const requesterIsSuperAdmin = Boolean(isSuperAdmin || isSuperAdminRole(userRole));
+    if (!requesterIsSuperAdmin) {
+      const acceptsJson = request.headers.get('accept')?.includes('application/json');
+      if (isSuperAdminApiRoute || acceptsJson) {
+        return new Response(
+          JSON.stringify({
+            success: false,
+            error: 'Forbidden',
+            message: 'Acceso denegado: La Bitácora está restringida exclusivamente al Super Administrador.',
+          }),
+          {
+            status: 403,
+            headers: { 'Content-Type': 'application/json' },
+          }
+        );
+      }
+
+      const restrictedMessage = encodeURIComponent(
+        'Acceso denegado: La Bitácora está restringida exclusivamente al Super Administrador.'
+      );
+      return redirect(`${ADMIN_PATH}/dashboard?error=access_denied&message=${restrictedMessage}`);
+    }
+  }
+
   const isCriticalPageRoute = CRITICAL_ADMIN_PREFIXES.some(
     prefix => pathname === prefix || pathname.startsWith(`${prefix}/`)
   );
@@ -378,9 +422,9 @@ export const onRequest = defineMiddleware(async (context, next) => {
             error: 'Forbidden',
             message: 'Acceso restringido: Se requieren privilegios de Administrador para acceder a esta sección.',
           }),
-          { 
-            status: 403, 
-            headers: { 'Content-Type': 'application/json' } 
+          {
+            status: 403,
+            headers: { 'Content-Type': 'application/json' }
           }
         );
       }

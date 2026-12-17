@@ -1,6 +1,8 @@
 import type { APIRoute } from 'astro';
 import { supabaseAdmin } from '../../../lib/supabase';
 import { consumeRateLimit, resolveClientIp } from '../../../lib/rateLimiter';
+import { sanitizePlainText } from '../../../lib/textSanitizer';
+import { notifyAdminsOnNewComment } from '../../../lib/commentNotifications';
 
 export const prerender = false;
 
@@ -51,8 +53,8 @@ export const POST: APIRoute = async ({ request, clientAddress }) => {
     }
 
     const cleanPostId = post_id.trim();
-    const cleanName = (author_name ?? '').toString().trim();
-    const cleanContent = (content ?? '').toString().trim();
+    const cleanName = sanitizePlainText(author_name);
+    const cleanContent = sanitizePlainText(content);
 
     if (!cleanName || cleanName.length < 1) {
       return new Response(
@@ -85,7 +87,7 @@ export const POST: APIRoute = async ({ request, clientAddress }) => {
     // Verificar que el post existe y está publicado
     const { data: postCheck, error: postCheckError } = await supabaseAdmin
       .from('posts')
-      .select('id, status')
+      .select('id, title, slug, status')
       .eq('id', cleanPostId)
       .maybeSingle();
 
@@ -103,15 +105,43 @@ export const POST: APIRoute = async ({ request, clientAddress }) => {
       );
     }
 
-    const { data: newComment, error: insertError } = await supabaseAdmin
+    let newComment: Record<string, any> | null = null;
+    let insertError: { code?: string; message?: string } | null = null;
+
+    const primaryRes = await supabaseAdmin
       .from('comments')
       .insert({
         post_id: cleanPostId,
         author_name: cleanName,
         content: cleanContent,
+        status: 'pendiente',
       })
-      .select('id, post_id, author_name, content, created_at')
+      .select('id, post_id, author_name, content, status, created_at')
       .single();
+
+    newComment = primaryRes.data;
+    insertError = primaryRes.error;
+
+    // Degradación limpia si aún no se ejecuta el SQL de moderación (`status`)
+    const missingStatusCol =
+      insertError &&
+      (insertError.code === '42703' ||
+        insertError.code === 'PGRST204' ||
+        (insertError.message || '').toLowerCase().includes('status'));
+
+    if (missingStatusCol) {
+      const fallbackRes = await supabaseAdmin
+        .from('comments')
+        .insert({
+          post_id: cleanPostId,
+          author_name: cleanName,
+          content: cleanContent,
+        })
+        .select('id, post_id, author_name, content, created_at')
+        .single();
+      newComment = fallbackRes.data;
+      insertError = fallbackRes.error;
+    }
 
     if (insertError || !newComment) {
       console.error('Error al insertar comentario:', insertError);
@@ -120,6 +150,22 @@ export const POST: APIRoute = async ({ request, clientAddress }) => {
         { status: 500, headers: JSON_HEADERS }
       );
     }
+
+    // Notificar por correo a los administradores activos sin bloquear ni hacer fallar la respuesta HTTP
+    const notifyTask = notifyAdminsOnNewComment({
+      postTitle: postCheck.title || 'Publicación editorial',
+      postSlug: postCheck.slug || '',
+      authorName: cleanName,
+      content: cleanContent,
+      createdAt: String(newComment.created_at || new Date().toISOString()),
+    }).catch((err) => {
+      console.warn('[POST /api/posts/comment] Falló notificación SMTP no bloqueante:', err);
+    });
+
+    await Promise.race([
+      notifyTask,
+      new Promise<void>((resolve) => setTimeout(resolve, 4500)),
+    ]);
 
     return new Response(
       JSON.stringify({ success: true, comment: newComment }),

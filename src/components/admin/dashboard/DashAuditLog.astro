@@ -10,6 +10,7 @@
  */
 
 import { supabaseAdmin } from '../../../lib/supabase';
+import { isSuperAdminRole } from '../../../lib/auth';
 import type { AuditLogRow } from '../../../types/database';
 
 type AuditItem = Pick<
@@ -17,25 +18,31 @@ type AuditItem = Pick<
   'id' | 'user_email' | 'action' | 'target' | 'entity_type' | 'created_at'
 >;
 
+const canViewAuditLog = Boolean(
+  Astro.locals.isSuperAdmin || isSuperAdminRole(Astro.locals.role)
+);
+
 let auditFeed: AuditItem[] = [];
 
-// 1. Intentar consultar tabla real `audit_log`
-try {
-  const { data, error } = await supabaseAdmin
-    .from('audit_log')
-    .select('id, user_email, action, target, entity_type, created_at')
-    .order('created_at', { ascending: false })
-    .limit(7);
+// 1. Intentar consultar tabla real `audit_log` (solo si el usuario es Super Administrador)
+if (canViewAuditLog) {
+  try {
+    const { data, error } = await supabaseAdmin
+      .from('audit_log')
+      .select('id, user_email, action, target, entity_type, created_at')
+      .order('created_at', { ascending: false })
+      .limit(7);
 
-  if (!error && data && data.length > 0) {
-    auditFeed = data;
+    if (!error && data && data.length > 0) {
+      auditFeed = data;
+    }
+  } catch {
+    // Ignorar si no existe y continuar a la síntesis
   }
-} catch {
-  // Ignorar si no existe y continuar a la síntesis
 }
 
 // 2. Si la tabla aún no tiene registros, sintetizar desde actividades y artículos del Blog reales
-if (auditFeed.length === 0) {
+if (canViewAuditLog && auditFeed.length === 0) {
   const synthesized: AuditItem[] = [];
 
   // a) Artículos recientes del Blog
@@ -144,6 +151,11 @@ const entityConfig: Record<
     textClass: 'text-purple-400',
     label: 'Usuario',
   },
+  comment: {
+    dotBg: 'bg-amber-400',
+    textClass: 'text-amber-400',
+    label: 'Comentarios',
+  },
 };
 
 function formatTarget(target: string): string {
@@ -161,7 +173,7 @@ const uniqueEmails = [
   ),
 ];
 
-if (uniqueEmails.length > 0) {
+if (canViewAuditLog && uniqueEmails.length > 0) {
   try {
     const emailSet = new Set(uniqueEmails);
     const { data: authData } = await supabaseAdmin.auth.admin.listUsers({
@@ -223,6 +235,7 @@ function formatTime(dateStr: string): string {
 }
 ---
 
+{canViewAuditLog && (
 <div class="h-full flex flex-col rounded-2xl bg-[#181818] border border-zinc-800 shadow-sm overflow-hidden" id="dashAuditCard">
   <!-- Cabecera -->
   <div class="p-4 sm:p-5 border-b border-zinc-800 flex items-center justify-between gap-3 bg-[#151515]/80">
@@ -314,4 +327,5 @@ function formatTime(dateStr: string): string {
     <span class="text-[11px] text-zinc-500 font-mono">audit_log</span>
   </div>
 </div>
+)}
 

@@ -7,6 +7,10 @@ interface CommentRow {
   post_id: string;
   author_name: string;
   content: string;
+  status?: 'pendiente' | 'aprobado';
+  admin_reply?: string | null;
+  replied_at?: string | null;
+  replied_by?: string | null;
   created_at: string;
 }
 
@@ -66,7 +70,7 @@ export default function CommentSection({ postId, postSlug, initialLikes }: Props
   const [commentText, setCommentText] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState('');
-  const [submitSuccess, setSubmitSuccess] = useState(false);
+  const [submitSuccess, setSubmitSuccess] = useState('');
 
   // ── On mount: check localStorage + load comments ──
   useEffect(() => {
@@ -89,7 +93,7 @@ export default function CommentSection({ postId, postSlug, initialLikes }: Props
           setComments(data.comments);
         }
       })
-      .catch(() => {/* silent */})
+      .catch(() => {/* silent */ })
       .finally(() => setIsLoadingComments(false));
   }, [postId, postSlug]);
 
@@ -122,7 +126,7 @@ export default function CommentSection({ postId, postSlug, initialLikes }: Props
           } else {
             localStorage.removeItem(`liked_post_${postSlug}`);
           }
-        } catch {/* silent */}
+        } catch {/* silent */ }
       } else {
         // Revert optimistic update
         setHasLiked(!newHasLiked);
@@ -141,7 +145,7 @@ export default function CommentSection({ postId, postSlug, initialLikes }: Props
   const handleSubmitComment = async (e: React.FormEvent) => {
     e.preventDefault();
     setSubmitError('');
-    setSubmitSuccess(false);
+    setSubmitSuccess('');
 
     const cleanName = authorName.trim();
     const cleanContent = commentText.trim();
@@ -177,14 +181,18 @@ export default function CommentSection({ postId, postSlug, initialLikes }: Props
         throw new Error(data.message || 'Error al publicar el comentario.');
       }
 
-      // Prepend the new comment at the top of the list
-      if (data.comment) {
+      const isPendingModeration = data.comment?.status === 'pendiente';
+      if (data.comment && !isPendingModeration) {
         setComments((prev) => [data.comment, ...prev]);
       }
 
       setCommentText('');
-      setSubmitSuccess(true);
-      setTimeout(() => setSubmitSuccess(false), 5000);
+      setSubmitSuccess(
+        isPendingModeration
+          ? '¡Gracias! Tu comentario fue recibido y será publicado tras la revisión del equipo editorial.'
+          : 'Comentario publicado exitosamente.'
+      );
+      setTimeout(() => setSubmitSuccess(''), 7000);
     } catch (err: any) {
       setSubmitError(err.message || 'No se pudo publicar el comentario. Inténtalo de nuevo.');
     } finally {
@@ -203,11 +211,10 @@ export default function CommentSection({ postId, postSlug, initialLikes }: Props
           onClick={handleLike}
           disabled={isLiking}
           aria-label={hasLiked ? 'Quitar me gusta' : 'Dar me gusta'}
-          className={`inline-flex items-center gap-3 text-xs font-bold uppercase tracking-widest px-5 py-3 rounded-md border transition-all duration-200 group select-none ${
-            hasLiked
+          className={`inline-flex items-center gap-3 text-xs font-bold uppercase tracking-widest px-5 py-3 rounded-md border transition-all duration-200 group select-none ${hasLiked
               ? 'bg-brand-orange/10 dark:bg-brand-orange/15 border-brand-orange text-brand-orange'
               : 'bg-brand-card dark:bg-brand-darkCard border-brand-ink/10 dark:border-white/5 text-brand-ink dark:text-white hover:border-brand-orange dark:hover:border-brand-orange hover:text-brand-orange'
-          } ${isLiking ? 'opacity-70 cursor-wait' : 'cursor-pointer'}`}
+            } ${isLiking ? 'opacity-70 cursor-wait' : 'cursor-pointer'}`}
         >
           <svg
             width="16"
@@ -287,7 +294,7 @@ export default function CommentSection({ postId, postSlug, initialLikes }: Props
           {submitSuccess && (
             <p className="text-xs text-emerald-400 font-medium flex items-center gap-1.5">
               <span>✓</span>
-              Comentario publicado exitosamente.
+              {submitSuccess}
             </p>
           )}
         </form>
@@ -355,6 +362,25 @@ export default function CommentSection({ postId, postSlug, initialLikes }: Props
                       <p className="text-sm text-brand-ink/80 dark:text-brand-muted leading-relaxed whitespace-pre-wrap break-words">
                         {c.content}
                       </p>
+
+                      {/* Respuesta del equipo editorial */}
+                      {c.admin_reply && (
+                        <div className="mt-3 pl-3.5 py-2 pr-3 rounded-r-lg border-l-2 border-brand-orange bg-brand-bg/50 dark:bg-black/35">
+                          <div className="flex items-center gap-2 flex-wrap mb-1">
+                            <span className="text-[10px] font-bold uppercase tracking-wider text-brand-orange">
+                              Respuesta · {c.replied_by || 'Equipo 870tivo'}
+                            </span>
+                            {c.replied_at && (
+                              <span className="text-[10px] text-brand-muted dark:text-neutral-500">
+                                {getRelativeTime(c.replied_at)}
+                              </span>
+                            )}
+                          </div>
+                          <p className="text-xs sm:text-sm text-brand-ink/85 dark:text-neutral-200 leading-relaxed whitespace-pre-wrap break-words">
+                            {c.admin_reply}
+                          </p>
+                        </div>
+                      )}
                     </div>
                   </div>
                 </div>

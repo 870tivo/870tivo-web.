@@ -894,7 +894,9 @@ const title = 'Bienvenido — Completa tu Perfil | Galería 870';
         setLoading(true);
 
         try {
-          // 1. Actualizar contraseña y metadatos en Supabase Auth
+          const completedAt = new Date().toISOString();
+
+          // 1. Actualizar contraseña y metadatos en Supabase Auth (incluyendo registered_at real)
           const { data: updateUserData, error: updateUserErr } = await supabase.auth.updateUser({
             password,
             data: {
@@ -902,6 +904,7 @@ const title = 'Bienvenido — Completa tu Perfil | Galería 870';
               last_name: lastName,
               full_name: fullName,
               name: fullName,
+              registered_at: completedAt,
             },
           });
 
@@ -938,7 +941,12 @@ const title = 'Bienvenido — Completa tu Perfil | Galería 870';
                 'Content-Type': 'application/json',
                 ...(accessToken ? { 'Authorization': `Bearer ${accessToken}` } : {}),
               },
-              body: JSON.stringify({ first_name: firstName, last_name: lastName, full_name: fullName }),
+              body: JSON.stringify({
+                first_name: firstName,
+                last_name: lastName,
+                full_name: fullName,
+                complete_registration: true,
+              }),
             });
             if (!profileResponse.ok) {
               console.warn('Endpoint /api/admin/profile/update devolvió status:', profileResponse.status);
@@ -955,7 +963,7 @@ const title = 'Bienvenido — Completa tu Perfil | Galería 870';
                 id: activeUser.id,
                 first_name: firstName,
                 last_name: lastName,
-                updated_at: new Date().toISOString(),
+                updated_at: completedAt,
               }, { onConflict: 'id' });
             }
           } catch (directErr) {

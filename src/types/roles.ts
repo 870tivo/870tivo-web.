@@ -73,6 +73,8 @@ export interface AdminUserListItem {
   last_name?: string | null;
   full_name?: string | null;
   created_at: string;
+  invited_at?: string | null;
+  registered_at?: string | null;
   last_sign_in_at?: string | null;
   roleId: string | null;
   roleName: string | null;
@@ -127,34 +129,34 @@ export const SYSTEM_MODULES_CONFIG: Array<{
   hasVisibilityToggle: boolean;
   publishImpact?: string;
 }> = [
-  {
-    id: 'publicaciones',
-    label: 'Blog',
-    description: 'Gestión editorial del blog, ensayos, reseñas críticas y visibilidad en landing page.',
-    hasVisibilityToggle: true,
-    publishImpact: 'Permite aprobar borradores en espera y publicarlos en la landing (dispara el newsletter la primera vez).',
-  },
-  {
-    id: 'galeria',
-    label: 'Galería de Arte',
-    description: 'Catálogo de obras, fichas técnicas, artistas y exposiciones presenciales.',
-    hasVisibilityToggle: true,
-    publishImpact: 'Permite publicar u ocultar obras y exposiciones en la galería pública.',
-  },
-  {
-    id: 'actividades',
-    label: 'Actividades & Programación',
-    description: 'Ciclos de cine, club de lectura, talleres y encuentros de la agenda cultural.',
-    hasVisibilityToggle: true,
-    publishImpact: 'Permite publicar u ocultar eventos y programación en la web.',
-  },
-  {
-    id: 'usuarios',
-    label: 'Usuarios & Roles',
-    description: 'Administración de accesos, asignación de roles y control de privilegios.',
-    hasVisibilityToggle: false,
-  },
-];
+    {
+      id: 'publicaciones',
+      label: 'Blog',
+      description: 'Gestión editorial del blog, ensayos, reseñas críticas y visibilidad en landing page.',
+      hasVisibilityToggle: true,
+      publishImpact: 'Permite aprobar borradores en espera y publicarlos en la landing (dispara el newsletter la primera vez).',
+    },
+    {
+      id: 'galeria',
+      label: 'Galería de Arte',
+      description: 'Catálogo de obras, fichas técnicas, artistas y exposiciones presenciales.',
+      hasVisibilityToggle: true,
+      publishImpact: 'Permite publicar u ocultar obras y exposiciones en la galería pública.',
+    },
+    {
+      id: 'actividades',
+      label: 'Actividades & Programación',
+      description: 'Ciclos de cine, club de lectura, talleres y encuentros de la agenda cultural.',
+      hasVisibilityToggle: true,
+      publishImpact: 'Permite publicar u ocultar eventos y programación en la web.',
+    },
+    {
+      id: 'usuarios',
+      label: 'Usuarios & Roles',
+      description: 'Administración de accesos, asignación de roles y control de privilegios.',
+      hasVisibilityToggle: false,
+    },
+  ];
 
 /**
  * Función de utilidad sincrónica para validar permisos en memoria

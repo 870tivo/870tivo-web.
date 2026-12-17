@@ -1,70 +1,60 @@
 /**
  * src/pages/api/admin/comments/index.ts
- * Endpoint administrativo para consultar comentarios asociados a un post.
+ * Endpoint administrativo compartido: cualquier miembro autenticado del equipo
+ * administrativo puede consultar comentarios por publicación o los recientes.
  */
 import type { APIRoute } from 'astro';
 import { supabaseAdmin } from '../../../../lib/supabase';
-import { hasPermission } from '../../../../lib/auth';
 
 export const prerender = false;
 
+const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const JSON_HEADERS = { 'Content-Type': 'application/json' };
+
 export const GET: APIRoute = async (context) => {
   try {
-    const user = (context.locals as any).user;
+    const user = context.locals.user;
     if (!user?.id) {
       return new Response(
         JSON.stringify({ success: false, error: 'Unauthorized', message: 'No autorizado' }),
-        { status: 401, headers: { 'Content-Type': 'application/json' } }
+        { status: 401, headers: JSON_HEADERS }
       );
     }
 
-    const canReadComments =
-      Boolean((context.locals as any).isSuperAdmin) ||
-      (await hasPermission(user.id, 'publicaciones', 'read'));
-
-    if (!canReadComments) {
+    const postId = (context.url.searchParams.get('postId') || '').trim();
+    if (postId && !UUID_REGEX.test(postId)) {
       return new Response(
-        JSON.stringify({
-          success: false,
-          error: 'Forbidden',
-          message: 'Acceso denegado: No tienes permisos para consultar comentarios.',
-        }),
-        { status: 403, headers: { 'Content-Type': 'application/json' } }
+        JSON.stringify({ success: false, message: 'El parámetro postId no tiene formato UUID válido.' }),
+        { status: 400, headers: JSON_HEADERS }
       );
     }
 
-    const postId = context.url.searchParams.get('postId');
-    if (!postId) {
-      return new Response(
-        JSON.stringify({ success: false, message: 'Se requiere el parámetro postId.' }),
-        { status: 400, headers: { 'Content-Type': 'application/json' } }
-      );
-    }
-
-    const { data: comments, error } = await supabaseAdmin
+    const query = supabaseAdmin
       .from('comments')
-      .select('*')
-      .eq('post_id', postId)
+      .select(postId ? '*' : '*, posts(title, slug)')
       .order('created_at', { ascending: false });
+
+    const { data: comments, error } = postId
+      ? await query.eq('post_id', postId)
+      : await query.limit(30);
 
     if (error) {
       console.error('Error al obtener comentarios:', error);
       return new Response(
         JSON.stringify({ success: false, message: error.message }),
-        { status: 500, headers: { 'Content-Type': 'application/json' } }
+        { status: 500, headers: JSON_HEADERS }
       );
     }
 
     return new Response(
       JSON.stringify({ success: true, comments: comments || [] }),
-      { status: 200, headers: { 'Content-Type': 'application/json' } }
+      { status: 200, headers: JSON_HEADERS }
     );
   } catch (err: any) {
     console.error('Error in GET /api/admin/comments:', err);
     return new Response(
       JSON.stringify({ success: false, message: err?.message || 'Error interno del servidor.' }),
-      { status: 500, headers: { 'Content-Type': 'application/json' } }
+      { status: 500, headers: JSON_HEADERS }
     );
   }
 };
-

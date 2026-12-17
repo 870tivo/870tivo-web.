@@ -7,6 +7,7 @@ interface ImportMetaEnv {
     readonly SUPABASE_SERVICE_ROLE_KEY?: string;
     readonly GMAIL_USER?: string;
     readonly GMAIL_APP_PASSWORD?: string;
+    readonly ADMIN_ALERT_EMAILS?: string;
     readonly SANITY_PROJECT_ID: string;
     readonly SANITY_DATASET: string;
 }

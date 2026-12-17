@@ -26,6 +26,7 @@ export interface Database {
           last_name: string;
           role: string | null;
           avatar_url: string | null;
+          registered_at?: string | null;
           updated_at: string;
         };
         Insert: {
@@ -34,6 +35,7 @@ export interface Database {
           last_name?: string;
           role?: string | null;
           avatar_url?: string | null;
+          registered_at?: string | null;
           updated_at?: string;
         };
         Update: {
@@ -42,6 +44,7 @@ export interface Database {
           last_name?: string;
           role?: string | null;
           avatar_url?: string | null;
+          registered_at?: string | null;
           updated_at?: string;
         };
         Relationships: [
@@ -150,7 +153,7 @@ export interface Database {
           user_email: string;
           action: string;
           target: string;
-          entity_type: 'post' | 'activity' | 'gallery' | 'author' | 'role' | 'user';
+          entity_type: 'post' | 'activity' | 'gallery' | 'author' | 'role' | 'user' | 'comment';
           details: Json | null;
           created_at: string;
         };
@@ -159,7 +162,7 @@ export interface Database {
           user_email: string;
           action: string;
           target: string;
-          entity_type?: 'post' | 'activity' | 'gallery' | 'author' | 'role' | 'user';
+          entity_type?: 'post' | 'activity' | 'gallery' | 'author' | 'role' | 'user' | 'comment';
           details?: Json | null;
           created_at?: string;
         };
@@ -168,7 +171,7 @@ export interface Database {
           user_email?: string;
           action?: string;
           target?: string;
-          entity_type?: 'post' | 'activity' | 'gallery' | 'author' | 'role' | 'user';
+          entity_type?: 'post' | 'activity' | 'gallery' | 'author' | 'role' | 'user' | 'comment';
           details?: Json | null;
           created_at?: string;
         };
@@ -446,6 +449,12 @@ export interface Database {
           post_id: string;
           author_name: string;
           content: string;
+          status?: 'pendiente' | 'aprobado';
+          approved_at?: string | null;
+          approved_by?: string | null;
+          admin_reply?: string | null;
+          replied_at?: string | null;
+          replied_by?: string | null;
           created_at: string;
         };
         Insert: {
@@ -453,6 +462,12 @@ export interface Database {
           post_id: string;
           author_name: string;
           content: string;
+          status?: 'pendiente' | 'aprobado';
+          approved_at?: string | null;
+          approved_by?: string | null;
+          admin_reply?: string | null;
+          replied_at?: string | null;
+          replied_by?: string | null;
           created_at?: string;
         };
         Update: {
@@ -460,11 +475,46 @@ export interface Database {
           post_id?: string;
           author_name?: string;
           content?: string;
+          status?: 'pendiente' | 'aprobado';
+          approved_at?: string | null;
+          approved_by?: string | null;
+          admin_reply?: string | null;
+          replied_at?: string | null;
+          replied_by?: string | null;
           created_at?: string;
         };
         Relationships: [
           {
             foreignKeyName: "comments_post_id_fkey";
+            columns: ["post_id"];
+            isOneToOne: false;
+            referencedRelation: "posts";
+            referencedColumns: ["id"];
+          }
+        ];
+      };
+      post_views_daily: {
+        Row: {
+          post_id: string;
+          view_date: string;
+          views: number;
+          updated_at: string;
+        };
+        Insert: {
+          post_id: string;
+          view_date: string;
+          views?: number;
+          updated_at?: string;
+        };
+        Update: {
+          post_id?: string;
+          view_date?: string;
+          views?: number;
+          updated_at?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "post_views_daily_post_id_fkey";
             columns: ["post_id"];
             isOneToOne: false;
             referencedRelation: "posts";
@@ -629,50 +679,51 @@ export type ProfileRow = Tables<'profiles'>;
 export type ProfileInsert = TablesInsert<'profiles'>;
 export type ProfileUpdate = TablesUpdate<'profiles'>;
 
-export type EmailSubscriberRow    = Tables<'email_subscribers'>;
+export type EmailSubscriberRow = Tables<'email_subscribers'>;
 export type EmailSubscriberInsert = TablesInsert<'email_subscribers'>;
 
-export type AuthorRow    = Tables<'authors'>;
+export type AuthorRow = Tables<'authors'>;
 export type AuthorInsert = TablesInsert<'authors'>;
 export type AuthorUpdate = TablesUpdate<'authors'>;
 
-export type SpecialtyRow    = Tables<'specialties'>;
+export type SpecialtyRow = Tables<'specialties'>;
 export type SpecialtyInsert = TablesInsert<'specialties'>;
 export type SpecialtyUpdate = TablesUpdate<'specialties'>;
 
-export type ActivityRow    = Tables<'activities'>;
+export type ActivityRow = Tables<'activities'>;
 export type ActivityInsert = TablesInsert<'activities'>;
 export type ActivityUpdate = TablesUpdate<'activities'>;
 
-export type ActivityCategoryRow    = Tables<'activity_categories'>;
+export type ActivityCategoryRow = Tables<'activity_categories'>;
 export type ActivityCategoryInsert = TablesInsert<'activity_categories'>;
 
-export type PostRow    = Tables<'posts'>;
+export type PostRow = Tables<'posts'>;
 export type PostInsert = TablesInsert<'posts'>;
 export type PostUpdate = TablesUpdate<'posts'>;
 
-export type CommentRow    = Tables<'comments'>;
+export type CommentRow = Tables<'comments'>;
 export type CommentInsert = TablesInsert<'comments'>;
 export type CommentUpdate = TablesUpdate<'comments'>;
+export type PostViewDailyRow = Tables<'post_views_daily'>;
 
-export type GalleryRow    = Tables<'gallery'>;
+export type GalleryRow = Tables<'gallery'>;
 export type GalleryInsert = TablesInsert<'gallery'>;
 export type GalleryUpdate = TablesUpdate<'gallery'>;
 
-export type PostAuthorRow    = Tables<'post_authors'>;
+export type PostAuthorRow = Tables<'post_authors'>;
 export type PostAuthorInsert = TablesInsert<'post_authors'>;
 
-export type GalleryAuthorRow    = Tables<'gallery_authors'>;
+export type GalleryAuthorRow = Tables<'gallery_authors'>;
 export type GalleryAuthorInsert = TablesInsert<'gallery_authors'>;
 
-export type ActivityAuthorRow    = Tables<'activity_authors'>;
+export type ActivityAuthorRow = Tables<'activity_authors'>;
 export type ActivityAuthorInsert = TablesInsert<'activity_authors'>;
 
-export type AuditLogRow    = Tables<'audit_log'>;
+export type AuditLogRow = Tables<'audit_log'>;
 export type AuditLogInsert = TablesInsert<'audit_log'>;
 export type AuditLogUpdate = TablesUpdate<'audit_log'>;
 
-export type SiteSettingRow    = Tables<'site_settings'>;
+export type SiteSettingRow = Tables<'site_settings'>;
 export type SiteSettingInsert = TablesInsert<'site_settings'>;
 export type SiteSettingUpdate = TablesUpdate<'site_settings'>;
 

@@ -13,7 +13,7 @@ export const POST: APIRoute = async ({ request, locals, cookies }) => {
     let currentUser = locals.user;
 
     if (!currentUser) {
-      const accessToken = cookies.get('sb-access-token')?.value || 
+      const accessToken = cookies.get('sb-access-token')?.value ||
         request.headers.get('Authorization')?.replace(/^Bearer\s+/i, '');
 
       if (accessToken) {
@@ -30,7 +30,7 @@ export const POST: APIRoute = async ({ request, locals, cookies }) => {
     }
 
     const body = await request.json();
-    let { first_name, last_name, full_name, avatar_url } = body || {};
+    let { first_name, last_name, full_name, avatar_url, complete_registration } = body || {};
 
     let trimmedFirstName = typeof first_name === 'string' ? first_name.trim() : null;
     let trimmedLastName = typeof last_name === 'string' ? last_name.trim() : null;
@@ -77,6 +77,34 @@ export const POST: APIRoute = async ({ request, locals, cookies }) => {
     }
 
     const combinedName = [trimmedFirstName, trimmedLastName].filter(Boolean).join(' ');
+    const now = new Date().toISOString();
+
+    // Consultar registered_at existente para no sobrescribir una activación previa
+    let existingRegisteredAt: string | null =
+      typeof currentUser.user_metadata?.registered_at === 'string' && currentUser.user_metadata.registered_at.trim()
+        ? currentUser.user_metadata.registered_at.trim()
+        : null;
+
+    if (!existingRegisteredAt) {
+      try {
+        const { data: existingProfile, error: existingErr } = await supabaseAdmin
+          .from('profiles')
+          .select('registered_at')
+          .eq('id', currentUser.id)
+          .maybeSingle();
+
+        if (!existingErr && existingProfile?.registered_at) {
+          existingRegisteredAt = existingProfile.registered_at;
+        }
+      } catch {
+        // Degradación limpia si aún no existe la columna registered_at
+      }
+    }
+
+    const shouldStampRegisteredAt =
+      !existingRegisteredAt &&
+      (complete_registration === true || Boolean(combinedName));
+    const resolvedRegisteredAt = existingRegisteredAt || (shouldStampRegisteredAt ? now : null);
 
     // 2. Actualizar metadatos en Supabase Auth (auth.users)
     const metadataUpdate: Record<string, any> = {};
@@ -87,6 +115,9 @@ export const POST: APIRoute = async ({ request, locals, cookies }) => {
       metadataUpdate.name = combinedName;
     }
     if (cleanAvatarUrl !== null) metadataUpdate.avatar_url = cleanAvatarUrl;
+    if (shouldStampRegisteredAt && resolvedRegisteredAt) {
+      metadataUpdate.registered_at = resolvedRegisteredAt;
+    }
 
     if (Object.keys(metadataUpdate).length > 0) {
       try {
@@ -102,8 +133,6 @@ export const POST: APIRoute = async ({ request, locals, cookies }) => {
     }
 
     // 3. Actualizar o crear fila en public.profiles
-    const now = new Date().toISOString();
-    
     const profilePayload: Record<string, any> = {
       id: currentUser.id,
       updated_at: now,
@@ -111,12 +140,39 @@ export const POST: APIRoute = async ({ request, locals, cookies }) => {
     if (trimmedFirstName !== null) profilePayload.first_name = trimmedFirstName;
     if (trimmedLastName !== null) profilePayload.last_name = trimmedLastName;
     if (cleanAvatarUrl !== null) profilePayload.avatar_url = cleanAvatarUrl;
+    if (shouldStampRegisteredAt && resolvedRegisteredAt) {
+      profilePayload.registered_at = resolvedRegisteredAt;
+    }
 
-    const { data: updatedProfile, error: profileErr } = await supabaseAdmin
+    let updatedProfile: any = null;
+    let profileErr: { code?: string; message?: string } | null = null;
+
+    const upsertRes = await supabaseAdmin
       .from('profiles')
       .upsert(profilePayload, { onConflict: 'id' })
       .select()
       .maybeSingle();
+
+    updatedProfile = upsertRes.data;
+    profileErr = upsertRes.error;
+
+    // Degradación limpia si aún no se ejecuta la migración de `registered_at`
+    if (
+      profileErr &&
+      'registered_at' in profilePayload &&
+      (profileErr.code === '42703' ||
+        profileErr.code === 'PGRST204' ||
+        (profileErr.message || '').toLowerCase().includes('registered_at'))
+    ) {
+      const { registered_at: _omit, ...fallbackPayload } = profilePayload;
+      const fallbackRes = await supabaseAdmin
+        .from('profiles')
+        .upsert(fallbackPayload, { onConflict: 'id' })
+        .select()
+        .maybeSingle();
+      updatedProfile = fallbackRes.data;
+      profileErr = fallbackRes.error;
+    }
 
     if (profileErr) {
       console.error('Error al actualizar public.profiles:', profileErr);
@@ -137,6 +193,7 @@ export const POST: APIRoute = async ({ request, locals, cookies }) => {
           last_name: finalLastName,
           full_name: finalFullName,
           avatar_url: updatedProfile?.avatar_url ?? cleanAvatarUrl,
+          registered_at: updatedProfile?.registered_at ?? resolvedRegisteredAt,
           updated_at: updatedProfile?.updated_at || now,
         },
       }),

@@ -1351,84 +1351,155 @@ function getRangeUrl(r: 'all' | '7' | '30') {
       const comments = data.comments;
       infoCommentsBadge.textContent = String(comments.length);
 
-      comments.forEach((c: { id: string; author_name: string; content: string; created_at: string }) => {
-        const item = document.createElement('div');
-        item.className = 'p-3.5 rounded-xl bg-[#FAF6F0] dark:bg-[#181818] border border-[#E5DFD5] dark:border-[#282828] flex items-start justify-between gap-3 transition-all duration-300';
-        item.setAttribute('data-comment-id', c.id);
+      comments.forEach(
+        (c: {
+          id: string;
+          author_name: string;
+          content: string;
+          status?: 'pendiente' | 'aprobado';
+          admin_reply?: string | null;
+          replied_by?: string | null;
+          created_at: string;
+        }) => {
+          const item = document.createElement('div');
+          item.className = 'p-3.5 rounded-xl bg-[#FAF6F0] dark:bg-[#181818] border border-[#E5DFD5] dark:border-[#282828] flex items-start justify-between gap-3 transition-all duration-300';
+          item.setAttribute('data-comment-id', c.id);
 
-        const leftCol = document.createElement('div');
-        leftCol.className = 'min-w-0 flex-1';
+          const leftCol = document.createElement('div');
+          leftCol.className = 'min-w-0 flex-1';
 
-        const authorRow = document.createElement('div');
-        authorRow.className = 'flex items-center gap-2 flex-wrap mb-1';
+          const authorRow = document.createElement('div');
+          authorRow.className = 'flex items-center gap-2 flex-wrap mb-1';
 
-        const authorName = document.createElement('span');
-        authorName.className = 'font-bold text-xs text-[#1F1B16] dark:text-white';
-        authorName.textContent = c.author_name || 'Anónimo';
+          const authorName = document.createElement('span');
+          authorName.className = 'font-bold text-xs text-[#1F1B16] dark:text-white';
+          authorName.textContent = c.author_name || 'Anónimo';
 
-        const commentDate = document.createElement('span');
-        commentDate.className = 'text-[10px] text-[#78716A] dark:text-neutral-400';
-        commentDate.textContent = formatCommentDate(c.created_at);
+          const commentDate = document.createElement('span');
+          commentDate.className = 'admin-date text-[10px] text-[#78716A] dark:text-neutral-400';
+          commentDate.textContent = formatCommentDate(c.created_at);
 
-        authorRow.appendChild(authorName);
-        authorRow.appendChild(commentDate);
+          const isApproved = (c.status || 'aprobado') === 'aprobado';
+          const statusBadge = document.createElement('span');
+          statusBadge.className = isApproved
+            ? 'admin-badge px-2 py-0.5 rounded-full bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/25'
+            : 'admin-badge px-2 py-0.5 rounded-full bg-amber-500/10 text-amber-600 dark:text-amber-400 border border-amber-500/25';
+          statusBadge.textContent = isApproved ? 'Aprobado' : 'Pendiente';
 
-        const contentP = document.createElement('p');
-        contentP.className = 'text-xs text-[#78716A] dark:text-neutral-300 leading-relaxed whitespace-pre-wrap break-words';
-        contentP.textContent = c.content;
+          authorRow.appendChild(authorName);
+          authorRow.appendChild(commentDate);
+          authorRow.appendChild(statusBadge);
 
-        leftCol.appendChild(authorRow);
-        leftCol.appendChild(contentP);
+          const contentP = document.createElement('p');
+          contentP.className = 'text-xs text-[#78716A] dark:text-neutral-300 leading-relaxed whitespace-pre-wrap break-words';
+          contentP.textContent = c.content;
 
-        // Botón Eliminar comentario
-        const deleteBtn = document.createElement('button');
-        deleteBtn.type = 'button';
-        deleteBtn.className = 'p-1.5 text-neutral-400 hover:text-red-500 hover:bg-red-500/10 rounded-lg transition-colors shrink-0 cursor-pointer';
-        deleteBtn.title = 'Eliminar comentario';
-        deleteBtn.innerHTML = `
-          <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
-          </svg>
-        `;
+          leftCol.appendChild(authorRow);
+          leftCol.appendChild(contentP);
 
-        deleteBtn.addEventListener('click', async (e) => {
-          e.stopPropagation();
-          deleteBtn.disabled = true;
-          deleteBtn.classList.add('opacity-50');
-
-          try {
-            const delRes = await fetch(`/api/admin/comments/${encodeURIComponent(c.id)}`, {
-              method: 'DELETE',
-            });
-            const delData = await delRes.json();
-
-            if (!delRes.ok || !delData.success) {
-              throw new Error(delData.message || 'Error al eliminar el comentario.');
-            }
-
-            item.style.opacity = '0';
-            item.style.transform = 'translateX(10px)';
-            setTimeout(() => {
-              item.remove();
-              const remaining = infoCommentsList.querySelectorAll('[data-comment-id]');
-              if (infoCommentsBadge) infoCommentsBadge.textContent = String(remaining.length);
-              if (remaining.length === 0 && infoCommentsEmpty) {
-                infoCommentsEmpty.classList.remove('hidden');
-              }
-            }, 250);
-
-            showToast('Comentario eliminado exitosamente.');
-          } catch (err: any) {
-            alert(err.message || 'No se pudo eliminar el comentario.');
-            deleteBtn.disabled = false;
-            deleteBtn.classList.remove('opacity-50');
+          if (c.admin_reply) {
+            const replyBox = document.createElement('div');
+            replyBox.className = 'mt-2 pl-2.5 py-1.5 border-l-2 border-[#E4572E] text-xs text-[#1F1B16] dark:text-neutral-200';
+            const replyLabel = document.createElement('div');
+            replyLabel.className = 'admin-micro font-bold uppercase tracking-wider text-[#E4572E] mb-0.5';
+            replyLabel.textContent = `Respuesta · ${c.replied_by || 'Equipo 870tivo'}`;
+            const replyBody = document.createElement('p');
+            replyBody.className = 'whitespace-pre-wrap break-words';
+            replyBody.textContent = c.admin_reply;
+            replyBox.appendChild(replyLabel);
+            replyBox.appendChild(replyBody);
+            leftCol.appendChild(replyBox);
           }
-        });
 
-        item.appendChild(leftCol);
-        item.appendChild(deleteBtn);
-        infoCommentsList.appendChild(item);
-      });
+          const actionsCol = document.createElement('div');
+          actionsCol.className = 'flex items-center gap-1 shrink-0';
+
+          if (!isApproved) {
+            const approveBtn = document.createElement('button');
+            approveBtn.type = 'button';
+            approveBtn.className = 'px-2 py-1 rounded-lg bg-emerald-500/10 hover:bg-emerald-500/20 text-emerald-600 dark:text-emerald-400 border border-emerald-500/25 text-[11px] font-semibold transition-colors cursor-pointer';
+            approveBtn.textContent = 'Aprobar';
+            approveBtn.title = 'Aprobar comentario';
+
+            approveBtn.addEventListener('click', async (e) => {
+              e.stopPropagation();
+              approveBtn.disabled = true;
+              approveBtn.classList.add('opacity-50');
+              try {
+                const appRes = await fetch(`/api/admin/comments/${encodeURIComponent(c.id)}`, {
+                  method: 'PATCH',
+                  headers: { 'Content-Type': 'application/json' },
+                  body: JSON.stringify({ action: 'approve' }),
+                });
+                const appData = await appRes.json();
+                if (!appRes.ok || !appData.success) {
+                  throw new Error(appData.message || 'No se pudo aprobar el comentario.');
+                }
+                statusBadge.className = 'admin-badge px-2 py-0.5 rounded-full bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/25';
+                statusBadge.textContent = 'Aprobado';
+                approveBtn.remove();
+                showToast('Comentario aprobado correctamente.');
+              } catch (err: any) {
+                alert(err?.message || 'No se pudo aprobar el comentario.');
+                approveBtn.disabled = false;
+                approveBtn.classList.remove('opacity-50');
+              }
+            });
+
+            actionsCol.appendChild(approveBtn);
+          }
+
+          // Botón Eliminar comentario
+          const deleteBtn = document.createElement('button');
+          deleteBtn.type = 'button';
+          deleteBtn.className = 'p-1.5 text-neutral-400 hover:text-red-500 hover:bg-red-500/10 rounded-lg transition-colors shrink-0 cursor-pointer';
+          deleteBtn.title = 'Eliminar comentario';
+          deleteBtn.innerHTML = `
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
+            </svg>
+          `;
+
+          deleteBtn.addEventListener('click', async (e) => {
+            e.stopPropagation();
+            deleteBtn.disabled = true;
+            deleteBtn.classList.add('opacity-50');
+
+            try {
+              const delRes = await fetch(`/api/admin/comments/${encodeURIComponent(c.id)}`, {
+                method: 'DELETE',
+              });
+              const delData = await delRes.json();
+
+              if (!delRes.ok || !delData.success) {
+                throw new Error(delData.message || 'Error al eliminar el comentario.');
+              }
+
+              item.style.opacity = '0';
+              item.style.transform = 'translateX(10px)';
+              setTimeout(() => {
+                item.remove();
+                const remaining = infoCommentsList.querySelectorAll('[data-comment-id]');
+                if (infoCommentsBadge) infoCommentsBadge.textContent = String(remaining.length);
+                if (remaining.length === 0 && infoCommentsEmpty) {
+                  infoCommentsEmpty.classList.remove('hidden');
+                }
+              }, 250);
+
+              showToast('Comentario eliminado exitosamente.');
+            } catch (err: any) {
+              alert(err.message || 'No se pudo eliminar el comentario.');
+              deleteBtn.disabled = false;
+              deleteBtn.classList.remove('opacity-50');
+            }
+          });
+
+          actionsCol.appendChild(deleteBtn);
+          item.appendChild(leftCol);
+          item.appendChild(actionsCol);
+          infoCommentsList.appendChild(item);
+        }
+      );
     } catch (err) {
       console.error('Error al cargar comentarios:', err);
       infoCommentsLoading.classList.add('hidden');

@@ -1,0 +1,500 @@
+---
+/**
+ * DashViewsChart.astro
+ * Gráfica detallada de tendencia de vistas en SSR (SVG limpio + tooltip interactivo)
+ * para el periodo seleccionado (?range=7|30).
+ *
+ * - Fuente primaria: `public.post_views_daily` (lecturas diarias reales en America/Bogota).
+ * - Degradación limpia: si la tabla aún no existe o no tiene filas en la ventana,
+ *   agrupa las vistas de `public.posts` por día de publicación.
+ */
+
+import { supabaseAdmin } from '../../../lib/supabase';
+
+interface Props {
+  range?: 7 | 30;
+}
+
+const { range = 30 } = Astro.props;
+
+interface DayBucket {
+  dateKey: string;
+  shortLabel: string;
+  fullLabel: string;
+  views: number;
+}
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+const TZ = 'America/Bogota';
+
+const bogotaDateFormatter = new Intl.DateTimeFormat('en-CA', {
+  timeZone: TZ,
+  year: 'numeric',
+  month: '2-digit',
+  day: '2-digit',
+});
+
+const shortLabelFormatter = new Intl.DateTimeFormat('es-CO', {
+  timeZone: TZ,
+  day: '2-digit',
+  month: 'short',
+});
+
+const fullLabelFormatter = new Intl.DateTimeFormat('es-CO', {
+  timeZone: TZ,
+  weekday: 'short',
+  day: '2-digit',
+  month: 'short',
+  year: 'numeric',
+});
+
+function toBogotaDateKey(date: Date): string {
+  return bogotaDateFormatter.format(date);
+}
+
+// Construir la serie diaria exacta para los últimos `range` días (incluyendo hoy)
+const now = new Date();
+const buckets: DayBucket[] = [];
+const bucketMap = new Map<string, DayBucket>();
+
+for (let i = range - 1; i >= 0; i--) {
+  const d = new Date(now.getTime() - i * DAY_MS);
+  const dateKey = toBogotaDateKey(d);
+  // Usar mediodía UTC para formatear el label estable sin desfase de día
+  const noonUtc = new Date(`${dateKey}T17:00:00.000Z`);
+  const bucket: DayBucket = {
+    dateKey,
+    shortLabel: shortLabelFormatter.format(noonUtc).replace('.', ''),
+    fullLabel: fullLabelFormatter.format(noonUtc).replace('.', ''),
+    views: 0,
+  };
+  buckets.push(bucket);
+  bucketMap.set(dateKey, bucket);
+}
+
+const startDateKey = buckets[0]?.dateKey || toBogotaDateKey(now);
+const prevStartDateKey = toBogotaDateKey(new Date(now.getTime() - (2 * range - 1) * DAY_MS));
+
+let dataSourceMode: 'daily' | 'posts_fallback' = 'daily';
+let prevPeriodViews = 0;
+
+try {
+  const { data: dailyRows, error: dailyErr } = await supabaseAdmin
+    .from('post_views_daily')
+    .select('view_date, views')
+    .gte('view_date', prevStartDateKey)
+    .order('view_date', { ascending: true });
+
+  if (!dailyErr && Array.isArray(dailyRows) && dailyRows.length > 0) {
+    let hasCurrentRangeRows = false;
+    for (const row of dailyRows as Array<{ view_date: string; views: number }>) {
+      const key = String(row.view_date || '').slice(0, 10);
+      const count = Number(row.views ?? 0);
+      if (!Number.isFinite(count) || count <= 0) continue;
+
+      const targetBucket = bucketMap.get(key);
+      if (targetBucket) {
+        targetBucket.views += count;
+        hasCurrentRangeRows = true;
+      } else if (key >= prevStartDateKey && key < startDateKey) {
+        prevPeriodViews += count;
+      }
+    }
+
+    if (!hasCurrentRangeRows && prevPeriodViews === 0) {
+      dataSourceMode = 'posts_fallback';
+    }
+  } else {
+    dataSourceMode = 'posts_fallback';
+  }
+} catch {
+  dataSourceMode = 'posts_fallback';
+}
+
+if (dataSourceMode === 'posts_fallback') {
+  try {
+    const startIso = new Date(now.getTime() - 2 * range * DAY_MS).toISOString();
+    const { data: postsRows } = await supabaseAdmin
+      .from('posts')
+      .select('views, created_at')
+      .eq('status', 'publicado')
+      .gte('created_at', startIso);
+
+    if (Array.isArray(postsRows)) {
+      for (const p of postsRows as Array<{ views: number | null; created_at: string }>) {
+        const key = toBogotaDateKey(new Date(p.created_at));
+        const views = Number(p.views ?? 0);
+        if (!Number.isFinite(views) || views <= 0) continue;
+
+        const targetBucket = bucketMap.get(key);
+        if (targetBucket) {
+          targetBucket.views += views;
+        } else if (key >= prevStartDateKey && key < startDateKey) {
+          prevPeriodViews += views;
+        }
+      }
+    }
+  } catch {
+    // Mantener ceros en fallback seguro
+  }
+}
+
+const totalViews = buckets.reduce((acc, b) => acc + b.views, 0);
+const avgDailyViews = range > 0 ? Math.round((totalViews / range) * 10) / 10 : 0;
+const peakBucket = buckets.reduce(
+  (best, item) => (item.views > best.views ? item : best),
+  buckets[0] || { dateKey: '', shortLabel: '-', fullLabel: '-', views: 0 }
+);
+
+let growthPct: number | null = null;
+if (prevPeriodViews > 0) {
+  growthPct = Math.round(((totalViews - prevPeriodViews) / prevPeriodViews) * 100);
+} else if (totalViews > 0) {
+  growthPct = 100;
+}
+
+// ── Geometría SVG ────────────────────────────────────────────────────────────
+const SVG_W = 640;
+const SVG_H = 224;
+const PAD_L = 42;
+const PAD_R = 16;
+const PAD_T = 18;
+const PAD_B = 34;
+const PLOT_W = SVG_W - PAD_L - PAD_R;
+const PLOT_H = SVG_H - PAD_T - PAD_B;
+
+const rawMax = Math.max(...buckets.map((b) => b.views), 0);
+const yMax = rawMax <= 0 ? 10 : Math.ceil(rawMax * 1.15);
+const yTicks = [0, 0.25, 0.5, 0.75, 1].map((ratio) => ({
+  value: Math.round(yMax * ratio),
+  y: Number((PAD_T + PLOT_H * (1 - ratio)).toFixed(2)),
+}));
+
+const stepX = buckets.length > 1 ? PLOT_W / (buckets.length - 1) : PLOT_W;
+
+const points = buckets.map((b, index) => {
+  const x = buckets.length > 1 ? PAD_L + index * stepX : PAD_L + PLOT_W / 2;
+  const y = PAD_T + PLOT_H - (b.views / yMax) * PLOT_H;
+  return {
+    ...b,
+    index,
+    x: Number(x.toFixed(2)),
+    y: Number(y.toFixed(2)),
+  };
+});
+
+const linePath = points
+  .map((pt, idx) => `${idx === 0 ? 'M' : 'L'} ${pt.x} ${pt.y}`)
+  .join(' ');
+
+const baselineY = PAD_T + PLOT_H;
+const areaPath =
+  points.length > 0
+    ? `${linePath} L ${points[points.length - 1].x} ${baselineY} L ${points[0].x} ${baselineY} Z`
+    : '';
+
+// Etiquetas eje X espaciadas según el rango
+const xLabelStep = range === 7 ? 1 : 5;
+const hitColWidth = buckets.length > 1 ? Math.max(12, PLOT_W / buckets.length) : PLOT_W;
+
+function formatCompact(n: number): string {
+  if (n >= 1000) return `${(n / 1000).toFixed(1)}k`;
+  return String(n);
+}
+---
+
+<article
+  class="h-full flex flex-col rounded-2xl bg-[#181818] border border-zinc-800 shadow-sm overflow-hidden"
+  id="dashViewsChartCard"
+  aria-label={`Tendencia de vistas en los últimos ${range} días`}
+>
+  <!-- Cabecera -->
+  <div class="p-4 sm:p-5 border-b border-zinc-800 flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-[#151515]/80">
+    <div class="flex items-center gap-2.5 min-w-0">
+      <div class="w-8 h-8 rounded-xl bg-[#E4572E]/10 border border-[#E4572E]/20 flex items-center justify-center text-[#E4572E] shrink-0">
+        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 17l6-6 4 4 8-8m0 0h-5m5 0v5" />
+        </svg>
+      </div>
+      <div class="min-w-0">
+        <h3 class="admin-section-title text-slate-100 truncate">
+          Tendencia de Vistas ({range} días)
+        </h3>
+        <p class="admin-helper-text text-slate-400 mt-0.5 truncate">
+          Evolución diaria de lecturas registradas en el portal editorial
+        </p>
+      </div>
+    </div>
+
+    <div class="flex items-center gap-2 shrink-0 self-start sm:self-auto">
+      {growthPct !== null && (
+        <span
+          class={`admin-data px-2.5 py-1 rounded-lg border ${
+            growthPct >= 0
+              ? 'bg-emerald-500/10 text-emerald-400 border-emerald-500/20'
+              : 'bg-red-500/10 text-red-400 border-red-500/20'
+          }`}
+          title={`Comparación frente a los ${range} días previos`}
+        >
+          {growthPct >= 0 ? `+${growthPct}%` : `${growthPct}%`}
+        </span>
+      )}
+      <span class="admin-badge px-2.5 py-1 rounded-lg bg-zinc-900 border border-zinc-800 text-slate-300">
+        {dataSourceMode === 'daily' ? 'Lecturas diarias' : 'Por publicación'}
+      </span>
+    </div>
+  </div>
+
+  <!-- Resumen rápido del periodo -->
+  <div class="grid grid-cols-3 divide-x divide-zinc-800/80 border-b border-zinc-800/80 bg-[#141414]/60">
+    <div class="px-4 py-3">
+      <div class="admin-kpi-label text-zinc-500">Total periodo</div>
+      <div class="admin-kpi-value text-slate-100 mt-1">{totalViews.toLocaleString('es-CO')}</div>
+    </div>
+    <div class="px-4 py-3">
+      <div class="admin-kpi-label text-zinc-500">Promedio / día</div>
+      <div class="admin-kpi-value text-[#F2B134] mt-1">{avgDailyViews.toLocaleString('es-CO')}</div>
+    </div>
+    <div class="px-4 py-3">
+      <div class="admin-kpi-label text-zinc-500">Día pico</div>
+      <div class="flex items-baseline gap-1.5 mt-1 min-w-0">
+        <span class="admin-kpi-value text-[#E4572E]">{peakBucket.views.toLocaleString('es-CO')}</span>
+        <span class="admin-date text-zinc-400 truncate">{peakBucket.shortLabel}</span>
+      </div>
+    </div>
+  </div>
+
+  <!-- Área de Gráfica SVG -->
+  <div class="flex-1 p-4 sm:p-5 flex flex-col justify-center">
+    <div class="relative w-full" id="viewsChartContainer">
+      <!-- Tooltip interactivo flotante -->
+      <div
+        id="viewsChartTooltip"
+        role="status"
+        aria-live="polite"
+        class="pointer-events-none hidden absolute z-20 px-3 py-2 rounded-xl bg-[#111111]/95 border border-zinc-700 shadow-xl backdrop-blur-sm min-w-[140px]"
+      >
+        <div id="viewsTooltipDate" class="admin-date text-zinc-400 capitalize"></div>
+        <div class="flex items-baseline gap-1.5 mt-0.5">
+          <span id="viewsTooltipCount" class="admin-data text-sm font-bold text-[#E4572E]">0</span>
+          <span class="admin-micro text-slate-300">vistas</span>
+        </div>
+      </div>
+
+      <svg
+        viewBox={`0 0 ${SVG_W} ${SVG_H}`}
+        class="w-full h-[220px] sm:h-[240px] select-none overflow-visible"
+        role="img"
+        aria-label={`Gráfica de vistas diarias de los últimos ${range} días`}
+      >
+        <defs>
+          <linearGradient id={`viewsAreaGrad-${range}`} x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0%" stop-color="#E4572E" stop-opacity="0.32" />
+            <stop offset="100%" stop-color="#E4572E" stop-opacity="0.0" />
+          </linearGradient>
+        </defs>
+
+        <!-- Líneas de grilla horizontal y etiquetas Y -->
+        {yTicks.map((tick) => (
+          <g>
+            <line
+              x1={PAD_L}
+              y1={tick.y}
+              x2={SVG_W - PAD_R}
+              y2={tick.y}
+              stroke="#282828"
+              stroke-width="1"
+              stroke-dasharray={tick.value === 0 ? undefined : '3 4'}
+            />
+            <text
+              x={PAD_L - 8}
+              y={tick.y + 3.5}
+              text-anchor="end"
+              fill="#71717a"
+              font-size="10"
+              class="font-mono tabular-nums"
+            >
+              {formatCompact(tick.value)}
+            </text>
+          </g>
+        ))}
+
+        <!-- Área rellena bajo la curva -->
+        {areaPath && (
+          <path d={areaPath} fill={`url(#viewsAreaGrad-${range})`} />
+        )}
+
+        <!-- Línea principal -->
+        {linePath && (
+          <path
+            d={linePath}
+            fill="none"
+            stroke="#E4572E"
+            stroke-width="2.5"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+          />
+        )}
+
+        <!-- Línea guía vertical activa (hover/focus) -->
+        <line
+          id="viewsChartGuideLine"
+          x1="0"
+          y1={PAD_T}
+          x2="0"
+          y2={baselineY}
+          stroke="#F2B134"
+          stroke-width="1"
+          stroke-dasharray="3 3"
+          opacity="0"
+        />
+
+        <!-- Halo activo en el punto seleccionado -->
+        <circle
+          id="viewsChartActiveRing"
+          cx="0"
+          cy="0"
+          r="7"
+          fill="#E4572E"
+          fill-opacity="0.22"
+          stroke="#F2B134"
+          stroke-width="1.5"
+          opacity="0"
+        />
+
+        <!-- Puntos de datos visibles -->
+        {points.map((pt) => (
+          <circle
+            cx={pt.x}
+            cy={pt.y}
+            r={pt.views > 0 ? (range === 7 ? 4 : 2.8) : 2}
+            fill={pt.views > 0 ? '#E4572E' : '#3f3f46'}
+            stroke="#181818"
+            stroke-width="1.5"
+          />
+        ))}
+
+        <!-- Etiquetas eje X -->
+        {points.map((pt, idx) => {
+          const isLast = idx === points.length - 1;
+          const shouldShow = idx % xLabelStep === 0 || isLast;
+          if (!shouldShow) return null;
+          // Evitar colisión si el último punto está muy cerca del anterior etiquetado
+          if (!isLast && points.length - 1 - idx < Math.ceil(xLabelStep / 2)) return null;
+          return (
+            <text
+              x={pt.x}
+              y={SVG_H - 10}
+              text-anchor={idx === 0 ? 'start' : isLast ? 'end' : 'middle'}
+              fill="#71717a"
+              font-size="10"
+              class="font-mono tabular-nums"
+            >
+              {pt.shortLabel}
+            </text>
+          );
+        })}
+
+        <!-- Columnas interactivas de hit-testing -->
+        {points.map((pt) => {
+          const halfW = hitColWidth / 2;
+          const rectX = Math.max(PAD_L, pt.x - halfW);
+          const rectW = Math.min(SVG_W - PAD_R - rectX, hitColWidth);
+          return (
+            <rect
+              x={rectX}
+              y={PAD_T}
+              width={Math.max(8, rectW)}
+              height={PLOT_H}
+              fill="transparent"
+              class="views-chart-hitbox cursor-crosshair focus:outline-none"
+              tabindex="0"
+              data-index={pt.index}
+              data-x={pt.x}
+              data-y={pt.y}
+              data-date={pt.fullLabel}
+              data-views={pt.views}
+              aria-label={`${pt.fullLabel}: ${pt.views} vistas`}
+            />
+          );
+        })}
+      </svg>
+    </div>
+  </div>
+
+  <!-- Pie -->
+  <div class="p-3 bg-zinc-900/30 border-t border-zinc-800 flex items-center justify-between text-xs text-slate-400">
+    <div class="flex items-center gap-1.5 admin-helper-text text-slate-400">
+      <span class="w-1.5 h-1.5 rounded-full bg-[#E4572E]"></span>
+      <span>Pasa el cursor sobre la curva para inspeccionar cada día</span>
+    </div>
+    <span class="admin-date text-[11px] text-zinc-500">TZ Bogota</span>
+  </div>
+</article>
+
+<script>
+  function setupViewsChartTooltip() {
+    const container = document.getElementById('viewsChartContainer');
+    if (!container || container.dataset.tooltipBound === 'true') return;
+    container.dataset.tooltipBound = 'true';
+
+    const tooltip = document.getElementById('viewsChartTooltip');
+    const dateEl = document.getElementById('viewsTooltipDate');
+    const countEl = document.getElementById('viewsTooltipCount');
+    const guideLine = document.getElementById('viewsChartGuideLine');
+    const activeRing = document.getElementById('viewsChartActiveRing');
+    const hitboxes = container.querySelectorAll<SVGRectElement>('.views-chart-hitbox');
+
+    if (!tooltip || !dateEl || !countEl || !guideLine || !activeRing) return;
+
+    const SVG_W = 640;
+    const SVG_H = 224;
+
+    function showAt(rect: SVGRectElement) {
+      const x = Number(rect.dataset.x || 0);
+      const y = Number(rect.dataset.y || 0);
+      const dateStr = rect.dataset.date || '';
+      const viewsStr = Number(rect.dataset.views || 0).toLocaleString('es-CO');
+
+      dateEl!.textContent = dateStr;
+      countEl!.textContent = viewsStr;
+
+      guideLine!.setAttribute('x1', String(x));
+      guideLine!.setAttribute('x2', String(x));
+      guideLine!.setAttribute('opacity', '1');
+
+      activeRing!.setAttribute('cx', String(x));
+      activeRing!.setAttribute('cy', String(y));
+      activeRing!.setAttribute('opacity', '1');
+
+      tooltip!.classList.remove('hidden');
+
+      const pctX = (x / SVG_W) * 100;
+      const pctY = (y / SVG_H) * 100;
+      const alignRight = pctX > 68;
+      tooltip!.style.left = alignRight ? 'auto' : `calc(${pctX}% + 10px)`;
+      tooltip!.style.right = alignRight ? `calc(${100 - pctX}% + 10px)` : 'auto';
+      tooltip!.style.top = `${Math.max(4, Math.min(72, pctY - 12))}%`;
+    }
+
+    function hideTooltip() {
+      tooltip!.classList.add('hidden');
+      guideLine!.setAttribute('opacity', '0');
+      activeRing!.setAttribute('opacity', '0');
+    }
+
+    hitboxes.forEach((box) => {
+      box.addEventListener('mouseenter', () => showAt(box));
+      box.addEventListener('focus', () => showAt(box));
+      box.addEventListener('click', () => showAt(box));
+      box.addEventListener('blur', hideTooltip);
+    });
+
+    container.addEventListener('mouseleave', hideTooltip);
+  }
+
+  setupViewsChartTooltip();
+  document.addEventListener('astro:page-load', setupViewsChartTooltip);
+  document.addEventListener('astro:after-swap', setupViewsChartTooltip);
+</script>
+

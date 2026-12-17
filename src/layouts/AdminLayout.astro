@@ -13,6 +13,12 @@ import AdminSessionGuard from '../components/admin/AdminSessionGuard.astro';
 import AdminConfirmDialog from '../components/admin/AdminConfirmDialog.astro';
 import DraftRecoveryBanner from '../components/admin/DraftRecoveryBanner.astro';
 import AdminToastHost from '../components/admin/AdminToastHost.astro';
+import {
+  hasModulePermission,
+  isSuperAdminRole,
+  isUserAdminOrHasAccess,
+} from '../lib/auth';
+import { getRecentUserRegistrationTimestamps } from '../lib/userRegistrations';
 
 interface Props {
   title?: string;
@@ -38,6 +44,26 @@ const {
 const user = Astro.locals.user;
 const userEmail = user?.email || '';
 const userFullName = Astro.locals.userFullName || '';
+
+// Visibilidad estricta del indicador de nuevos registros:
+// solo usuarios con permiso de gestión de usuarios (`usuarios` en RBAC o Super Administrador).
+const isSuperAdmin = Boolean(Astro.locals.isSuperAdmin || isSuperAdminRole(Astro.locals.role));
+const canViewUserAlerts = Boolean(
+  user?.id &&
+    (isSuperAdmin ||
+      isUserAdminOrHasAccess(Astro.locals.role, Astro.locals.permissions) ||
+      hasModulePermission(Astro.locals.permissions, 'usuarios', 'create') ||
+      hasModulePermission(Astro.locals.permissions, 'usuarios', 'update') ||
+      hasModulePermission(Astro.locals.permissions, 'usuarios', 'delete'))
+);
+
+const serverNow = new Date().toISOString();
+const recentRegistrationTimestamps = canViewUserAlerts
+  ? await getRecentUserRegistrationTimestamps({
+      excludeUserId: user?.id,
+      includeSuperAdmins: isSuperAdmin,
+    })
+  : [];
 ---
 
 <!doctype html>
@@ -182,6 +208,10 @@ const userFullName = Astro.locals.userFullName || '';
         activeModule={activeModule}
         userEmail={userEmail}
         userFullName={userFullName}
+        canViewUserAlerts={canViewUserAlerts}
+        recentRegistrationTimestamps={recentRegistrationTimestamps}
+        serverNow={serverNow}
+        currentUserId={user?.id || ''}
       />
 
       {user?.id && <DraftRecoveryBanner />}

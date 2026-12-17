@@ -1,0 +1,265 @@
+---
+/**
+ * DashTopContent.astro
+ * Desglose visual del Top de contenido más visto en el periodo seleccionado (?range=7|30).
+ *
+ * - Fuente primaria: suma de `public.post_views_daily` en los últimos `range` días.
+ * - Degradación limpia: si no hay filas diarias en la ventana, consulta `public.posts`
+ *   publicados en el periodo; si no hubo publicaciones recientes, muestra el top histórico.
+ */
+
+import { supabaseAdmin } from '../../../lib/supabase';
+
+interface Props {
+  range?: 7 | 30;
+  adminBase?: string;
+}
+
+const { range = 30, adminBase = '/2416f50b-da02-4a5b-86a8-61ae470ed3bd' } = Astro.props;
+
+interface TopContentItem {
+  id: string;
+  title: string;
+  slug: string;
+  category: string;
+  views: number;
+  pctOfLeader: number;
+  pctOfTotal: number;
+}
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+const TZ = 'America/Bogota';
+const now = new Date();
+const startDateKey = new Intl.DateTimeFormat('en-CA', {
+  timeZone: TZ,
+  year: 'numeric',
+  month: '2-digit',
+  day: '2-digit',
+}).format(new Date(now.getTime() - (range - 1) * DAY_MS));
+const startIso = new Date(now.getTime() - range * DAY_MS).toISOString();
+
+let rawItems: Array<{
+  id: string;
+  title: string;
+  slug: string;
+  category: string;
+  views: number;
+}> = [];
+let scopeLabel = `Últimos ${range} días`;
+
+// 1. Intento primario: agrupar lecturas reales desde post_views_daily
+try {
+  const { data: dailyRows, error: dailyErr } = await supabaseAdmin
+    .from('post_views_daily')
+    .select('post_id, views, posts!inner(id, title, slug, category, status)')
+    .gte('view_date', startDateKey);
+
+  if (!dailyErr && Array.isArray(dailyRows) && dailyRows.length > 0) {
+    const byPost = new Map<string, { id: string; title: string; slug: string; category: string; views: number }>();
+
+    for (const row of dailyRows as Array<any>) {
+      const post = Array.isArray(row.posts) ? row.posts[0] : row.posts;
+      if (!post || post.status !== 'publicado') continue;
+      const views = Number(row.views ?? 0);
+      if (!Number.isFinite(views) || views <= 0) continue;
+
+      const existing = byPost.get(post.id);
+      if (existing) {
+        existing.views += views;
+      } else {
+        byPost.set(post.id, {
+          id: post.id,
+          title: post.title,
+          slug: post.slug,
+          category: post.category || 'Editorial',
+          views,
+        });
+      }
+    }
+
+    rawItems = Array.from(byPost.values())
+      .sort((a, b) => b.views - a.views)
+      .slice(0, 6);
+  }
+} catch {
+  // Continuar al fallback por tabla posts
+}
+
+// 2. Fallback por publicaciones del rango seleccionado
+if (rawItems.length === 0) {
+  try {
+    const { data: rangePosts } = await supabaseAdmin
+      .from('posts')
+      .select('id, title, slug, category, views')
+      .eq('status', 'publicado')
+      .gte('created_at', startIso)
+      .order('views', { ascending: false })
+      .limit(6);
+
+    if (Array.isArray(rangePosts) && rangePosts.length > 0) {
+      rawItems = rangePosts.map((p) => ({
+        id: p.id,
+        title: p.title,
+        slug: p.slug,
+        category: p.category || 'Editorial',
+        views: Number(p.views ?? 0),
+      }));
+    }
+  } catch {
+    // Continuar al fallback histórico
+  }
+}
+
+// 3. Fallback histórico si no se publicaron entradas en el rango
+if (rawItems.length === 0) {
+  try {
+    const { data: allTimePosts } = await supabaseAdmin
+      .from('posts')
+      .select('id, title, slug, category, views')
+      .eq('status', 'publicado')
+      .order('views', { ascending: false })
+      .limit(6);
+
+    if (Array.isArray(allTimePosts) && allTimePosts.length > 0) {
+      scopeLabel = 'Histórico';
+      rawItems = allTimePosts.map((p) => ({
+        id: p.id,
+        title: p.title,
+        slug: p.slug,
+        category: p.category || 'Editorial',
+        views: Number(p.views ?? 0),
+      }));
+    }
+  } catch {
+    rawItems = [];
+  }
+}
+
+const leaderViews = rawItems.length > 0 ? Math.max(rawItems[0].views, 1) : 1;
+const totalTopViews = rawItems.reduce((acc, item) => acc + item.views, 0);
+
+const topItems: TopContentItem[] = rawItems.map((item) => ({
+  ...item,
+  pctOfLeader: item.views > 0 ? Math.max(6, Math.round((item.views / leaderViews) * 100)) : 0,
+  pctOfTotal: totalTopViews > 0 ? Math.round((item.views / totalTopViews) * 100) : 0,
+}));
+---
+
+<article
+  class="h-full flex flex-col rounded-2xl bg-[#181818] border border-zinc-800 shadow-sm overflow-hidden"
+  id="dashTopContentCard"
+  aria-label="Top contenido más visto"
+>
+  <!-- Cabecera -->
+  <div class="p-4 sm:p-5 border-b border-zinc-800 flex items-center justify-between gap-3 bg-[#151515]/80">
+    <div class="flex items-center gap-2.5 min-w-0">
+      <div class="w-8 h-8 rounded-xl bg-[#F2B134]/10 border border-[#F2B134]/20 flex items-center justify-center text-[#F2B134] shrink-0">
+        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z" />
+        </svg>
+      </div>
+      <div class="min-w-0">
+        <h3 class="admin-section-title text-slate-100 truncate">
+          Contenido Más Visto
+        </h3>
+        <p class="admin-helper-text text-slate-400 mt-0.5 truncate">
+          Ranking de publicaciones por volumen de lecturas
+        </p>
+      </div>
+    </div>
+
+    <span class="admin-badge px-2.5 py-1 rounded-lg bg-zinc-900 border border-zinc-800 text-slate-300 shrink-0">
+      {scopeLabel}
+    </span>
+  </div>
+
+  <!-- Desglose de barras horizontales -->
+  <div class="flex-1 p-4 sm:p-5 space-y-3.5 overflow-y-auto max-h-[360px] custom-scrollbar">
+    {topItems.length === 0 ? (
+      <div class="py-12 text-center space-y-2">
+        <p class="admin-empty-title text-slate-200">Sin lecturas registradas</p>
+        <p class="admin-empty-description text-slate-400 max-w-xs mx-auto">
+          Cuando tus publicaciones reciban visitas aparecerá aquí el ranking detallado.
+        </p>
+      </div>
+    ) : (
+      topItems.map((item, idx) => {
+        const rank = String(idx + 1).padStart(2, '0');
+        const isFirst = idx === 0;
+        return (
+          <div class="group space-y-1.5" data-post-id={item.id}>
+            <div class="flex items-start justify-between gap-3">
+              <div class="flex items-start gap-2.5 min-w-0 flex-1">
+                <span
+                  class={`admin-data w-6 text-center px-1 py-0.5 rounded-md border shrink-0 mt-0.5 ${
+                    isFirst
+                      ? 'bg-[#E4572E]/15 text-[#E4572E] border-[#E4572E]/30'
+                      : 'bg-zinc-900 text-zinc-400 border-zinc-800'
+                  }`}
+                >
+                  {rank}
+                </span>
+                <div class="min-w-0 flex-1">
+                  <a
+                    href={`/blog/${item.slug}`}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    class="admin-item-title text-slate-200 group-hover:text-[#E4572E] transition-colors truncate block"
+                    title={item.title}
+                  >
+                    {item.title}
+                  </a>
+                  <span class="admin-micro text-zinc-500 uppercase tracking-wider">
+                    {item.category}
+                  </span>
+                </div>
+              </div>
+
+              <div class="text-right shrink-0">
+                <span class="admin-data text-slate-100 font-semibold">
+                  {item.views.toLocaleString('es-CO')}
+                </span>
+                <span class="admin-micro text-zinc-500 ml-1 font-mono tabular-nums">
+                  ({item.pctOfTotal}%)
+                </span>
+              </div>
+            </div>
+
+            <!-- Barra horizontal proporcional -->
+            <div class="h-1.5 w-full rounded-full bg-zinc-900 border border-zinc-800/80 overflow-hidden">
+              <div
+                class={`h-full rounded-full transition-all duration-500 ${
+                  isFirst
+                    ? 'bg-gradient-to-r from-[#E4572E] to-[#F2B134]'
+                    : 'bg-[#E4572E]/80 group-hover:bg-[#E4572E]'
+                }`}
+                style={`width: ${item.pctOfLeader}%`}
+                role="progressbar"
+                aria-valuenow={item.views}
+                aria-valuemin={0}
+                aria-valuemax={leaderViews}
+              ></div>
+            </div>
+          </div>
+        );
+      })
+    )}
+  </div>
+
+  <!-- Pie -->
+  <div class="p-3 bg-zinc-900/30 border-t border-zinc-800 flex items-center justify-between text-xs text-slate-400">
+    <span class="admin-data text-zinc-500">
+      Top {topItems.length} · {totalTopViews.toLocaleString('es-CO')} vistas
+    </span>
+    <a
+      href={`${adminBase}/blog`}
+      class="admin-tab text-[#E4572E] hover:text-[#cf4821] inline-flex items-center gap-1"
+    >
+      <span>Ir al Blog</span>
+      <svg class="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7" />
+      </svg>
+    </a>
+  </div>
+</article>
+

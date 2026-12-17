@@ -7,9 +7,22 @@ interface Props {
   userEmail?: string;
   userFullName?: string;
   activeModule?: 'dashboard' | 'blog' | 'publicaciones' | string;
+  canViewUserAlerts?: boolean;
+  recentRegistrationTimestamps?: string[];
+  serverNow?: string;
+  currentUserId?: string;
 }
 
-const { title = 'Dashboard', userEmail = '', userFullName = '' } = Astro.props;
+const {
+  title = 'Dashboard',
+  userEmail = '',
+  userFullName = '',
+  activeModule = '',
+  canViewUserAlerts = false,
+  recentRegistrationTimestamps = [],
+  serverNow = new Date().toISOString(),
+  currentUserId = '',
+} = Astro.props;
 
 // Compute display name: prefer full name, fall back to email prefix
 const displayName = userFullName || userEmail.split('@')[0] || 'Administrador';
@@ -45,9 +58,28 @@ const avatarInitial = (userFullName?.[0] || userEmail?.[0] || 'A').toUpperCase()
     </nav>
   </div>
 
-  <!-- Right: Theme Toggle + Divider + User Chip / Logout -->
+  <!-- Right: New Users Alert (solo RBAC usuarios/SuperAdmin) + Theme Toggle + Divider + User Chip / Logout -->
   <div class="flex items-center gap-2.5 sm:gap-3 shrink-0">
     
+    {canViewUserAlerts && (
+      <a
+        id="newUsersAlertLink"
+        href="/2416f50b-da02-4a5b-86a8-61ae470ed3bd/usuarios"
+        class="hidden items-center gap-1.5 h-9 px-2.5 rounded-xl border border-[#E4572E]/35 bg-[#E4572E]/10 hover:bg-[#E4572E]/20 text-[#E4572E] transition-all duration-200 shadow-sm"
+        data-active-module={activeModule}
+        data-user-id={currentUserId}
+        data-server-now={serverNow}
+        data-registrations={JSON.stringify(recentRegistrationTimestamps)}
+        title="Nuevos usuarios registrados recientemente · Ir a Usuarios"
+        aria-label="Nuevos usuarios registrados"
+      >
+        <span class="w-4 h-4 rounded-full bg-[#E4572E] text-white font-mono font-bold text-[11px] leading-none flex items-center justify-center shrink-0" aria-hidden="true">
+          !
+        </span>
+        <span id="newUsersAlertCount" class="admin-data font-bold text-[#E4572E]">0</span>
+      </a>
+    )}
+
     <!-- Theme Toggle (Light / Dark Mode Icon) -->
     <AdminThemeToggle variant="icon" />
 
@@ -140,6 +172,73 @@ const avatarInitial = (userFullName?.[0] || userEmail?.[0] || 'A').toUpperCase()
       console.error('Error al cerrar sesión:', err);
       clearAuthCookies();
       window.location.href = '/2416f50b-da02-4a5b-86a8-61ae470ed3bd/login';
+    }
+  });
+
+  // Indicador discreto de nuevos usuarios registrados (solo si existe en el DOM por RBAC)
+  function initNewUsersAlertIndicator() {
+    const alertLink = document.getElementById('newUsersAlertLink') as HTMLAnchorElement | null;
+    const countEl = document.getElementById('newUsersAlertCount');
+    if (!alertLink || !countEl) return;
+
+    const userId = alertLink.dataset.userId || 'anon';
+    const activeMod = alertLink.dataset.activeModule || '';
+    const serverNowIso = alertLink.dataset.serverNow || new Date().toISOString();
+    const serverNowMs = new Date(serverNowIso).getTime() || Date.now();
+    const storageKey = `870_users_last_seen_${userId}`;
+
+    let timestamps: number[] = [];
+    try {
+      const parsed = JSON.parse(alertLink.dataset.registrations || '[]');
+      if (Array.isArray(parsed)) {
+        timestamps = parsed
+          .map((iso) => new Date(String(iso)).getTime())
+          .filter((ms) => Number.isFinite(ms));
+      }
+    } catch {
+      timestamps = [];
+    }
+
+    // Al entrar al módulo de Usuarios se persiste el sello de "visto"
+    if (activeMod === 'usuarios') {
+      try {
+        localStorage.setItem(storageKey, serverNowIso);
+      } catch {}
+      alertLink.classList.add('hidden');
+      alertLink.classList.remove('inline-flex');
+      return;
+    }
+
+    let lastSeenMs = serverNowMs - 7 * 24 * 60 * 60 * 1000;
+    try {
+      const stored = localStorage.getItem(storageKey);
+      if (stored) {
+        const parsedMs = new Date(stored).getTime();
+        if (Number.isFinite(parsedMs)) {
+          lastSeenMs = parsedMs;
+        }
+      }
+    } catch {}
+
+    const newCount = timestamps.filter((ts) => ts > lastSeenMs).length;
+    if (newCount > 0) {
+      countEl.textContent = String(newCount);
+      alertLink.title = `${newCount} ${newCount === 1 ? 'nuevo usuario registrado' : 'nuevos usuarios registrados'} desde tu última revisión`;
+      alertLink.setAttribute('aria-label', `${newCount} nuevos usuarios registrados`);
+      alertLink.classList.remove('hidden');
+      alertLink.classList.add('inline-flex');
+    } else {
+      alertLink.classList.add('hidden');
+      alertLink.classList.remove('inline-flex');
+    }
+  }
+
+  initNewUsersAlertIndicator();
+  document.addEventListener('astro:page-load', initNewUsersAlertIndicator);
+  document.addEventListener('astro:after-swap', initNewUsersAlertIndicator);
+  window.addEventListener('storage', (e) => {
+    if (e.key && e.key.startsWith('870_users_last_seen_')) {
+      initNewUsersAlertIndicator();
     }
   });
 </script>

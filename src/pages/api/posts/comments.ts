@@ -54,11 +54,35 @@ export const GET: APIRoute = async ({ url }) => {
       );
     }
 
-    const { data: comments, error } = await supabaseAdmin
+    let comments: any[] | null = null;
+    let error: { code?: string; message?: string } | null = null;
+
+    const primaryRes = await supabaseAdmin
       .from('comments')
-      .select('id, post_id, author_name, content, created_at')
+      .select('id, post_id, author_name, content, status, admin_reply, replied_at, replied_by, created_at')
       .eq('post_id', postId)
+      .eq('status', 'aprobado')
       .order('created_at', { ascending: false });
+
+    comments = primaryRes.data;
+    error = primaryRes.error;
+
+    const missingModerationCols =
+      error &&
+      (error.code === '42703' ||
+        error.code === 'PGRST204' ||
+        (error.message || '').toLowerCase().includes('status') ||
+        (error.message || '').toLowerCase().includes('admin_reply'));
+
+    if (missingModerationCols) {
+      const fallbackRes = await supabaseAdmin
+        .from('comments')
+        .select('id, post_id, author_name, content, created_at')
+        .eq('post_id', postId)
+        .order('created_at', { ascending: false });
+      comments = fallbackRes.data;
+      error = fallbackRes.error;
+    }
 
     if (error) {
       console.error('Error al obtener comentarios públicos:', error);

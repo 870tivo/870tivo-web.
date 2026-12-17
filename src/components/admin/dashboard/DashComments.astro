@@ -2,10 +2,10 @@
 /**
  * DashComments.astro
  * Columna Izquierda del Bloque Inferior del Dashboard:
- * Moderación de Comentarios Recientes con acciones reales persistidas (ver en artículo y eliminar con RBAC).
- *
- * - Consulta SSR a la tabla `comments` con JOIN a `posts(title, slug)`.
- * - Eliminación real vía DELETE `/api/admin/comments/[id]` con confirmación `confirmAdminDialog` y `showAdminToast`.
+ * Moderación de Comentarios Recientes con permisos compartidos:
+ * - Cualquier miembro autenticado del equipo administrativo puede aprobar y responder.
+ * - La eliminación permanente conserva el control RBAC (`publicaciones.delete` / Super Admin).
+ * - Degradación limpia si aún no se ha aplicado la migración SQL de `status` / `admin_reply`.
  */
 
 import { supabaseAdmin } from '../../../lib/supabase';
@@ -16,6 +16,12 @@ interface CommentWithPost {
   post_id: string;
   author_name: string;
   content: string;
+  status?: 'pendiente' | 'aprobado';
+  approved_at?: string | null;
+  approved_by?: string | null;
+  admin_reply?: string | null;
+  replied_at?: string | null;
+  replied_by?: string | null;
   created_at: string;
   posts?: {
     title: string;
@@ -24,25 +30,49 @@ interface CommentWithPost {
 }
 
 const currentUser = Astro.locals.user;
+const canModerateComments = Boolean(currentUser?.id);
 const canDeleteComments =
   Boolean(Astro.locals.isSuperAdmin) ||
   (currentUser?.id ? await hasPermission(currentUser.id, 'publicaciones', 'delete') : false);
 
 let commentsList: CommentWithPost[] = [];
+let hasModerationColumns = true;
 
 try {
   const { data, error } = await supabaseAdmin
     .from('comments')
-    .select('id, post_id, author_name, content, created_at, posts(title, slug)')
+    .select(
+      'id, post_id, author_name, content, status, approved_at, approved_by, admin_reply, replied_at, replied_by, created_at, posts(title, slug)'
+    )
     .order('created_at', { ascending: false })
-    .limit(5);
+    .limit(15);
 
   if (!error && data) {
     commentsList = data as unknown as CommentWithPost[];
+  } else if (
+    error &&
+    (error.code === '42703' ||
+      error.code === 'PGRST204' ||
+      (error.message || '').toLowerCase().includes('status') ||
+      (error.message || '').toLowerCase().includes('admin_reply'))
+  ) {
+    hasModerationColumns = false;
+    const { data: fallbackData } = await supabaseAdmin
+      .from('comments')
+      .select('id, post_id, author_name, content, created_at, posts(title, slug)')
+      .order('created_at', { ascending: false })
+      .limit(15);
+
+    if (fallbackData) {
+      commentsList = fallbackData as unknown as CommentWithPost[];
+    }
   }
 } catch {
   commentsList = [];
 }
+
+const pendingCount = commentsList.filter((c) => (c.status || 'aprobado') === 'pendiente').length;
+const approvedCount = commentsList.length - pendingCount;
 
 function timeAgo(dateStr: string): string {
   try {
@@ -62,9 +92,12 @@ function timeAgo(dateStr: string): string {
 }
 ---
 
-<div class="h-full flex flex-col rounded-2xl bg-[#181818] border border-zinc-800 shadow-sm overflow-hidden" id="dashCommentsCard">
+<div
+  class="h-full flex flex-col rounded-2xl bg-[#181818] border border-zinc-800 shadow-sm overflow-hidden scroll-mt-24"
+  id="comentarios-moderacion"
+>
   <!-- Cabecera -->
-  <div class="p-4 sm:p-5 border-b border-zinc-800 flex items-center justify-between gap-3 bg-[#151515]/80">
+  <div class="p-4 sm:p-5 border-b border-zinc-800 flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-[#151515]/80">
     <div class="flex items-center gap-2.5">
       <div class="w-8 h-8 rounded-xl bg-[#F2B134]/10 border border-[#F2B134]/20 flex items-center justify-center text-[#F2B134] shrink-0">
         <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -75,20 +108,55 @@ function timeAgo(dateStr: string): string {
         <h3 class="admin-section-title text-slate-100">
           Moderación de Comentarios
         </h3>
-        <p class="admin-helper-text text-slate-400 mt-1">
-          Últimas opiniones y aportes de la comunidad lectora
+        <p class="admin-helper-text text-slate-400 mt-0.5">
+          Aprobación y respuestas compartidas por todo el equipo administrativo
         </p>
       </div>
     </div>
 
     <!-- Contador de comentarios -->
-    <span class="admin-meta px-2.5 py-1 rounded-lg bg-zinc-900 border border-zinc-800 text-slate-300 font-semibold">
-      <span id="dashCommentsCount" class="font-mono tabular-nums">{commentsList.length}</span> recientes
-    </span>
+    <div class="flex items-center gap-2 self-start sm:self-auto">
+      {pendingCount > 0 && (
+        <span
+          id="dashCommentsPendingPill"
+          class="admin-badge px-2.5 py-1 rounded-lg bg-[#E4572E]/15 border border-[#E4572E]/30 text-[#E4572E] font-mono tabular-nums"
+        >
+          <span id="dashCommentsPendingHeader">{pendingCount}</span> pendiente{pendingCount === 1 ? '' : 's'}
+        </span>
+      )}
+      <span class="admin-meta px-2.5 py-1 rounded-lg bg-zinc-900 border border-zinc-800 text-slate-300 font-semibold">
+        <span id="dashCommentsCount" class="font-mono tabular-nums">{commentsList.length}</span> recientes
+      </span>
+    </div>
+  </div>
+
+  <!-- Filtros rápidos -->
+  <div class="px-4 py-2.5 bg-zinc-900/40 border-b border-zinc-800/80 flex items-center gap-1.5 overflow-x-auto">
+    <button
+      type="button"
+      data-comm-filter="all"
+      class="comm-filter-btn admin-tab px-2.5 py-1 rounded-lg bg-zinc-800 text-slate-100 border border-zinc-700 cursor-pointer shrink-0"
+    >
+      Todos (<span id="commCountAll" class="font-mono tabular-nums">{commentsList.length}</span>)
+    </button>
+    <button
+      type="button"
+      data-comm-filter="pendiente"
+      class="comm-filter-btn admin-tab px-2.5 py-1 rounded-lg text-slate-400 hover:text-slate-200 border border-transparent cursor-pointer shrink-0"
+    >
+      Pendientes (<span id="commCountPending" class="font-mono tabular-nums">{pendingCount}</span>)
+    </button>
+    <button
+      type="button"
+      data-comm-filter="aprobado"
+      class="comm-filter-btn admin-tab px-2.5 py-1 rounded-lg text-slate-400 hover:text-slate-200 border border-transparent cursor-pointer shrink-0"
+    >
+      Aprobados (<span id="commCountApproved" class="font-mono tabular-nums">{approvedCount}</span>)
+    </button>
   </div>
 
   <!-- Lista de Comentarios -->
-  <div class="flex-1 overflow-y-auto divide-y divide-zinc-800/50 max-h-[360px] custom-scrollbar" id="commentsContainer">
+  <div class="flex-1 overflow-y-auto divide-y divide-zinc-800/50 max-h-[420px] custom-scrollbar" id="commentsContainer">
     {commentsList.length === 0 ? (
       <div class="py-12 px-4 text-center">
         <div class="w-10 h-10 rounded-2xl bg-zinc-800/50 border border-zinc-700/40 text-slate-500 mx-auto flex items-center justify-center mb-2.5">
@@ -104,21 +172,37 @@ function timeAgo(dateStr: string): string {
         const initial = (comm.author_name?.[0] || 'A').toUpperCase();
         const postTitle = comm.posts?.title || 'Artículo editorial';
         const postSlug = comm.posts?.slug || '';
+        const status = comm.status || (hasModerationColumns ? 'pendiente' : 'aprobado');
+        const isApproved = status === 'aprobado';
 
         return (
-          <div class="comment-item p-3.5 sm:px-4 hover:bg-zinc-800/25 transition-all group" data-comment-id={comm.id}>
-            <!-- Fila superior: Autor + Tiempo + Post -->
+          <div
+            class="comment-item p-3.5 sm:px-4 hover:bg-zinc-800/25 transition-all group"
+            data-comment-id={comm.id}
+            data-status={status}
+          >
+            <!-- Fila superior: Autor + Tiempo + Estado + Post -->
             <div class="flex items-center justify-between gap-2 mb-2">
               <div class="flex items-center gap-2 min-w-0">
                 <div class="w-6 h-6 rounded-full bg-[#E4572E]/15 border border-[#E4572E]/30 text-[#E4572E] font-bold text-[10px] flex items-center justify-center shrink-0">
                   {initial}
                 </div>
-                <span class="font-semibold text-slate-200 text-xs truncate">
+                <span class="admin-item-title text-xs text-slate-200 truncate">
                   {comm.author_name}
                 </span>
                 <span class="text-zinc-600 text-xs">·</span>
-                <span class="font-mono text-[11px] text-slate-500 tabular-nums shrink-0">
+                <span class="admin-date text-[11px] text-slate-500 shrink-0">
                   {timeAgo(comm.created_at)}
+                </span>
+                <span
+                  class={`comment-status-badge admin-badge inline-flex items-center gap-1 px-2 py-0.5 rounded-full border shrink-0 ${
+                    isApproved
+                      ? 'bg-emerald-500/10 text-emerald-400 border-emerald-500/25'
+                      : 'bg-amber-500/10 text-amber-400 border-amber-500/25'
+                  }`}
+                >
+                  <span class={`comment-status-dot w-1.5 h-1.5 rounded-full ${isApproved ? 'bg-emerald-400' : 'bg-amber-400'}`}></span>
+                  <span class="comment-status-text">{isApproved ? 'Aprobado' : 'Pendiente'}</span>
                 </span>
               </div>
 
@@ -128,7 +212,7 @@ function timeAgo(dateStr: string): string {
                   href={`/blog/${postSlug}`}
                   target="_blank"
                   rel="noopener noreferrer"
-                  class="text-[11px] font-sans font-medium text-[#F2B134] hover:underline truncate max-w-[140px] sm:max-w-[180px] hidden sm:inline-block"
+                  class="admin-helper-text font-medium text-[#F2B134] hover:underline truncate max-w-[140px] sm:max-w-[180px] hidden sm:inline-block"
                   title={`Ver en «${postTitle}»`}
                 >
                   en: {postTitle} ↗
@@ -137,12 +221,24 @@ function timeAgo(dateStr: string): string {
             </div>
 
             <!-- Contenido del comentario -->
-            <div class="text-xs text-slate-300 leading-relaxed bg-zinc-900/60 p-2.5 rounded-xl border border-zinc-800/80 mb-2.5">
-              «{comm.content}»
+            <div class="text-xs text-slate-300 leading-relaxed bg-zinc-900/60 p-2.5 rounded-xl border border-zinc-800/80 mb-2.5 whitespace-pre-wrap break-words">
+              {comm.content}
+            </div>
+
+            <!-- Respuesta oficial existente -->
+            <div class={`comment-reply-preview mb-2.5 pl-3 py-2 pr-3 rounded-r-xl border-l-2 border-[#E4572E] bg-[#141414] ${comm.admin_reply ? '' : 'hidden'}`}>
+              <div class="flex items-center gap-2 mb-0.5">
+                <span class="admin-micro uppercase tracking-wider text-[#E4572E] font-bold">
+                  Respuesta · <span class="comment-reply-author">{comm.replied_by || 'Equipo 870tivo'}</span>
+                </span>
+              </div>
+              <p class="comment-reply-text text-xs text-slate-300 leading-relaxed whitespace-pre-wrap break-words">
+                {comm.admin_reply || ''}
+              </p>
             </div>
 
             <!-- Acciones Reales Persistidas -->
-            <div class="flex items-center justify-between gap-2">
+            <div class="flex flex-wrap items-center justify-between gap-2">
               {postSlug ? (
                 <a
                   href={`/blog/${postSlug}`}
@@ -157,21 +253,77 @@ function timeAgo(dateStr: string): string {
                 <span class="admin-helper-text text-slate-500">Comentario registrado</span>
               )}
 
-              {canDeleteComments && (
-                <button
-                  type="button"
-                  class="btn-delete-comm inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-slate-400 hover:text-red-400 hover:bg-red-500/10 border border-transparent hover:border-red-500/20 text-[11px] font-medium transition-colors cursor-pointer"
-                  data-id={comm.id}
-                  data-author={comm.author_name}
-                  title="Eliminar este comentario permanentemente"
-                >
-                  <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
-                  </svg>
-                  <span>Eliminar</span>
-                </button>
-              )}
+              <div class="flex items-center gap-1.5">
+                {canModerateComments && !isApproved && (
+                  <button
+                    type="button"
+                    class="btn-approve-comm inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-emerald-500/10 hover:bg-emerald-500/20 text-emerald-400 border border-emerald-500/25 text-[11px] font-semibold transition-colors cursor-pointer"
+                    data-id={comm.id}
+                    title="Aprobar comentario para hacerlo visible en el artículo"
+                  >
+                    <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                      <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M5 13l4 4L19 7" />
+                    </svg>
+                    <span>Aprobar</span>
+                  </button>
+                )}
+
+                {canModerateComments && (
+                  <button
+                    type="button"
+                    class="btn-toggle-reply-comm inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-zinc-800 hover:bg-zinc-700 text-slate-300 hover:text-white border border-zinc-700/70 text-[11px] font-semibold transition-colors cursor-pointer"
+                    data-id={comm.id}
+                    title="Responder como equipo editorial"
+                  >
+                    <svg class="w-3.5 h-3.5 text-[#F2B134]" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                      <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 10h10a8 8 0 018 8v2M3 10l6 6m-6-6l6-6" />
+                    </svg>
+                    <span>{comm.admin_reply ? 'Editar respuesta' : 'Responder'}</span>
+                  </button>
+                )}
+
+                {canDeleteComments && (
+                  <button
+                    type="button"
+                    class="btn-delete-comm inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-slate-400 hover:text-red-400 hover:bg-red-500/10 border border-transparent hover:border-red-500/20 text-[11px] font-medium transition-colors cursor-pointer"
+                    data-id={comm.id}
+                    data-author={comm.author_name}
+                    title="Eliminar este comentario permanentemente"
+                  >
+                    <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                      <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
+                    </svg>
+                    <span>Eliminar</span>
+                  </button>
+                )}
+              </div>
             </div>
+
+            <!-- Formulario inline de respuesta -->
+            {canModerateComments && (
+              <form class="comm-reply-form hidden mt-3 pt-3 border-t border-zinc-800/80 space-y-2" data-id={comm.id}>
+                <textarea
+                  rows={2}
+                  maxlength={1500}
+                  placeholder={`Responder a ${comm.author_name} (al enviar también aprueba el comentario)...`}
+                  class="comm-reply-input w-full px-3 py-2 rounded-xl bg-[#111111] border border-zinc-700 focus:border-[#E4572E] focus:outline-none admin-input text-slate-200 resize-none"
+                >{comm.admin_reply || ''}</textarea>
+                <div class="flex items-center justify-end gap-2">
+                  <button
+                    type="button"
+                    class="btn-cancel-reply px-2.5 py-1 rounded-lg border border-zinc-700 text-slate-400 hover:text-white text-[11px] font-medium cursor-pointer"
+                  >
+                    Cancelar
+                  </button>
+                  <button
+                    type="submit"
+                    class="btn-send-reply px-3 py-1 rounded-lg bg-[#E4572E] hover:bg-[#cf4821] text-white text-[11px] font-semibold transition-colors cursor-pointer"
+                  >
+                    Publicar respuesta
+                  </button>
+                </div>
+              </form>
+            )}
           </div>
         );
       })
@@ -180,11 +332,11 @@ function timeAgo(dateStr: string): string {
 
   <!-- Pie -->
   <div class="p-3 bg-zinc-900/30 border-t border-zinc-800 flex items-center justify-between text-xs text-slate-400">
-    <div class="flex items-center gap-1.5 text-[11px]">
+    <div class="flex items-center gap-1.5 admin-helper-text">
       <span class="w-1.5 h-1.5 rounded-full bg-emerald-400"></span>
       <span>Moderación conectada a Supabase</span>
     </div>
-    <span class="text-[11px] text-zinc-500 font-mono">comments</span>
+    <span class="admin-date text-[11px] text-zinc-500">comments</span>
   </div>
 </div>
 
@@ -193,13 +345,195 @@ function timeAgo(dateStr: string): string {
   import { showAdminToast } from '../../../lib/adminToast';
 
   function setupCommentsModeration() {
-    const card = document.getElementById('dashCommentsCard');
-    if (!card) return;
+    const card = document.getElementById('comentarios-moderacion');
+    if (!card || card.dataset.bound === 'true') return;
+    card.dataset.bound = 'true';
 
-    const countEl = document.getElementById('dashCommentsCount');
-    const deleteBtns = card.querySelectorAll<HTMLButtonElement>('.btn-delete-comm');
+    let currentFilter = 'all';
 
-    deleteBtns.forEach((btn) => {
+    function refreshCountersAndFilter() {
+      const items = card!.querySelectorAll<HTMLElement>('.comment-item');
+      let total = 0;
+      let pending = 0;
+      let approved = 0;
+
+      items.forEach((item) => {
+        total++;
+        const st = item.dataset.status || 'aprobado';
+        if (st === 'pendiente') pending++;
+        else approved++;
+
+        if (currentFilter === 'all' || st === currentFilter) {
+          item.classList.remove('hidden');
+        } else {
+          item.classList.add('hidden');
+        }
+      });
+
+      const countEl = document.getElementById('dashCommentsCount');
+      const allEl = document.getElementById('commCountAll');
+      const pendingEl = document.getElementById('commCountPending');
+      const approvedEl = document.getElementById('commCountApproved');
+      const headerPendingEl = document.getElementById('dashCommentsPendingHeader');
+      const headerPendingPill = document.getElementById('dashCommentsPendingPill');
+
+      if (countEl) countEl.textContent = String(total);
+      if (allEl) allEl.textContent = String(total);
+      if (pendingEl) pendingEl.textContent = String(pending);
+      if (approvedEl) approvedEl.textContent = String(approved);
+      if (headerPendingEl) headerPendingEl.textContent = String(pending);
+      if (headerPendingPill) {
+        headerPendingPill.classList.toggle('hidden', pending === 0);
+      }
+    }
+
+    function markItemApproved(item: HTMLElement) {
+      item.dataset.status = 'aprobado';
+      const badge = item.querySelector('.comment-status-badge');
+      const dot = item.querySelector('.comment-status-dot');
+      const text = item.querySelector('.comment-status-text');
+      const approveBtn = item.querySelector('.btn-approve-comm');
+
+      if (badge) {
+        badge.className =
+          'comment-status-badge admin-badge inline-flex items-center gap-1 px-2 py-0.5 rounded-full border shrink-0 bg-emerald-500/10 text-emerald-400 border-emerald-500/25';
+      }
+      if (dot) dot.className = 'comment-status-dot w-1.5 h-1.5 rounded-full bg-emerald-400';
+      if (text) text.textContent = 'Aprobado';
+      approveBtn?.remove();
+    }
+
+    // 1. Filtros
+    const filterBtns = card.querySelectorAll<HTMLButtonElement>('.comm-filter-btn');
+    filterBtns.forEach((btn) => {
+      btn.addEventListener('click', () => {
+        currentFilter = btn.dataset.commFilter || 'all';
+        filterBtns.forEach((b) => {
+          b.classList.remove('bg-zinc-800', 'text-slate-100', 'border-zinc-700');
+          b.classList.add('text-slate-400', 'border-transparent');
+        });
+        btn.classList.add('bg-zinc-800', 'text-slate-100', 'border-zinc-700');
+        btn.classList.remove('text-slate-400', 'border-transparent');
+        refreshCountersAndFilter();
+      });
+    });
+
+    // 2. Aprobar comentario
+    card.querySelectorAll<HTMLButtonElement>('.btn-approve-comm').forEach((btn) => {
+      btn.addEventListener('click', async () => {
+        const id = btn.dataset.id;
+        if (!id) return;
+
+        btn.disabled = true;
+        btn.classList.add('opacity-50');
+
+        try {
+          const res = await fetch(`/api/admin/comments/${encodeURIComponent(id)}`, {
+            method: 'PATCH',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ action: 'approve' }),
+          });
+          const result = await res.json();
+
+          if (res.ok && result.success) {
+            const item = btn.closest('.comment-item') as HTMLElement | null;
+            if (item) markItemApproved(item);
+            refreshCountersAndFilter();
+            showAdminToast(result.message || 'Comentario aprobado.', 'success');
+          } else {
+            showAdminToast(result.message || 'No se pudo aprobar el comentario.', 'error');
+            btn.disabled = false;
+            btn.classList.remove('opacity-50');
+          }
+        } catch {
+          showAdminToast('Error de conexión al aprobar el comentario.', 'error');
+          btn.disabled = false;
+          btn.classList.remove('opacity-50');
+        }
+      });
+    });
+
+    // 3. Mostrar/ocultar formulario de respuesta y enviar respuesta
+    card.querySelectorAll<HTMLButtonElement>('.btn-toggle-reply-comm').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const item = btn.closest('.comment-item');
+        const form = item?.querySelector<HTMLFormElement>('.comm-reply-form');
+        const input = form?.querySelector<HTMLTextAreaElement>('.comm-reply-input');
+        if (!form) return;
+        form.classList.toggle('hidden');
+        if (!form.classList.contains('hidden')) {
+          input?.focus();
+        }
+      });
+    });
+
+    card.querySelectorAll<HTMLButtonElement>('.btn-cancel-reply').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const form = btn.closest('.comm-reply-form');
+        form?.classList.add('hidden');
+      });
+    });
+
+    card.querySelectorAll<HTMLFormElement>('.comm-reply-form').forEach((form) => {
+      form.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const id = form.dataset.id;
+        const input = form.querySelector<HTMLTextAreaElement>('.comm-reply-input');
+        const submitBtn = form.querySelector<HTMLButtonElement>('.btn-send-reply');
+        const replyText = (input?.value || '').trim();
+
+        if (!id || replyText.length < 2) {
+          showAdminToast('Escribe una respuesta de al menos 2 caracteres.', 'error');
+          input?.focus();
+          return;
+        }
+
+        if (submitBtn) {
+          submitBtn.disabled = true;
+          submitBtn.textContent = 'Enviando...';
+        }
+
+        try {
+          const res = await fetch(`/api/admin/comments/${encodeURIComponent(id)}`, {
+            method: 'PATCH',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ action: 'reply', admin_reply: replyText }),
+          });
+          const result = await res.json();
+
+          if (res.ok && result.success) {
+            const item = form.closest('.comment-item') as HTMLElement | null;
+            if (item) {
+              markItemApproved(item);
+              const preview = item.querySelector('.comment-reply-preview');
+              const authorEl = item.querySelector('.comment-reply-author');
+              const textEl = item.querySelector('.comment-reply-text');
+              const toggleBtnSpan = item.querySelector('.btn-toggle-reply-comm span');
+
+              if (authorEl) authorEl.textContent = result.comment?.replied_by || 'Equipo 870tivo';
+              if (textEl) textEl.textContent = result.comment?.admin_reply || replyText;
+              if (toggleBtnSpan) toggleBtnSpan.textContent = 'Editar respuesta';
+              preview?.classList.remove('hidden');
+            }
+            form.classList.add('hidden');
+            refreshCountersAndFilter();
+            showAdminToast(result.message || 'Respuesta publicada correctamente.', 'success');
+          } else {
+            showAdminToast(result.message || 'No se pudo publicar la respuesta.', 'error');
+          }
+        } catch {
+          showAdminToast('Error de conexión al publicar la respuesta.', 'error');
+        } finally {
+          if (submitBtn) {
+            submitBtn.disabled = false;
+            submitBtn.textContent = 'Publicar respuesta';
+          }
+        }
+      });
+    });
+
+    // 4. Eliminar comentario
+    card.querySelectorAll<HTMLButtonElement>('.btn-delete-comm').forEach((btn) => {
       btn.addEventListener('click', async () => {
         const id = btn.dataset.id;
         const author = btn.dataset.author || 'este lector';
@@ -232,10 +566,7 @@ function timeAgo(dateStr: string): string {
               item.style.transform = 'translateX(16px)';
               setTimeout(() => {
                 item.remove();
-                if (countEl) {
-                  const remaining = card.querySelectorAll('.comment-item').length;
-                  countEl.textContent = String(remaining);
-                }
+                refreshCountersAndFilter();
               }, 250);
             }
             showAdminToast('Comentario eliminado correctamente.', 'success');
@@ -255,5 +586,6 @@ function timeAgo(dateStr: string): string {
   }
 
   setupCommentsModeration();
+  document.addEventListener('astro:page-load', setupCommentsModeration);
   document.addEventListener('astro:after-swap', setupCommentsModeration);
 </script>
