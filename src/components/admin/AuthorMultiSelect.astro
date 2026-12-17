@@ -234,6 +234,7 @@ const listboxId = `${id}-listbox`;
     let fallbackAuthors: AuthorCatalogOption[] = [];
     let isOpen = false;
     let activeIdx = -1;
+    let draggedIndex: number | null = null;
     const changeListeners = new Set<(ids: string[], authors: AuthorCatalogOption[]) => void>();
 
     function getCatalogMap(): Map<string, AuthorCatalogOption> {
@@ -282,11 +283,47 @@ const listboxId = `${id}-listbox`;
       }
 
       const showPrimaryBadge = selected.length > 1;
+      const canReorder = selected.length > 1;
 
       selected.forEach((author, index) => {
         const chip = document.createElement('span');
-        chip.className =
-          'inline-flex items-center gap-1.5 px-2 py-0.5 rounded-lg bg-[#FAF6F0] dark:bg-[#222222] border border-[#E5DFD5] dark:border-[#383838] text-[#1F1B16] dark:text-[#FAF6F0] max-w-full';
+        chip.className = `inline-flex items-center gap-1.5 px-2 py-0.5 rounded-lg bg-[#FAF6F0] dark:bg-[#222222] border border-[#E5DFD5] dark:border-[#383838] text-[#1F1B16] dark:text-[#FAF6F0] max-w-full transition-opacity ${
+          canReorder ? 'cursor-grab active:cursor-grabbing' : ''
+        }`;
+
+        if (canReorder) {
+          chip.draggable = true;
+          chip.addEventListener('dragstart', (e) => {
+            draggedIndex = index;
+            if (e.dataTransfer) {
+              e.dataTransfer.effectAllowed = 'move';
+              e.dataTransfer.setData('text/plain', String(index));
+            }
+            chip.classList.add('opacity-60');
+          });
+          chip.addEventListener('dragover', (e) => {
+            if (draggedIndex === null || draggedIndex === index) return;
+            e.preventDefault();
+            if (e.dataTransfer) e.dataTransfer.dropEffect = 'move';
+            chip.classList.add('ring-1', 'ring-[#E4572E]');
+          });
+          chip.addEventListener('dragleave', () => {
+            chip.classList.remove('ring-1', 'ring-[#E4572E]');
+          });
+          chip.addEventListener('drop', (e) => {
+            e.preventDefault();
+            e.stopPropagation();
+            chip.classList.remove('ring-1', 'ring-[#E4572E]');
+            if (draggedIndex !== null && draggedIndex !== index) {
+              api.moveAuthor(draggedIndex, index);
+            }
+            draggedIndex = null;
+          });
+          chip.addEventListener('dragend', () => {
+            draggedIndex = null;
+            chip.classList.remove('opacity-60', 'ring-1', 'ring-[#E4572E]');
+          });
+        }
 
         const nameEl = document.createElement('span');
         nameEl.className = 'admin-meta truncate max-w-[160px]';
@@ -300,6 +337,49 @@ const listboxId = `${id}-listbox`;
             'admin-micro px-1.5 py-0.5 rounded bg-[#E4572E]/15 text-[#E4572E] border border-[#E4572E]/30 shrink-0';
           badge.textContent = 'Principal';
           chip.appendChild(badge);
+        }
+
+        if (canReorder) {
+          const moveBtnClass =
+            'w-4 h-4 rounded flex items-center justify-center text-[#78716A] dark:text-neutral-400 hover:text-[#E4572E] hover:bg-[#E4572E]/10 disabled:opacity-30 disabled:pointer-events-none transition-colors cursor-pointer shrink-0';
+
+          const moveLeftBtn = document.createElement('button');
+          moveLeftBtn.type = 'button';
+          moveLeftBtn.setAttribute('data-ams-chip-move', 'left');
+          moveLeftBtn.className = moveBtnClass;
+          moveLeftBtn.disabled = index === 0;
+          moveLeftBtn.setAttribute('aria-label', `Mover a ${author.name} antes`);
+          moveLeftBtn.title = index === 0 ? 'Ya es el autor principal' : 'Mover antes';
+          moveLeftBtn.textContent = '←';
+          moveLeftBtn.addEventListener('mousedown', (e) => {
+            e.preventDefault();
+            e.stopPropagation();
+          });
+          moveLeftBtn.addEventListener('click', (e) => {
+            e.preventDefault();
+            e.stopPropagation();
+            api.moveAuthor(index, index - 1);
+          });
+          chip.appendChild(moveLeftBtn);
+
+          const moveRightBtn = document.createElement('button');
+          moveRightBtn.type = 'button';
+          moveRightBtn.setAttribute('data-ams-chip-move', 'right');
+          moveRightBtn.className = moveBtnClass;
+          moveRightBtn.disabled = index === selected.length - 1;
+          moveRightBtn.setAttribute('aria-label', `Mover a ${author.name} después`);
+          moveRightBtn.title = index === selected.length - 1 ? 'Última posición' : 'Mover después';
+          moveRightBtn.textContent = '→';
+          moveRightBtn.addEventListener('mousedown', (e) => {
+            e.preventDefault();
+            e.stopPropagation();
+          });
+          moveRightBtn.addEventListener('click', (e) => {
+            e.preventDefault();
+            e.stopPropagation();
+            api.moveAuthor(index, index + 1);
+          });
+          chip.appendChild(moveRightBtn);
         }
 
         const removeBtn = document.createElement('button');
@@ -498,6 +578,24 @@ const listboxId = `${id}-listbox`;
         if (isOpen) renderDropdown();
         syncHiddenAndNotify(Boolean(options?.silent));
       },
+      moveAuthor(fromIndex, toIndex, options) {
+        if (
+          !Number.isInteger(fromIndex) ||
+          !Number.isInteger(toIndex) ||
+          fromIndex === toIndex ||
+          fromIndex < 0 ||
+          toIndex < 0 ||
+          fromIndex >= selectedIds.length ||
+          toIndex >= selectedIds.length
+        ) {
+          return;
+        }
+        const [moved] = selectedIds.splice(fromIndex, 1);
+        selectedIds.splice(toIndex, 0, moved);
+        renderChips();
+        if (isOpen) renderDropdown();
+        syncHiddenAndNotify(Boolean(options?.silent));
+      },
       async refreshCatalog() {
         catalog = await fetchAuthorsCatalog(true);
         renderChips();
@@ -584,7 +682,7 @@ const listboxId = `${id}-listbox`;
 
     shell?.addEventListener('click', (e) => {
       const target = e.target as HTMLElement | null;
-      if (target?.closest('[data-ams-toggle-btn], [data-ams-chip-remove]')) return;
+      if (target?.closest('[data-ams-toggle-btn], [data-ams-chip-remove], [data-ams-chip-move]')) return;
       searchInput?.focus();
       if (!isOpen) openDropdown();
     });

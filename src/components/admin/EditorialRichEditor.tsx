@@ -981,7 +981,7 @@ export const EditorialRichEditor: React.FC<EditorialRichEditorProps> = ({
               onMouseDown={(e) => e.preventDefault()}
               onClick={() => handleOpenPanel('audio')}
               className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#1F1B16]/5 hover:bg-[#1F1B16]/10 dark:bg-white/10 dark:hover:bg-white/15 text-[#1F1B16] dark:text-white border border-[#E5DFD5] dark:border-[#333333] font-semibold text-xs transition-all cursor-pointer shadow-xs"
-              title="Sube un archivo de audio o pega una URL en la posición actual del cursor"
+              title="Inserta un fragmento de audio mediante URL externa (https://) en la posición actual del cursor"
             >
               <svg className="w-3.5 h-3.5 text-[#E4572E]" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M9 19V6l12-3v13M9 19c0 1.105-1.343 2-3 2s-3-.895-3-2 1.343-2 3-2 3 .895 3 2zm12-3c0 1.105-1.343 2-3 2s-3-.895-3-2 1.343-2 3-2 3 .895 3 2zM9 10l12-3" />

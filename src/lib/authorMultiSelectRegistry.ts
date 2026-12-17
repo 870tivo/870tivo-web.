@@ -21,6 +21,7 @@ export interface AuthorMultiSelectApi {
   ) => Promise<void>;
   addAuthorById: (id: string, options?: { silent?: boolean }) => void;
   removeAuthorById: (id: string, options?: { silent?: boolean }) => void;
+  moveAuthor: (fromIndex: number, toIndex: number, options?: { silent?: boolean }) => void;
   refreshCatalog: () => Promise<AuthorCatalogOption[]>;
   reset: (options?: { silent?: boolean }) => void;
   onChange: (cb: (ids: string[], authors: AuthorCatalogOption[]) => void) => () => void;

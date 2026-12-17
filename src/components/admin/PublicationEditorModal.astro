@@ -577,7 +577,7 @@ const editorCategories = categories.length > 0 ? categories : ['EDITORIAL'];
                   Insertar Fragmento de Audio
                 </h4>
                 <p class="admin-helper-text text-[#78716A] dark:text-neutral-400">
-                  Sube un audio (MP3, OGG, WAV, M4A &mdash; máx. 25 MB) o pega una URL directa.
+                  Pega una URL externa (https://) de un archivo de audio público (.mp3, .ogg, .wav, .m4a).
                 </p>
               </div>
               <button
@@ -592,35 +592,17 @@ const editorCategories = categories.length > 0 ? categories : ['EDITORIAL'];
               </button>
             </div>
 
-            <div class="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5">
+            <div class="space-y-1.5">
+              <label for="audioUrlInput" class="block admin-label text-[#1F1B16] dark:text-neutral-200">
+                URL externa del audio (https://)
+              </label>
               <input
-                type="file"
-                id="audioFileInput"
-                accept="audio/mpeg,audio/mp3,audio/ogg,audio/wav,audio/x-wav,audio/mp4,audio/x-m4a,audio/aac,.mp3,.ogg,.wav,.m4a"
-                class="hidden"
-              />
-              <button
-                type="button"
-                id="audioSelectFileBtn"
-                class="inline-flex items-center justify-center gap-2 px-4 py-2 rounded-xl bg-[#E4572E] hover:bg-[#CF4821] text-white text-xs font-semibold transition-colors cursor-pointer shrink-0"
-              >
-                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                  <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12" />
-                </svg>
-                <span>Subir Audio</span>
-              </button>
-
-              <input
-                type="text"
+                type="url"
                 id="audioUrlInput"
-                placeholder="O pega la URL pública del audio (.mp3, .ogg, .wav, .m4a)"
-                class="flex-1 px-3 py-2 bg-[#FAF6F0] dark:bg-[#141414] border border-[#E5DFD5] dark:border-[#282828] rounded-xl admin-input text-[#1F1B16] dark:text-white focus:outline-none focus:border-[#E4572E]"
+                placeholder="https://ejemplo.com/audio.mp3 (.mp3, .ogg, .wav, .m4a)"
+                class="w-full px-3 py-2 bg-[#FAF6F0] dark:bg-[#141414] border border-[#E5DFD5] dark:border-[#282828] rounded-xl admin-input text-[#1F1B16] dark:text-white focus:outline-none focus:border-[#E4572E]"
               />
-            </div>
-
-            <div id="audioUploadStatus" class="hidden items-center gap-2 text-xs font-medium text-[#E4572E]">
-              <span class="w-4 h-4 border-2 border-[#E4572E] border-t-transparent rounded-full animate-spin"></span>
-              <span>Subiendo archivo de audio...</span>
+              <p id="audioUrlError" class="hidden admin-error-text text-red-500"></p>
             </div>
 
             <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
@@ -871,10 +853,8 @@ const editorCategories = categories.length > 0 ? categories : ['EDITORIAL'];
 
   const audioBuilderPanel = document.getElementById('audioBuilderPanel') as HTMLElement;
   const closeAudioBuilderBtn = document.getElementById('closeAudioBuilderBtn') as HTMLButtonElement;
-  const audioFileInput = document.getElementById('audioFileInput') as HTMLInputElement;
-  const audioSelectFileBtn = document.getElementById('audioSelectFileBtn') as HTMLButtonElement;
   const audioUrlInput = document.getElementById('audioUrlInput') as HTMLInputElement;
-  const audioUploadStatus = document.getElementById('audioUploadStatus') as HTMLElement;
+  const audioUrlError = document.getElementById('audioUrlError') as HTMLElement | null;
   const audioTitleInput = document.getElementById('audioTitleInput') as HTMLInputElement;
   const audioCaptionInput = document.getElementById('audioCaptionInput') as HTMLInputElement;
   const audioPreviewWrap = document.getElementById('audioPreviewWrap') as HTMLElement;
@@ -2033,9 +2013,7 @@ const editorCategories = categories.length > 0 ? categories : ['EDITORIAL'];
     showToast('Carrusel insertado en el artículo');
   });
 
-  // ─── Gestor de Fragmentos de Audio ────────────────────────────────────────────
-  let currentAudioMime = '';
-
+  // ─── Gestor de Fragmentos de Audio (solo URL externa https://) ───────────────
   function inferAudioMimeType(url: string): string {
     const clean = url.split('?')[0].toLowerCase();
     if (clean.endsWith('.ogg')) return 'audio/ogg';
@@ -2045,23 +2023,59 @@ const editorCategories = categories.length > 0 ? categories : ['EDITORIAL'];
     return 'audio/mpeg';
   }
 
+  function isValidHttpsAudioUrl(raw: string): boolean {
+    const trimmed = raw.trim();
+    if (!trimmed) return false;
+    try {
+      const parsed = new URL(trimmed);
+      return parsed.protocol === 'https:' && Boolean(parsed.hostname);
+    } catch {
+      return false;
+    }
+  }
+
+  function setAudioUrlError(message: string) {
+    if (!audioUrlError) return;
+    if (message) {
+      audioUrlError.textContent = message;
+      audioUrlError.classList.remove('hidden');
+    } else {
+      audioUrlError.textContent = '';
+      audioUrlError.classList.add('hidden');
+    }
+  }
+
   function updateAudioPreviewState() {
     const url = audioUrlInput?.value.trim() || '';
-    if (insertAudioBlockBtn) {
-      insertAudioBlockBtn.disabled = !url;
+    if (!url) {
+      setAudioUrlError('');
+      if (insertAudioBlockBtn) insertAudioBlockBtn.disabled = true;
+      if (audioPreviewPlayer && audioPreviewWrap) {
+        audioPreviewPlayer.removeAttribute('src');
+        audioPreviewWrap.classList.add('hidden');
+      }
+      return;
     }
-    if (url && audioPreviewPlayer && audioPreviewWrap) {
+
+    if (!isValidHttpsAudioUrl(url)) {
+      setAudioUrlError('Ingresa una URL externa válida que comience con https://');
+      if (insertAudioBlockBtn) insertAudioBlockBtn.disabled = true;
+      if (audioPreviewPlayer && audioPreviewWrap) {
+        audioPreviewPlayer.removeAttribute('src');
+        audioPreviewWrap.classList.add('hidden');
+      }
+      return;
+    }
+
+    setAudioUrlError('');
+    if (insertAudioBlockBtn) insertAudioBlockBtn.disabled = false;
+    if (audioPreviewPlayer && audioPreviewWrap) {
       audioPreviewPlayer.src = url;
       audioPreviewWrap.classList.remove('hidden');
-    } else if (audioPreviewPlayer && audioPreviewWrap) {
-      audioPreviewPlayer.removeAttribute('src');
-      audioPreviewWrap.classList.add('hidden');
     }
   }
 
   function resetAudioBuilder() {
-    currentAudioMime = '';
-    if (audioFileInput) audioFileInput.value = '';
     if (audioUrlInput) audioUrlInput.value = '';
     if (audioTitleInput) audioTitleInput.value = '';
     if (audioCaptionInput) audioCaptionInput.value = '';
@@ -2072,49 +2086,18 @@ const editorCategories = categories.length > 0 ? categories : ['EDITORIAL'];
     audioBuilderPanel?.classList.add('hidden');
   });
 
-  audioSelectFileBtn?.addEventListener('click', () => {
-    audioFileInput?.click();
-  });
-
   audioUrlInput?.addEventListener('input', () => {
-    currentAudioMime = '';
     updateAudioPreviewState();
-  });
-
-  audioFileInput?.addEventListener('change', async () => {
-    const file = audioFileInput.files?.[0];
-    if (!file) return;
-
-    showAlert('');
-    audioUploadStatus?.classList.remove('hidden');
-    audioUploadStatus?.classList.add('flex');
-    audioSelectFileBtn.disabled = true;
-
-    try {
-      const { url, mimeType } = await uploadToBlogMedia(file);
-      currentAudioMime = mimeType || inferAudioMimeType(url);
-      if (audioUrlInput) audioUrlInput.value = url;
-      if (audioTitleInput && !audioTitleInput.value.trim()) {
-        audioTitleInput.value = file.name.replace(/\.[^/.]+$/, '').replace(/[-_]/g, ' ');
-      }
-      updateAudioPreviewState();
-      showToast('Audio subido exitosamente');
-    } catch (err: any) {
-      console.error('Error subiendo audio:', err);
-      showAlert(err.message || 'No se pudo subir el archivo de audio.');
-    } finally {
-      audioUploadStatus?.classList.add('hidden');
-      audioUploadStatus?.classList.remove('flex');
-      audioSelectFileBtn.disabled = false;
-      audioFileInput.value = '';
-    }
   });
 
   insertAudioBlockBtn?.addEventListener('click', () => {
     const url = audioUrlInput?.value.trim() || '';
-    if (!url) return;
+    if (!isValidHttpsAudioUrl(url)) {
+      updateAudioPreviewState();
+      return;
+    }
 
-    const mime = currentAudioMime || inferAudioMimeType(url);
+    const mime = inferAudioMimeType(url);
     const title = audioTitleInput?.value.trim() || '';
     const caption = audioCaptionInput?.value.trim() || '';
 

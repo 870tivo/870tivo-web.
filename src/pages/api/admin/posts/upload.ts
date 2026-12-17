@@ -8,11 +8,10 @@ export const prerender = false;
 const JSON_HEADERS = { 'Content-Type': 'application/json' };
 
 const MAX_IMAGE_SIZE_BYTES = 12 * 1024 * 1024; // 12 MB
-const MAX_AUDIO_SIZE_BYTES = 25 * 1024 * 1024; // 25 MB
 export const BLOG_BUCKET = 'blog-media';
 
 /**
- * Asegura que el bucket 'blog-media' exista en Supabase Storage con soporte para imágenes y audio.
+ * Asegura que el bucket 'blog-media' exista en Supabase Storage para imágenes del Blog.
  */
 async function ensureBlogBucketExists() {
   try {
@@ -26,7 +25,7 @@ async function ensureBlogBucketExists() {
     if (!exists) {
       const { error: createError } = await supabaseAdmin.storage.createBucket(BLOG_BUCKET, {
         public: true,
-        fileSizeLimit: MAX_AUDIO_SIZE_BYTES,
+        fileSizeLimit: MAX_IMAGE_SIZE_BYTES,
       });
       if (createError) {
         console.warn(`No se pudo crear bucket "${BLOG_BUCKET}" automáticamente:`, createError.message);
@@ -41,8 +40,8 @@ async function ensureBlogBucketExists() {
 
 /**
  * POST /api/admin/posts/upload
- * Sube una imagen (JPG/PNG/WEBP/GIF/AVIF) o archivo de audio (MP3/WAV/OGG/M4A/AAC/WEBM)
- * al bucket 'blog-media' tras validar MIME estricto, magic bytes y tamaño máximo.
+ * Sube una imagen (JPG/PNG/WEBP/GIF/AVIF) al bucket 'blog-media' tras validar MIME estricto,
+ * magic bytes y tamaño máximo. Rechaza archivos de audio (solo se permite URL externa https://).
  */
 export const POST: APIRoute = async ({ request, locals }) => {
   try {
@@ -80,12 +79,24 @@ export const POST: APIRoute = async ({ request, locals }) => {
       );
     }
 
-    // Límite duro preventivo antes de leer el buffer en memoria
-    if (file.size > MAX_AUDIO_SIZE_BYTES) {
+    const normalizedMime = (file.type || '').toLowerCase().trim();
+    if (normalizedMime.startsWith('audio/')) {
       return new Response(
         JSON.stringify({
           success: false,
-          message: `El archivo supera el tamaño máximo permitido (${(MAX_AUDIO_SIZE_BYTES / (1024 * 1024)).toFixed(0)} MB).`,
+          message:
+            'La subida directa de archivos de audio está deshabilitada. Inserta el audio mediante una URL externa (https://).',
+        }),
+        { status: 400, headers: JSON_HEADERS }
+      );
+    }
+
+    // Límite duro preventivo antes de leer el buffer en memoria
+    if (file.size > MAX_IMAGE_SIZE_BYTES) {
+      return new Response(
+        JSON.stringify({
+          success: false,
+          message: `El archivo supera el tamaño máximo permitido (${(MAX_IMAGE_SIZE_BYTES / (1024 * 1024)).toFixed(0)} MB).`,
         }),
         { status: 400, headers: JSON_HEADERS }
       );
@@ -105,16 +116,6 @@ export const POST: APIRoute = async ({ request, locals }) => {
     }
 
     const { mediaType, mimeType, extension } = validated;
-    const maxBytes = mediaType === 'audio' ? MAX_AUDIO_SIZE_BYTES : MAX_IMAGE_SIZE_BYTES;
-    if (file.size > maxBytes) {
-      return new Response(
-        JSON.stringify({
-          success: false,
-          message: `El archivo supera el tamaño máximo permitido (${(maxBytes / (1024 * 1024)).toFixed(0)} MB).`,
-        }),
-        { status: 400, headers: JSON_HEADERS }
-      );
-    }
 
     await ensureBlogBucketExists();
 
@@ -125,9 +126,7 @@ export const POST: APIRoute = async ({ request, locals }) => {
       .slice(0, 32);
 
     const uniqueId = crypto.randomUUID().slice(0, 8);
-    const folder = mediaType === 'audio' ? 'blog/audio' : 'blog';
-    const defaultName = mediaType === 'audio' ? 'audio' : 'img';
-    const storagePath = `${folder}/${Date.now()}-${sanitizedName || defaultName}-${uniqueId}.${extension}`;
+    const storagePath = `blog/${Date.now()}-${sanitizedName || 'img'}-${uniqueId}.${extension}`;
 
     const { error: uploadError } = await supabaseAdmin.storage
       .from(BLOG_BUCKET)
@@ -155,10 +154,7 @@ export const POST: APIRoute = async ({ request, locals }) => {
     return new Response(
       JSON.stringify({
         success: true,
-        message:
-          mediaType === 'audio'
-            ? 'Audio subido exitosamente.'
-            : 'Imagen subida exitosamente.',
+        message: 'Imagen subida exitosamente.',
         url: urlData.publicUrl,
         fileName: file.name,
         storagePath,

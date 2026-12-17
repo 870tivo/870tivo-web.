@@ -91,13 +91,13 @@ export function buildInvitationEmailTemplate(payload: InvitationEmailPayload): s
   <title>${headingText} · 870tivo</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=Playfair+Display:ital,wght@0,400;0,600;0,700;1,400&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Inter:ital,wght@0,400;0,500;0,600;0,700;0,800;0,900;1,400&display=swap" rel="stylesheet">
   <style>
     body {
       margin: 0;
       padding: 32px 16px;
       background-color: #0d0d0f;
-      font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+      font-family: 'Inter', 'Helvetica Neue', Helvetica, Arial, sans-serif;
       color: #e4e4e7;
       -webkit-font-smoothing: antialiased;
     }
@@ -114,7 +114,7 @@ export function buildInvitationEmailTemplate(payload: InvitationEmailPayload): s
       border-bottom: 1px solid #27272a;
     }
     .brand {
-      font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+      font-family: 'Inter', 'Helvetica Neue', Helvetica, Arial, sans-serif;
       font-size: 18px;
       font-weight: 900;
       letter-spacing: 0.15em;
@@ -125,7 +125,7 @@ export function buildInvitationEmailTemplate(payload: InvitationEmailPayload): s
       padding: 32px;
     }
     .tag {
-      font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+      font-family: 'Inter', 'Helvetica Neue', Helvetica, Arial, sans-serif;
       font-size: 10px;
       font-weight: 700;
       letter-spacing: 0.25em;
@@ -134,7 +134,7 @@ export function buildInvitationEmailTemplate(payload: InvitationEmailPayload): s
       margin-bottom: 10px;
     }
     h1 {
-      font-family: 'Playfair Display', Georgia, Cambria, serif;
+      font-family: 'Helvetica Neue', Helvetica, 'Inter', Arial, sans-serif;
       font-size: 26px;
       line-height: 1.3;
       margin: 0 0 14px;
@@ -142,7 +142,7 @@ export function buildInvitationEmailTemplate(payload: InvitationEmailPayload): s
       font-weight: 700;
     }
     .intro {
-      font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+      font-family: 'Inter', 'Helvetica Neue', Helvetica, Arial, sans-serif;
       font-size: 15px;
       line-height: 1.6;
       color: #d4d4d8;
@@ -156,7 +156,7 @@ export function buildInvitationEmailTemplate(payload: InvitationEmailPayload): s
       margin-bottom: 24px;
     }
     .detail-row {
-      font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+      font-family: 'Inter', 'Helvetica Neue', Helvetica, Arial, sans-serif;
       font-size: 13px;
       line-height: 1.6;
       color: #e4e4e7;
@@ -177,7 +177,7 @@ export function buildInvitationEmailTemplate(payload: InvitationEmailPayload): s
       background-color: #f97316;
       color: #ffffff !important;
       text-decoration: none;
-      font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+      font-family: 'Inter', 'Helvetica Neue', Helvetica, Arial, sans-serif;
       font-size: 11px;
       font-weight: 700;
       letter-spacing: 0.2em;
@@ -188,7 +188,7 @@ export function buildInvitationEmailTemplate(payload: InvitationEmailPayload): s
     .fallback-box {
       padding-top: 18px;
       border-top: 1px solid #27272a;
-      font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+      font-family: 'Inter', 'Helvetica Neue', Helvetica, Arial, sans-serif;
       font-size: 12px;
       line-height: 1.6;
       color: #a1a1aa;
@@ -211,17 +211,17 @@ export function buildInvitationEmailTemplate(payload: InvitationEmailPayload): s
       padding: 24px 32px;
       background-color: #121214;
       border-top: 1px solid #27272a;
-      font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+      font-family: 'Inter', 'Helvetica Neue', Helvetica, Arial, sans-serif;
       font-size: 11px;
       color: #71717a;
       line-height: 1.6;
     }
   </style>
 </head>
-<body style="margin:0;padding:32px 16px;background-color:#0d0d0f;font-family:'Inter',-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;color:#e4e4e7;">
+<body style="margin:0;padding:32px 16px;background-color:#0d0d0f;font-family:'Inter','Helvetica Neue',Helvetica,Arial,sans-serif;color:#e4e4e7;">
   <div class="wrapper" style="max-width:580px;margin:0 auto;background-color:#17171a;border:1px solid #27272a;border-radius:4px;overflow:hidden;">
     <div class="header" style="padding:24px 32px 20px;border-bottom:1px solid #27272a;">
-      <a href="${safeSiteUrl}" target="_blank" rel="noopener noreferrer" class="brand" style="font-family:'Inter',-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;font-size:18px;font-weight:900;letter-spacing:0.15em;color:#ffffff;text-decoration:none;">
+      <a href="${safeSiteUrl}" target="_blank" rel="noopener noreferrer" class="brand" style="font-family:'Inter','Helvetica Neue',Helvetica,Arial,sans-serif;font-size:18px;font-weight:900;letter-spacing:0.15em;color:#ffffff;text-decoration:none;">
         870tivo
       </a>
     </div>
@@ -230,7 +230,7 @@ export function buildInvitationEmailTemplate(payload: InvitationEmailPayload): s
       <div class="tag" style="font-size:10px;font-weight:700;letter-spacing:0.25em;text-transform:uppercase;color:#f97316;margin-bottom:10px;">
         ${badgeLabel}
       </div>
-      <h1 style="font-family:'Playfair Display',Georgia,Cambria,serif;font-size:26px;line-height:1.3;margin:0 0 14px;color:#ffffff;font-weight:700;">
+      <h1 style="font-family:'Helvetica Neue',Helvetica,'Inter',Arial,sans-serif;font-size:26px;line-height:1.3;margin:0 0 14px;color:#ffffff;font-weight:700;">
         ${headingText}
       </h1>
       <p class="intro" style="font-size:15px;line-height:1.6;color:#d4d4d8;margin:0 0 24px;">
