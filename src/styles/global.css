@@ -2,12 +2,17 @@
  * SISTEMA TIPOGRÁFICO — 870tivo
  * ============================================================
  *
- *  Tipografía fija global (Portal Público y Panel Administrativo):
- *     --font-sans  → "Inter", "Helvetica Neue", Helvetica, Arial, sans-serif
- *     --font-serif → "Helvetica Neue", Helvetica, "Inter", Arial, sans-serif
- *     --font-mono  → "Inter", "Helvetica Neue", Helvetica, Arial, sans-serif
+ *  1. Panel Administrativo (html.admin-root — Fontsource local, 0 externas):
+ *     --font-sans  → "Host Grotesk Variable"  → UI, formularios, nav, botones, títulos de módulo/sección/modal
+ *     --font-serif → "Newsreader Variable"    → Exclusivo para Vista Previa editorial del Blog (con cursiva real)
+ *     --font-mono  → "IBM Plex Mono"          → KPIs, fechas, contadores, paginación y registros de auditoría
  *
- *  Escala compartida de módulos admin (100% Inter / Helvetica, tabular-nums en datos):
+ *  2. Portal Público (:root — tipografía fija Inter y Helvetica):
+ *     --font-sans  → Inter / Helvetica        → UI, cuerpo, nav, botones
+ *     --font-serif → Helvetica / Inter        → Títulos editoriales: h1, h2, h3
+ *     --font-mono  → Inter / Helvetica        → Datos
+ *
+ *  Escala compartida de módulos admin (100% Host Grotesk + IBM Plex Mono en datos):
  *    .admin-eyebrow       → font-sans  font-bold     text-xs             uppercase tracking-wider
  *    .admin-page-title    → font-sans  font-bold     text-2xl sm:text-3xl tracking-tight leading-tight
  *    .admin-page-subtitle → font-sans                text-xs  sm:text-sm  leading-relaxed
@@ -37,6 +42,9 @@
  *    Usa SIEMPRE estas clases `.admin-*` en lugar de clases tipográficas sueltas
  *    (`font-serif`, `font-sans`, `text-*`, `font-*`, `tracking-*`) para mantener
  *    la escala unificada del panel.
+ *  Regla de oro (Admin): Interfaz 100% Host Grotesk (`font-sans`); datos numéricos,
+ *    KPIs, fechas y auditoría en IBM Plex Mono (`font-mono tabular-nums`); Newsreader
+ *    (`font-serif`) reservado exclusivamente para la Vista Previa editorial del Blog.
  * ============================================================ */
 
 @import "tailwindcss/base";
@@ -84,11 +92,11 @@
     --admin-ease: cubic-bezier(0.16, 1, 0.3, 1);
   }
 
-  /* Tokens tipográficos del Panel Administrativo (Inter y Helvetica) */
+  /* Tokens tipográficos locales del Panel Administrativo (Fontsource) */
   html.admin-root {
-    --font-sans: "Inter", "Helvetica Neue", Helvetica, Arial, sans-serif;
-    --font-serif: "Helvetica Neue", Helvetica, "Inter", Arial, sans-serif;
-    --font-mono: "Inter", "Helvetica Neue", Helvetica, Arial, sans-serif;
+    --font-sans: "Host Grotesk Variable", ui-sans-serif, system-ui, sans-serif;
+    --font-serif: "Newsreader Variable", Georgia, Cambria, "Times New Roman", serif;
+    --font-mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
   }
 
   html.dark, html[data-theme="dark"] {

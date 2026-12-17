@@ -91,77 +91,151 @@ const { canPublish = false, canCreateAuthors = false } = Astro.props;
         <input type="hidden" id="activityIdInput" name="id" value="" />
         <input type="hidden" id="activityCurrentStatusInput" value="borrador" />
 
-        <!-- 1. SELECTOR DE CATEGORÍA OFICIAL -->
-        <div class="space-y-2">
-          <label class="block admin-label text-[#1F1B16] dark:text-neutral-200">
-            Categoría Oficial <span class="text-[#E4572E]">*</span>
-          </label>
-          <div class="grid grid-cols-2 sm:grid-cols-4 gap-3" id="categoryChipsContainer">
-            <button
-              type="button"
-              data-form-category="ciclos-cine"
-              class="category-select-btn p-3 rounded-2xl border text-left transition-all duration-200 cursor-pointer flex flex-col justify-between gap-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#E4572E] border-[#E4572E] bg-[#E4572E]/10 text-[#E4572E]"
-            >
-              <span class="w-8 h-8 rounded-xl bg-[#E4572E]/15 text-[#E4572E] flex items-center justify-center shrink-0">
-                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
-                  <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M7 4v16M17 4v16M3 8h4m10 0h4M3 12h18M3 16h4m10 0h4M4 20h16a1 1 0 001-1V5a1 1 0 00-1-1H4a1 1 0 00-1 1v14a1 1 0 001 1z" />
-                </svg>
-              </span>
-              <div>
-                <span class="admin-meta font-semibold block">Ciclos de Cine</span>
-                <span class="admin-micro text-[#78716A] dark:text-neutral-400">Proyección y diálogo</span>
-              </div>
-            </button>
+        <!-- 1. SELECTOR DE ACTIVIDAD PRINCIPAL + CATEGORÍA ESPECÍFICA -->
+        <div class="space-y-4">
+          <div class="space-y-2">
+            <label class="block admin-label text-[#1F1B16] dark:text-neutral-200">
+              Actividad <span class="text-[#E4572E]">*</span>
+            </label>
+            <div class="grid grid-cols-2 sm:grid-cols-4 gap-3" id="categoryChipsContainer">
+              <button
+                type="button"
+                data-form-category="ciclos-cine"
+                class="category-select-btn p-3 rounded-2xl border text-left transition-all duration-200 cursor-pointer flex flex-col justify-between gap-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#E4572E] border-[#E4572E] bg-[#E4572E]/10 text-[#E4572E]"
+              >
+                <span class="w-8 h-8 rounded-xl bg-[#E4572E]/15 text-[#E4572E] flex items-center justify-center shrink-0">
+                  <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M7 4v16M17 4v16M3 8h4m10 0h4M3 12h18M3 16h4m10 0h4M4 20h16a1 1 0 001-1V5a1 1 0 00-1-1H4a1 1 0 00-1 1v14a1 1 0 001 1z" />
+                  </svg>
+                </span>
+                <div>
+                  <span class="admin-meta font-semibold block">Ciclos de cine</span>
+                  <span class="admin-micro text-[#78716A] dark:text-neutral-400">Proyección y diálogo</span>
+                </div>
+              </button>
 
-            <button
-              type="button"
-              data-form-category="club-lectura"
-              class="category-select-btn p-3 rounded-2xl border text-left transition-all duration-200 cursor-pointer flex flex-col justify-between gap-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2F4B3A] border-[#E5DFD5] dark:border-[#282828] bg-white dark:bg-[#181818] text-[#1F1B16] dark:text-neutral-300 hover:border-[#2F4B3A]"
-            >
-              <span class="w-8 h-8 rounded-xl bg-[#2F4B3A]/15 text-[#2F4B3A] dark:text-[#A7C7B3] flex items-center justify-center shrink-0">
-                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
-                  <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 6.253v13m0-13C10.832 5.477 9.246 5 7.5 5S4.168 5.477 3 6.253v13C4.168 18.477 5.754 18 7.5 18s3.332.477 4.5 1.253m0-13C13.168 5.477 14.754 5 16.5 5c1.747 0 3.332.477 4.5 1.253v13C19.832 18.477 18.247 18 16.5 18c-1.746 0-3.332.477-4.5 1.253" />
-                </svg>
-              </span>
-              <div>
-                <span class="admin-meta font-semibold block">Club de Lectura</span>
-                <span class="admin-micro text-[#78716A] dark:text-neutral-400">Lectura y memoria</span>
-              </div>
-            </button>
+              <button
+                type="button"
+                data-form-category="club-lectura"
+                class="category-select-btn p-3 rounded-2xl border text-left transition-all duration-200 cursor-pointer flex flex-col justify-between gap-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2F4B3A] border-[#E5DFD5] dark:border-[#282828] bg-white dark:bg-[#181818] text-[#1F1B16] dark:text-neutral-300 hover:border-[#2F4B3A]"
+              >
+                <span class="w-8 h-8 rounded-xl bg-[#2F4B3A]/15 text-[#2F4B3A] dark:text-[#A7C7B3] flex items-center justify-center shrink-0">
+                  <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 6.253v13m0-13C10.832 5.477 9.246 5 7.5 5S4.168 5.477 3 6.253v13C4.168 18.477 5.754 18 7.5 18s3.332.477 4.5 1.253m0-13C13.168 5.477 14.754 5 16.5 5c1.747 0 3.332.477 4.5 1.253v13C19.832 18.477 18.247 18 16.5 18c-1.746 0-3.332.477-4.5 1.253" />
+                  </svg>
+                </span>
+                <div>
+                  <span class="admin-meta font-semibold block">Club de lectura</span>
+                  <span class="admin-micro text-[#78716A] dark:text-neutral-400">Lectura y memoria</span>
+                </div>
+              </button>
 
-            <button
-              type="button"
-              data-form-category="talleres"
-              class="category-select-btn p-3 rounded-2xl border text-left transition-all duration-200 cursor-pointer flex flex-col justify-between gap-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#F2B134] border-[#E5DFD5] dark:border-[#282828] bg-white dark:bg-[#181818] text-[#1F1B16] dark:text-neutral-300 hover:border-[#F2B134]"
-            >
-              <span class="w-8 h-8 rounded-xl bg-[#F2B134]/15 text-[#966B0D] dark:text-[#F2B134] flex items-center justify-center shrink-0">
-                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
-                  <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M11 4a2 2 0 114 0v1a1 1 0 001 1h3a1 1 0 011 1v3a1 1 0 01-1 1h-1a2 2 0 100 4h1a1 1 0 011 1v3a1 1 0 01-1 1h-3a1 1 0 01-1-1v-1a2 2 0 10-4 0v1a1 1 0 01-1 1H7a1 1 0 01-1-1v-3a1 1 0 00-1-1H4a2 2 0 110-4h1a1 1 0 001-1V7a1 1 0 011-1h3a1 1 0 001-1V4z" />
-                </svg>
-              </span>
-              <div>
-                <span class="admin-meta font-semibold block">Talleres</span>
-                <span class="admin-micro text-[#78716A] dark:text-neutral-400">Formación práctica</span>
-              </div>
-            </button>
+              <button
+                type="button"
+                data-form-category="talleres"
+                class="category-select-btn p-3 rounded-2xl border text-left transition-all duration-200 cursor-pointer flex flex-col justify-between gap-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#F2B134] border-[#E5DFD5] dark:border-[#282828] bg-white dark:bg-[#181818] text-[#1F1B16] dark:text-neutral-300 hover:border-[#F2B134]"
+              >
+                <span class="w-8 h-8 rounded-xl bg-[#F2B134]/15 text-[#966B0D] dark:text-[#F2B134] flex items-center justify-center shrink-0">
+                  <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M11 4a2 2 0 114 0v1a1 1 0 001 1h3a1 1 0 011 1v3a1 1 0 01-1 1h-1a2 2 0 100 4h1a1 1 0 011 1v3a1 1 0 01-1 1h-3a1 1 0 01-1-1v-1a2 2 0 10-4 0v1a1 1 0 01-1 1H7a1 1 0 01-1-1v-3a1 1 0 00-1-1H4a2 2 0 110-4h1a1 1 0 001-1V7a1 1 0 011-1h3a1 1 0 001-1V4z" />
+                  </svg>
+                </span>
+                <div>
+                  <span class="admin-meta font-semibold block">Talleres</span>
+                  <span class="admin-micro text-[#78716A] dark:text-neutral-400">Formación práctica</span>
+                </div>
+              </button>
 
-            <button
-              type="button"
-              data-form-category="encuentros"
-              class="category-select-btn p-3 rounded-2xl border text-left transition-all duration-200 cursor-pointer flex flex-col justify-between gap-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#E4572E] border-[#E5DFD5] dark:border-[#282828] bg-white dark:bg-[#181818] text-[#1F1B16] dark:text-neutral-300 hover:border-neutral-500"
-            >
-              <span class="w-8 h-8 rounded-xl bg-neutral-500/15 text-[#1F1B16] dark:text-neutral-200 flex items-center justify-center shrink-0">
-                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
-                  <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0z" />
-                </svg>
-              </span>
-              <div>
-                <span class="admin-meta font-semibold block">Encuentros</span>
-                <span class="admin-micro text-[#78716A] dark:text-neutral-400">Jornadas abiertas</span>
-              </div>
-            </button>
+              <button
+                type="button"
+                data-form-category="encuentros"
+                class="category-select-btn p-3 rounded-2xl border text-left transition-all duration-200 cursor-pointer flex flex-col justify-between gap-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#E4572E] border-[#E5DFD5] dark:border-[#282828] bg-white dark:bg-[#181818] text-[#1F1B16] dark:text-neutral-300 hover:border-neutral-500"
+              >
+                <span class="w-8 h-8 rounded-xl bg-neutral-500/15 text-[#1F1B16] dark:text-neutral-200 flex items-center justify-center shrink-0">
+                  <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0z" />
+                  </svg>
+                </span>
+                <div>
+                  <span class="admin-meta font-semibold block">Encuentros</span>
+                  <span class="admin-micro text-[#78716A] dark:text-neutral-400">Jornadas abiertas</span>
+                </div>
+              </button>
+            </div>
+            <input type="hidden" id="activityCategoryInput" name="category" value="ciclos-cine" />
           </div>
-          <input type="hidden" id="activityCategoryInput" name="category" value="ciclos-cine" />
+
+          <!-- Campo 2: Categoría específica filtrada por Actividad (con creación en línea) -->
+          <div class="space-y-1.5">
+            <div class="flex items-center justify-between gap-2">
+              <label for="activitySpecificCategorySelect" class="block admin-label text-[#1F1B16] dark:text-neutral-200">
+                Categoría específica <span class="text-[#78716A] dark:text-neutral-400 font-normal normal-case tracking-normal">(Opcional)</span>
+              </label>
+              <button
+                type="button"
+                id="toggleNewActivitySubcatBtn"
+                class="admin-tab text-[#E4572E] hover:text-[#CF4821] hover:underline flex items-center gap-1 cursor-pointer shrink-0"
+              >
+                <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+                  <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M12 4v16m8-8H4" />
+                </svg>
+                <span>Nueva categoría</span>
+              </button>
+            </div>
+
+            <div class="relative">
+              <select
+                id="activitySpecificCategorySelect"
+                name="specific_category"
+                class="w-full pl-3.5 pr-9 py-2.5 bg-white dark:bg-[#181818] border border-[#E5DFD5] dark:border-[#282828] rounded-xl admin-input text-[#1F1B16] dark:text-white focus:outline-none focus:border-[#E4572E] focus:ring-1 focus:ring-[#E4572E] transition-all duration-200 appearance-none cursor-pointer"
+              >
+                <option value="">Sin categoría específica</option>
+              </select>
+              <svg
+                class="w-3.5 h-3.5 text-[#78716A] dark:text-neutral-400 absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none"
+                fill="none"
+                stroke="currentColor"
+                viewBox="0 0 24 24"
+                aria-hidden="true"
+              >
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7" />
+              </svg>
+            </div>
+
+            <div
+              id="newActivitySubcatBox"
+              class="hidden p-3 rounded-xl bg-white dark:bg-[#181818] border border-[#E5DFD5] dark:border-[#282828] space-y-2"
+            >
+              <div class="flex flex-col sm:flex-row items-stretch sm:items-center gap-2">
+                <input
+                  type="text"
+                  id="newActivitySubcatInput"
+                  maxlength="80"
+                  placeholder="Ej: Cine de autor, Literatura latinoamericana..."
+                  class="flex-1 px-3 py-2 bg-[#FAF6F0] dark:bg-[#141414] border border-[#E5DFD5] dark:border-[#282828] rounded-lg admin-input text-[#1F1B16] dark:text-white focus:outline-none focus:border-[#E4572E]"
+                />
+                <div class="flex items-center gap-2 shrink-0">
+                  <button
+                    type="button"
+                    id="confirmNewActivitySubcatBtn"
+                    class="admin-tab px-3.5 py-2 rounded-lg bg-[#E4572E] hover:bg-[#CF4821] text-white cursor-pointer disabled:opacity-50"
+                  >
+                    Crear
+                  </button>
+                  <button
+                    type="button"
+                    id="cancelNewActivitySubcatBtn"
+                    class="admin-tab px-3 py-2 rounded-lg bg-[#FAF6F0] dark:bg-[#222222] text-[#78716A] dark:text-neutral-300 border border-[#E5DFD5] dark:border-[#333333] cursor-pointer"
+                  >
+                    Cancelar
+                  </button>
+                </div>
+              </div>
+              <p id="newActivitySubcatHint" class="admin-micro text-[#78716A] dark:text-neutral-400">
+                Se asociará automáticamente a la actividad seleccionada arriba.
+              </p>
+            </div>
+          </div>
         </div>
 
         <!-- 2. CAMPOS COMUNES BÁSICOS (TÍTULO, SLUG, FECHA/HORA Y UBICACIÓN) -->
@@ -835,6 +909,12 @@ const { canPublish = false, canCreateAuthors = false } = Astro.props;
   import { parseVideoEmbedUrl } from '../../lib/videoEmbed';
   import { formatAuthorsList } from '../../lib/authorFormat';
   import { getAuthorMultiSelect } from '../../lib/authorMultiSelectRegistry';
+  import {
+    DEFAULT_ACTIVITY_SUBCATEGORIES,
+    RESERVED_ACTIVITY_SLUGS,
+    getActivitySpecificCategory,
+    sanitizeSpecificCategoryName,
+  } from '../../lib/activityCategories';
   import { ACTIVITY_CATEGORIES, type ActivityCategory } from '../../types/database';
   import type { ActivityWithAuthors } from '../../types/activities';
 
@@ -842,6 +922,7 @@ const { canPublish = false, canCreateAuthors = false } = Astro.props;
     id: string;
     currentStatus: 'publicado' | 'borrador' | 'archivado';
     category: ActivityCategory;
+    specific_category: string;
     title: string;
     slug: string;
     event_date: string;
@@ -885,7 +966,21 @@ const { canPublish = false, canCreateAuthors = false } = Astro.props;
   const descInput = document.getElementById('activityDescInput') as HTMLTextAreaElement | null;
   const categoryInput = document.getElementById('activityCategoryInput') as HTMLInputElement | null;
   const categoryChips = document.querySelectorAll<HTMLButtonElement>('.category-select-btn');
+  const specificCategorySelect = document.getElementById('activitySpecificCategorySelect') as HTMLSelectElement | null;
+  const toggleNewSubcatBtn = document.getElementById('toggleNewActivitySubcatBtn') as HTMLButtonElement | null;
+  const newSubcatBox = document.getElementById('newActivitySubcatBox') as HTMLElement | null;
+  const newSubcatInput = document.getElementById('newActivitySubcatInput') as HTMLInputElement | null;
+  const confirmNewSubcatBtn = document.getElementById('confirmNewActivitySubcatBtn') as HTMLButtonElement | null;
+  const cancelNewSubcatBtn = document.getElementById('cancelNewActivitySubcatBtn') as HTMLButtonElement | null;
   const canPublish = modal?.getAttribute('data-can-publish') === 'true';
+
+  const subcategoriesByType: Record<ActivityCategory, string[]> = {
+    'ciclos-cine': [...DEFAULT_ACTIVITY_SUBCATEGORIES['ciclos-cine']],
+    'club-lectura': [...DEFAULT_ACTIVITY_SUBCATEGORIES['club-lectura']],
+    talleres: [...DEFAULT_ACTIVITY_SUBCATEGORIES.talleres],
+    encuentros: [...DEFAULT_ACTIVITY_SUBCATEGORIES.encuentros],
+  };
+  let subcategoriesLoaded = false;
 
   const flowDot = document.getElementById('activityFlowDot') as HTMLElement | null;
   const flowHeading = document.getElementById('activityFlowHeading') as HTMLElement | null;
@@ -1155,6 +1250,7 @@ const { canPublish = false, canCreateAuthors = false } = Astro.props;
       currentStatus:
         (currentStatusInput?.value as 'publicado' | 'borrador' | 'archivado') || 'borrador',
       category,
+      specific_category: specificCategorySelect?.value.trim() || '',
       title: titleInput?.value || '',
       slug: slugInput?.value || '',
       event_date: dateInput?.value || '',
@@ -1181,6 +1277,7 @@ const { canPublish = false, canCreateAuthors = false } = Astro.props;
       );
       return Boolean(
         data.title.trim() ||
+          data.specific_category.trim() ||
           data.description.trim() ||
           data.content.trim() ||
           data.cover_url.trim() ||
@@ -1249,9 +1346,88 @@ const { canPublish = false, canCreateAuthors = false } = Astro.props;
     }
   }
 
-  function switchCategory(cat: ActivityCategory, notifyChange = false): void {
+  function ensureSubcategoryInList(cat: ActivityCategory, name: string | null | undefined): string {
+    const clean = sanitizeSpecificCategoryName(name);
+    if (!clean) return '';
+    const list = subcategoriesByType[cat] || [];
+    const existing = list.find((item) => item.toLowerCase() === clean.toLowerCase());
+    if (existing) return existing;
+    list.push(clean);
+    list.sort((a, b) => a.localeCompare(b, 'es'));
+    subcategoriesByType[cat] = list;
+    return clean;
+  }
+
+  function renderSpecificCategoryOptions(cat: ActivityCategory, preferredValue?: string): void {
+    if (!specificCategorySelect) return;
+    const currentValue =
+      preferredValue !== undefined ? preferredValue : specificCategorySelect.value || '';
+    const cleanTarget = ensureSubcategoryInList(cat, currentValue);
+
+    const options = subcategoriesByType[cat] || [];
+    specificCategorySelect.innerHTML = '';
+
+    const emptyOpt = document.createElement('option');
+    emptyOpt.value = '';
+    emptyOpt.textContent = 'Sin categoría específica';
+    specificCategorySelect.appendChild(emptyOpt);
+
+    for (const item of options) {
+      const opt = document.createElement('option');
+      opt.value = item;
+      opt.textContent = item;
+      specificCategorySelect.appendChild(opt);
+    }
+
+    specificCategorySelect.value = cleanTarget;
+  }
+
+  async function loadActivitySubcategoriesCatalog(force = false): Promise<void> {
+    if (subcategoriesLoaded && !force) return;
+    try {
+      const res = await fetch('/api/admin/activities/categories', {
+        cache: 'no-store',
+        credentials: 'same-origin',
+      });
+      const data = await res.json().catch(() => ({}));
+      if (res.ok && data?.success && Array.isArray(data.categories)) {
+        for (const item of data.categories) {
+          const type = String(item?.activity_type || '') as ActivityCategory;
+          const name = String(item?.name || '').trim();
+          if (type in subcategoriesByType && name) {
+            ensureSubcategoryInList(type, name);
+          }
+        }
+        subcategoriesLoaded = true;
+        const activeCat = (categoryInput?.value || 'ciclos-cine') as ActivityCategory;
+        renderSpecificCategoryOptions(activeCat, specificCategorySelect?.value || '');
+      }
+    } catch (err) {
+      console.warn('[ActivityEditorModal] No se pudo cargar catálogo de categorías específicas:', err);
+    }
+  }
+
+  function closeNewSubcatBox(): void {
+    newSubcatBox?.classList.add('hidden');
+    if (newSubcatInput) newSubcatInput.value = '';
+  }
+
+  function switchCategory(
+    cat: ActivityCategory,
+    notifyChange = false,
+    preferredSpecificCategory?: string
+  ): void {
     if (!cat) return;
+    const prevCat = (categoryInput?.value || 'ciclos-cine') as ActivityCategory;
     if (categoryInput) categoryInput.value = cat;
+
+    const nextSpecificValue =
+      preferredSpecificCategory !== undefined
+        ? preferredSpecificCategory
+        : prevCat === cat
+          ? specificCategorySelect?.value || ''
+          : '';
+    renderSpecificCategoryOptions(cat, nextSpecificValue);
 
     categoryChips.forEach((btn) => {
       const btnCat = btn.getAttribute('data-form-category');
@@ -1637,8 +1813,9 @@ const { canPublish = false, canCreateAuthors = false } = Astro.props;
     currentTags = [];
     renderTags();
     getActivityAuthorMultiSelect()?.reset({ silent: true });
+    closeNewSubcatBox();
     applyMetadataToInputs('ciclos-cine', null);
-    switchCategory('ciclos-cine', false);
+    switchCategory('ciclos-cine', false, '');
     setContentTab('editor');
     videoPanel?.classList.add('hidden');
     autosaveIndicator?.classList.add('hidden');
@@ -1695,7 +1872,8 @@ const { canPublish = false, canCreateAuthors = false } = Astro.props;
       modalModeBadge.className =
         'admin-badge px-2.5 py-0.5 rounded-full bg-[#E4572E]/10 dark:bg-[#E4572E]/20 text-[#E4572E] border border-[#E4572E]/30';
     }
-    switchCategory(category, false);
+    switchCategory(category, false, '');
+    void loadActivitySubcategoriesCatalog();
     updateFooterForStatus('create', 'borrador');
     editorSessionSeq += 1;
     const seq = editorSessionSeq;
@@ -1732,7 +1910,9 @@ const { canPublish = false, canCreateAuthors = false } = Astro.props;
     if (descInput) descInput.value = activity.description || '';
 
     const cat: ActivityCategory = activity.category || 'ciclos-cine';
-    switchCategory(cat, false);
+    const initialSpecificCategory = getActivitySpecificCategory(activity) || '';
+    switchCategory(cat, false, initialSpecificCategory);
+    void loadActivitySubcategoriesCatalog();
     applyMetadataToInputs(cat, (activity.metadata as Record<string, unknown> | null) || null);
 
     if (activity.cover_url && !activity.cover_url.includes('/assets/logo/870.jpeg')) {
@@ -1811,7 +1991,8 @@ const { canPublish = false, canCreateAuthors = false } = Astro.props;
     if (descInput) descInput.value = data.description || '';
 
     const cat: ActivityCategory = data.category || 'ciclos-cine';
-    switchCategory(cat, false);
+    switchCategory(cat, false, data.specific_category || '');
+    void loadActivitySubcategoriesCatalog();
     applyMetadataToInputs(cat, data.metadata || null);
 
     if (data.cover_url) {
@@ -2087,6 +2268,72 @@ const { canPublish = false, canCreateAuthors = false } = Astro.props;
     }
   });
 
+  // Categoría específica (select + creación inline)
+  specificCategorySelect?.addEventListener('change', () => {
+    draftManager.markChanged();
+  });
+
+  toggleNewSubcatBtn?.addEventListener('click', () => {
+    if (!newSubcatBox) return;
+    const isHidden = newSubcatBox.classList.contains('hidden');
+    if (isHidden) {
+      newSubcatBox.classList.remove('hidden');
+      newSubcatInput?.focus();
+    } else {
+      closeNewSubcatBox();
+    }
+  });
+
+  cancelNewSubcatBtn?.addEventListener('click', () => {
+    closeNewSubcatBox();
+  });
+
+  async function handleCreateNewSubcategory(): Promise<void> {
+    const rawName = sanitizeSpecificCategoryName(newSubcatInput?.value || '');
+    if (!rawName || rawName.length < 2) {
+      showAdminToast('Escribe un nombre válido de al menos 2 caracteres.', 'warning');
+      newSubcatInput?.focus();
+      return;
+    }
+
+    const activeType = (categoryInput?.value || 'ciclos-cine') as ActivityCategory;
+    if (confirmNewSubcatBtn) confirmNewSubcatBtn.disabled = true;
+
+    try {
+      const res = await fetch('/api/admin/activities/categories', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ activity_type: activeType, name: rawName }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data?.success) {
+        throw new Error(data?.message || 'No se pudo crear la categoría específica.');
+      }
+
+      const createdName = String(data.category?.name || rawName);
+      renderSpecificCategoryOptions(activeType, createdName);
+      closeNewSubcatBox();
+      draftManager.markChanged();
+      showAdminToast(data.message || `Categoría «${createdName}» lista.`, 'success');
+    } catch (err: any) {
+      showAdminToast(err?.message || 'Error al crear la categoría específica.', 'error');
+    } finally {
+      if (confirmNewSubcatBtn) confirmNewSubcatBtn.disabled = false;
+    }
+  }
+
+  confirmNewSubcatBtn?.addEventListener('click', () => void handleCreateNewSubcategory());
+  newSubcatInput?.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') {
+      e.preventDefault();
+      void handleCreateNewSubcategory();
+    } else if (e.key === 'Escape') {
+      e.preventDefault();
+      e.stopPropagation();
+      closeNewSubcatBox();
+    }
+  });
+
   // Tabs Editor / Vista Previa
   tabEditorBtn?.addEventListener('click', () => setContentTab('editor'));
   tabPreviewBtn?.addEventListener('click', () => setContentTab('preview'));
@@ -2110,6 +2357,12 @@ const { canPublish = false, canCreateAuthors = false } = Astro.props;
     const coverUrl = coverUrlHidden?.value.trim() || '';
     if (coverUrl && !/^(https?:\/\/|\/(?!\/))/i.test(coverUrl)) {
       return 'La URL de portada debe comenzar por https:// o ser una ruta válida.';
+    }
+
+    const effectiveSlug = (slugInput?.value.trim() || slugify(title)).toLowerCase();
+    if (RESERVED_ACTIVITY_SLUGS.has(effectiveSlug)) {
+      slugInput?.focus();
+      return `El slug «/${effectiveSlug}» está reservado para una sección principal de Actividades. Edita el slug manualmente.`;
     }
 
     const category = (categoryInput?.value || 'ciclos-cine') as ActivityCategory;
@@ -2162,6 +2415,7 @@ const { canPublish = false, canCreateAuthors = false } = Astro.props;
       title: snap.title.trim(),
       slug: snap.slug.trim() || slugify(snap.title),
       category: snap.category,
+      specific_category: snap.specific_category.trim() || null,
       event_date: bogotaDatetimeLocalToIso(snap.event_date),
       location: snap.location.trim(),
       cover_url: snap.cover_url.trim() || undefined,

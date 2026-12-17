@@ -12,6 +12,12 @@ import { recordAuditLog } from '../../../../lib/auditLog';
 import type { ActivityCategory, Json } from '../../../../types/database';
 import { normalizeAuthorIds } from '../../../../lib/authorFormat';
 import {
+  RESERVED_ACTIVITY_SLUGS,
+  isMissingSchemaError,
+  sanitizeSpecificCategoryName,
+  slugifyActivityCategory,
+} from '../../../../lib/activityCategories';
+import {
   fetchAuthorsMapForEntities,
   syncEntityAuthors,
   validateAndFetchAuthorsByIds,
@@ -189,6 +195,7 @@ export const POST: APIRoute = async (context) => {
       title,
       slug,
       category,
+      specific_category,
       event_date,
       location,
       cover_url,
@@ -308,12 +315,24 @@ export const POST: APIRoute = async (context) => {
       resolvedAuthorIds = normalizedAuthors.ids;
     }
 
-    // 2. Generar / Sanitizar slug
+    // 2. Generar / Sanitizar slug y categoría específica
     const cleanTitle = title.trim();
     let finalSlug = typeof slug === 'string' && slug.trim() ? sanitizeSlug(slug) : sanitizeSlug(cleanTitle);
     if (!finalSlug) {
       finalSlug = `actividad-${Date.now()}`;
     }
+
+    if (RESERVED_ACTIVITY_SLUGS.has(finalSlug)) {
+      return new Response(
+        JSON.stringify({
+          success: false,
+          message: `El slug «/${finalSlug}» está reservado para una sección principal de Actividades. Elige uno distinto.`,
+        }),
+        { status: 400, headers: JSON_HEADERS }
+      );
+    }
+
+    const cleanSpecificCategory = sanitizeSpecificCategoryName(specific_category);
 
     // 3. Resolver estado solicitado
     const requestedStatus: 'publicado' | 'borrador' | 'archivado' =
@@ -447,6 +466,7 @@ export const POST: APIRoute = async (context) => {
         title: cleanTitle,
         slug: finalSlug,
         category: category as ActivityCategory,
+        specific_category: cleanSpecificCategory,
         event_date: parsedDate.toISOString(),
         location: cleanLocation,
         cover_url: cleanCoverUrl || null,
@@ -459,19 +479,57 @@ export const POST: APIRoute = async (context) => {
         updated_at: new Date().toISOString(),
       };
 
-      const { data: updated, error: updateError } = await supabaseAdmin
+      let { data: updated, error: updateError } = await supabaseAdmin
         .from('activities')
         .update(payload)
         .eq('id', targetId)
         .select()
         .single();
 
-      if (updateError) {
+      if (updateError && isMissingSchemaError(updateError)) {
+        const { specific_category: _omit, ...fallbackPayload } = payload;
+        const fallbackMetadata: Record<string, Json | undefined> = {
+          ...(metaValidation.metadata ?? {}),
+          ...(cleanSpecificCategory ? { specific_category: cleanSpecificCategory } : {}),
+        };
+        const retry = await supabaseAdmin
+          .from('activities')
+          .update({ ...fallbackPayload, metadata: fallbackMetadata as Json })
+          .eq('id', targetId)
+          .select()
+          .single();
+        updated = retry.data;
+        updateError = retry.error;
+      }
+
+      if (updateError || !updated) {
         console.error('Error al actualizar actividad en Supabase:', updateError);
         return new Response(
-          JSON.stringify({ success: false, message: `Error al actualizar: ${updateError.message}` }),
+          JSON.stringify({
+            success: false,
+            message: `Error al actualizar: ${updateError?.message || 'Error desconocido'}`,
+          }),
           { status: 500, headers: JSON_HEADERS }
         );
+      }
+
+      if (cleanSpecificCategory) {
+        const subcatSlug = slugifyActivityCategory(cleanSpecificCategory);
+        if (subcatSlug) {
+          const { error: catSyncErr } = await supabaseAdmin
+            .from('activity_categories')
+            .upsert(
+              {
+                activity_type: category as ActivityCategory,
+                name: cleanSpecificCategory,
+                slug: subcatSlug,
+              },
+              { onConflict: 'activity_type,slug' }
+            );
+          if (catSyncErr && !isMissingSchemaError(catSyncErr)) {
+            console.warn('[activities/save] Aviso al sincronizar activity_categories:', catSyncErr.message);
+          }
+        }
       }
 
       if (hasAuthorUpdate) {
@@ -497,6 +555,7 @@ export const POST: APIRoute = async (context) => {
           id: updated.id,
           slug: updated.slug,
           category: updated.category,
+          specific_category: updated.specific_category ?? cleanSpecificCategory ?? null,
           status: updated.status,
           ...(hasAuthorUpdate ? { authorIds: resolvedAuthorIds } : {}),
         },
@@ -561,6 +620,7 @@ export const POST: APIRoute = async (context) => {
       title: cleanTitle,
       slug: finalSlug,
       category: category as ActivityCategory,
+      specific_category: cleanSpecificCategory,
       event_date: parsedDate.toISOString(),
       location: cleanLocation,
       cover_url: cleanCoverUrl || null,
@@ -573,18 +633,55 @@ export const POST: APIRoute = async (context) => {
       updated_at: new Date().toISOString(),
     };
 
-    const { data: inserted, error: insertError } = await supabaseAdmin
+    let { data: inserted, error: insertError } = await supabaseAdmin
       .from('activities')
       .insert(insertPayload)
       .select()
       .single();
 
-    if (insertError) {
+    if (insertError && isMissingSchemaError(insertError)) {
+      const { specific_category: _omit, ...fallbackInsertPayload } = insertPayload;
+      const fallbackMetadata: Record<string, Json | undefined> = {
+        ...(metaValidation.metadata ?? {}),
+        ...(cleanSpecificCategory ? { specific_category: cleanSpecificCategory } : {}),
+      };
+      const retry = await supabaseAdmin
+        .from('activities')
+        .insert({ ...fallbackInsertPayload, metadata: fallbackMetadata as Json })
+        .select()
+        .single();
+      inserted = retry.data;
+      insertError = retry.error;
+    }
+
+    if (insertError || !inserted) {
       console.error('Error al insertar actividad en Supabase:', insertError);
       return new Response(
-        JSON.stringify({ success: false, message: `Error al crear: ${insertError.message}` }),
+        JSON.stringify({
+          success: false,
+          message: `Error al crear: ${insertError?.message || 'Error desconocido'}`,
+        }),
         { status: 500, headers: JSON_HEADERS }
       );
+    }
+
+    if (cleanSpecificCategory) {
+      const subcatSlug = slugifyActivityCategory(cleanSpecificCategory);
+      if (subcatSlug) {
+        const { error: catSyncErr } = await supabaseAdmin
+          .from('activity_categories')
+          .upsert(
+            {
+              activity_type: category as ActivityCategory,
+              name: cleanSpecificCategory,
+              slug: subcatSlug,
+            },
+            { onConflict: 'activity_type,slug' }
+          );
+        if (catSyncErr && !isMissingSchemaError(catSyncErr)) {
+          console.warn('[activities/save] Aviso al sincronizar activity_categories:', catSyncErr.message);
+        }
+      }
     }
 
     if (resolvedAuthorIds.length > 0) {
@@ -614,6 +711,7 @@ export const POST: APIRoute = async (context) => {
         id: inserted.id,
         slug: inserted.slug,
         category: inserted.category,
+        specific_category: inserted.specific_category ?? cleanSpecificCategory ?? null,
         status: inserted.status,
         authorIds: resolvedAuthorIds,
       },

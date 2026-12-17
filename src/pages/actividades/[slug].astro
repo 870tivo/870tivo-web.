@@ -28,6 +28,7 @@ import {
 } from 'lucide-astro';
 import { renderEditorialMarkdown } from '../../lib/markdownRenderer';
 import { parseVideoEmbedUrl } from '../../lib/videoEmbed';
+import { getActivitySpecificCategory, slugifyActivityCategory } from '../../lib/activityCategories';
 
 export const prerender = false;
 
@@ -333,6 +334,8 @@ const renderedContent = activity?.content
   : '';
 
 const coverSrc = activity?.cover_url || '/assets/logo/870.jpeg';
+const specificCategory = getActivitySpecificCategory(activity);
+const specificCategorySlug = specificCategory ? slugifyActivityCategory(specificCategory) : '';
 ---
 
 <BaseLayout
@@ -351,7 +354,7 @@ const coverSrc = activity?.cover_url || '/assets/logo/870.jpeg';
               </a>
               <span class="text-brand-ink/30 dark:text-white/20">/</span>
               <a
-                href={`/actividades?categoria=${activity.category}`}
+                href={`/actividades/${activity.category}`}
                 class="hover:text-brand-orange dark:hover:text-brand-mustard transition-colors font-medium text-brand-ink/80 dark:text-brand-darkInk/80"
               >
                 {categoryMeta?.label}
@@ -375,15 +378,23 @@ const coverSrc = activity?.cover_url || '/assets/logo/870.jpeg';
         {/* Encabezado Hero Editorial */}
         <header class="border-b border-brand-ink/10 dark:border-white/10 pt-10 md:pt-14 pb-10 bg-brand-card/50 dark:bg-brand-darkCard/50">
           <div class="container mx-auto px-4 md:px-6 max-w-5xl">
-            {/* Badge de Categoría Oficial */}
-            <div class="mb-4">
+            {/* Badges de Actividad y Categoría específica */}
+            <div class="mb-4 flex flex-wrap items-center gap-2">
               <a
-                href={`/actividades?categoria=${activity.category}`}
+                href={`/actividades/${activity.category}`}
                 class={`inline-flex items-center gap-1.5 px-3 py-1 text-xs font-semibold uppercase tracking-wider rounded-sm border backdrop-blur-md hover:brightness-105 transition-all ${categoryMeta?.badgeClass}`}
               >
                 <Sparkles class="w-3.5 h-3.5" />
                 <span>{categoryMeta?.label}</span>
               </a>
+              {specificCategory && (
+                <a
+                  href={`/actividades/${activity.category}?subcategoria=${specificCategorySlug}`}
+                  class="inline-flex items-center px-3 py-1 text-xs font-medium rounded-sm border border-brand-ink/15 dark:border-white/15 bg-brand-bg/80 dark:bg-brand-ink/80 text-brand-ink dark:text-brand-darkInk hover:border-brand-orange/50 dark:hover:border-brand-mustard/50 transition-colors"
+                >
+                  {specificCategory}
+                </a>
+              )}
             </div>
 
             {/* Título Principal */}

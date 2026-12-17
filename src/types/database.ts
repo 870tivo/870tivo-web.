@@ -297,6 +297,7 @@ export interface Database {
           slug: string;
           title: string;
           category: ActivityCategory;
+          specific_category?: string | null;
           description: string | null;
           content: string | null;
           event_date: string;
@@ -314,6 +315,7 @@ export interface Database {
           slug: string;
           title: string;
           category: ActivityCategory;
+          specific_category?: string | null;
           description?: string | null;
           content?: string | null;
           event_date: string;
@@ -331,6 +333,7 @@ export interface Database {
           slug?: string;
           title?: string;
           category?: ActivityCategory;
+          specific_category?: string | null;
           description?: string | null;
           content?: string | null;
           event_date?: string;
@@ -342,6 +345,30 @@ export interface Database {
           metadata?: Json | null;
           created_at?: string;
           updated_at?: string;
+        };
+        Relationships: [];
+      };
+      activity_categories: {
+        Row: {
+          id: string;
+          activity_type: ActivityCategory;
+          name: string;
+          slug: string;
+          created_at: string;
+        };
+        Insert: {
+          id?: string;
+          activity_type: ActivityCategory;
+          name: string;
+          slug: string;
+          created_at?: string;
+        };
+        Update: {
+          id?: string;
+          activity_type?: ActivityCategory;
+          name?: string;
+          slug?: string;
+          created_at?: string;
         };
         Relationships: [];
       };
@@ -616,6 +643,9 @@ export type SpecialtyUpdate = TablesUpdate<'specialties'>;
 export type ActivityRow    = Tables<'activities'>;
 export type ActivityInsert = TablesInsert<'activities'>;
 export type ActivityUpdate = TablesUpdate<'activities'>;
+
+export type ActivityCategoryRow    = Tables<'activity_categories'>;
+export type ActivityCategoryInsert = TablesInsert<'activity_categories'>;
 
 export type PostRow    = Tables<'posts'>;
 export type PostInsert = TablesInsert<'posts'>;

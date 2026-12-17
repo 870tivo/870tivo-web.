@@ -12,12 +12,19 @@ import { fetchAuthorsMapForEntities } from '../../lib/authorsServer';
 import type { AuthorSummary } from '../../lib/authorFormat';
 import type { ActivityRow, ActivityCategory } from '../../types/database';
 import { ACTIVITY_CATEGORIES } from '../../types/database';
-import { Calendar, Filter, Sparkles } from 'lucide-astro';
+import { isValidActivityType } from '../../lib/activityCategories';
+import { ArrowRight, Calendar, Filter, Sparkles } from 'lucide-astro';
 
 export const prerender = false;
 
+// ── Redirección 301 desde enlaces legacy ?categoria=<tipo> a las 4 rutas independientes ──
+const rawLegacyCategory = (Astro.url.searchParams.get('categoria') ?? '').trim().toLowerCase();
+if (isValidActivityType(rawLegacyCategory)) {
+  return Astro.redirect(`/actividades/${rawLegacyCategory}`, 301);
+}
+
 // ── Categoría activa desde Query Param (SSR) ──────────────────────────────────
-const initialCategory = (Astro.url.searchParams.get('categoria') ?? 'todas').toLowerCase();
+const initialCategory = (rawLegacyCategory || 'todas').toLowerCase();
 
 // ── Consulta a Supabase (anon key, lectura pública RLS) ──────────────────────
 const { data: rawActivities, error } = await supabase
@@ -138,6 +145,42 @@ const categoryKeys: ActivityCategory[] = ['ciclos-cine', 'club-lectura', 'taller
           <p class="text-base sm:text-lg text-brand-muted dark:text-brand-darkMuted leading-relaxed font-sans">
             Proyecciones cinematográficas, círculos de lectura, talleres formativos y jornadas abiertas. Espacios vivos de creación, conversación y memoria colectiva en el colectivo 870tivo.
           </p>
+        </div>
+
+        <!-- ── Hub de acceso directo a las 4 líneas independientes ── -->
+        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 mt-8">
+          {categoryKeys.map((catKey) => {
+            const meta = ACTIVITY_CATEGORIES[catKey];
+            const count = activities.filter((a) => a.category === catKey).length;
+            return (
+              <a
+                href={`/actividades/${catKey}`}
+                class="group flex flex-col justify-between p-5 rounded-sm border border-brand-ink/10 dark:border-white/10 bg-brand-bg/70 dark:bg-brand-ink/70 hover:border-brand-orange/50 dark:hover:border-brand-mustard/50 transition-all duration-200"
+              >
+                <div>
+                  <div class="flex items-center justify-between gap-2 mb-2.5">
+                    <span class={`inline-block px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wider rounded-sm border ${meta.badgeClass}`}>
+                      {meta.label}
+                    </span>
+                    <span class="text-xs font-mono tabular-nums text-brand-muted dark:text-brand-darkMuted">
+                      {count}
+                    </span>
+                  </div>
+                  <p class="text-xs font-medium text-brand-ink dark:text-brand-darkInk mb-1">
+                    {meta.tagline}
+                  </p>
+                  <p class="text-xs text-brand-muted dark:text-brand-darkMuted line-clamp-2 leading-relaxed">
+                    {meta.description}
+                  </p>
+                </div>
+
+                <span class="mt-4 inline-flex items-center gap-1.5 text-xs font-semibold text-brand-orange dark:text-brand-mustard group-hover:translate-x-0.5 transition-transform">
+                  <span>Explorar</span>
+                  <ArrowRight class="w-3.5 h-3.5" />
+                </span>
+              </a>
+            );
+          })}
         </div>
       </div>
     </section>

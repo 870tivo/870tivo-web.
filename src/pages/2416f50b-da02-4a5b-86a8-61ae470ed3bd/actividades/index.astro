@@ -23,6 +23,11 @@ import { supabaseAdmin } from '../../../lib/supabase';
 import { hasPermission } from '../../../lib/auth';
 import { formatAuthorsCompact } from '../../../lib/authorFormat';
 import { canManageAuthors, fetchAuthorsMapForEntities } from '../../../lib/authorsServer';
+import {
+  DEFAULT_ACTIVITY_SUBCATEGORIES,
+  getActivitySpecificCategory,
+  isMissingSchemaError,
+} from '../../../lib/activityCategories';
 import type { ActivityCategory } from '../../../types/database';
 import type { ActivityWithAuthors } from '../../../types/activities';
 import { ACTIVITY_CATEGORIES } from '../../../types/database';
@@ -71,6 +76,8 @@ const statusFilter: 'all' | 'publicado' | 'borrador' | 'archivado' =
     ? rawStatus
     : 'all';
 
+const activeSubcatParam = (Astro.url.searchParams.get('subcategoria') || '').trim();
+
 const viewParam = Astro.url.searchParams.get('view') === 'grid' ? 'grid' : 'table';
 const pageParam = Math.max(1, parseInt(Astro.url.searchParams.get('page') || '1', 10) || 1);
 const shouldAutoOpenNew = Astro.url.searchParams.get('new') === '1' && canCreate;
@@ -81,6 +88,7 @@ let activities: ActivityWithAuthors[] = [];
 let totalFiltered = 0;
 let dbErrorMessage = '';
 let initialEditActivity: ActivityWithAuthors | null = null;
+let availableSubcategories: string[] = [];
 
 const counts = {
   todas: 0,
@@ -118,11 +126,42 @@ if (canRead) {
       }
     }
 
+    // 4.1.b Categorías específicas disponibles para el filtro (filtradas por Actividad si aplica)
+    const subcatSet = new Set<string>();
+    const typesToSeed: ActivityCategory[] =
+      activeCategoryParam !== 'todas'
+        ? [activeCategoryParam as ActivityCategory]
+        : ['ciclos-cine', 'club-lectura', 'talleres', 'encuentros'];
+
+    let subcatQuery = supabaseAdmin
+      .from('activity_categories')
+      .select('name, activity_type')
+      .order('name', { ascending: true });
+    if (activeCategoryParam !== 'todas') {
+      subcatQuery = subcatQuery.eq('activity_type', activeCategoryParam);
+    }
+    const { data: subcatRows, error: subcatErr } = await subcatQuery;
+    if (!subcatErr && Array.isArray(subcatRows)) {
+      for (const row of subcatRows) {
+        if (row?.name) subcatSet.add(String(row.name).trim());
+      }
+    } else if (subcatErr && isMissingSchemaError(subcatErr)) {
+      for (const t of typesToSeed) {
+        for (const name of DEFAULT_ACTIVITY_SUBCATEGORIES[t]) subcatSet.add(name);
+      }
+    }
+    if (activeSubcatParam) subcatSet.add(activeSubcatParam);
+    availableSubcategories = Array.from(subcatSet).sort((a, b) => a.localeCompare(b, 'es'));
+
     // 4.2 Consulta filtrada y paginada server-side (10 por página)
     let query = supabaseAdmin.from('activities').select('*', { count: 'exact' });
 
     if (activeCategoryParam !== 'todas') {
       query = query.eq('category', activeCategoryParam);
+    }
+
+    if (activeSubcatParam) {
+      query = query.eq('specific_category', activeSubcatParam);
     }
 
     if (statusFilter === 'publicado') {
@@ -145,9 +184,37 @@ if (canRead) {
     const from = (pageParam - 1) * PAGE_SIZE;
     const to = from + PAGE_SIZE - 1;
 
-    const { data: pageRows, count: filteredCount, error: pageErr } = await query
+    let { data: pageRows, count: filteredCount, error: pageErr } = await query
       .order('event_date', { ascending: false })
       .range(from, to);
+
+    if (pageErr && activeSubcatParam && isMissingSchemaError(pageErr)) {
+      let retryQuery = supabaseAdmin.from('activities').select('*', { count: 'exact' });
+      if (activeCategoryParam !== 'todas') {
+        retryQuery = retryQuery.eq('category', activeCategoryParam);
+      }
+      if (statusFilter === 'publicado') {
+        retryQuery = retryQuery.eq('status', 'publicado').eq('is_published', true);
+      } else if (statusFilter === 'borrador') {
+        retryQuery = retryQuery.eq('status', 'borrador');
+      } else if (statusFilter === 'archivado') {
+        retryQuery = retryQuery.eq('status', 'archivado');
+      }
+      if (searchQuery) {
+        const safeSearch = searchQuery.replace(/[%_,]/g, '');
+        if (safeSearch) {
+          retryQuery = retryQuery.or(
+            `title.ilike.%${safeSearch}%,location.ilike.%${safeSearch}%,slug.ilike.%${safeSearch}%`
+          );
+        }
+      }
+      const retryRes = await retryQuery
+        .order('event_date', { ascending: false })
+        .range(from, to);
+      pageRows = retryRes.data;
+      filteredCount = retryRes.count;
+      pageErr = retryRes.error;
+    }
 
     if (pageErr) {
       dbErrorMessage = pageErr.message;
@@ -213,6 +280,7 @@ const currentPage = Math.min(pageParam, totalPages);
 // 5. Helpers de URL preservando filtros
 function buildFilterUrl(overrides: {
   categoria?: string;
+  subcategoria?: string;
   status?: string;
   search?: string;
   page?: number;
@@ -220,12 +288,19 @@ function buildFilterUrl(overrides: {
 }): string {
   const params = new URLSearchParams();
   const nextCat = overrides.categoria ?? activeCategoryParam;
+  const nextSubcat =
+    overrides.subcategoria !== undefined
+      ? overrides.subcategoria
+      : overrides.categoria !== undefined && overrides.categoria !== activeCategoryParam
+        ? ''
+        : activeSubcatParam;
   const nextStatus = overrides.status ?? statusFilter;
   const nextSearch = overrides.search ?? searchQuery;
   const nextPage = overrides.page ?? 1;
   const nextView = overrides.view ?? viewParam;
 
   if (nextCat && nextCat !== 'todas') params.set('categoria', nextCat);
+  if (nextSubcat) params.set('subcategoria', nextSubcat);
   if (nextStatus && nextStatus !== 'all') params.set('status', nextStatus);
   if (nextSearch) params.set('search', nextSearch);
   if (nextView === 'grid') params.set('view', 'grid');
@@ -325,7 +400,10 @@ const serializedPayload = JSON.stringify({
 }).replace(/</g, '\\u003c');
 
 const hasActiveFilters =
-  activeCategoryParam !== 'todas' || statusFilter !== 'all' || Boolean(searchQuery);
+  activeCategoryParam !== 'todas' ||
+  Boolean(activeSubcatParam) ||
+  statusFilter !== 'all' ||
+  Boolean(searchQuery);
 ---
 
 <AdminLayout
@@ -540,6 +618,31 @@ const hasActiveFilters =
             </svg>
           </div>
 
+          <div class="relative w-full sm:w-56 shrink-0">
+            <select
+              id="activitySubcatSelect"
+              data-admin-select
+              aria-label="Filtrar por categoría específica"
+              class="w-full pl-3.5 pr-9 py-2 bg-white dark:bg-[#141414] border border-[#E5DFD5] dark:border-[#282828] rounded-xl admin-input text-[#1F1B16] dark:text-neutral-200 focus:outline-none focus:border-[#E4572E] cursor-pointer appearance-none transition-colors"
+            >
+              <option value="" selected={!activeSubcatParam}>Todas las categorías</option>
+              {availableSubcategories.map((subcatName) => (
+                <option value={subcatName} selected={activeSubcatParam === subcatName}>
+                  {subcatName}
+                </option>
+              ))}
+            </select>
+            <svg
+              data-admin-select-native-chevron
+              class="w-3.5 h-3.5 text-[#78716A] dark:text-neutral-400 absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none"
+              fill="none"
+              stroke="currentColor"
+              viewBox="0 0 24 24"
+            >
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7" />
+            </svg>
+          </div>
+
           <form id="activitySearchForm" class="flex-1 min-w-0">
             <SearchInput
               id="activitySearchInput"
@@ -605,7 +708,7 @@ const hasActiveFilters =
                   <thead>
                     <tr class="border-b border-[#E5DFD5] dark:border-[#282828] bg-[#FAF6F0] dark:bg-[#141414] text-[#78716A] dark:text-neutral-400 admin-table-head">
                       <th scope="col" class="py-3.5 px-3 xl:px-4">Actividad</th>
-                      <th scope="col" class="py-3.5 px-2.5 xl:px-3.5 whitespace-nowrap">Categoría</th>
+                      <th scope="col" class="py-3.5 px-2.5 xl:px-3.5 whitespace-nowrap">Actividad / Categoría</th>
                       <th scope="col" class="py-3.5 px-2.5 xl:px-3.5 whitespace-nowrap">Autores</th>
                       <th scope="col" class="py-3.5 px-2.5 xl:px-3.5 whitespace-nowrap">Fecha & Lugar</th>
                       <th scope="col" class="py-3.5 px-2.5 xl:px-3.5 whitespace-nowrap">Estado & Visibilidad</th>
@@ -621,6 +724,7 @@ const hasActiveFilters =
                       const dt = formatDateTimeColombia(act.event_date);
                       const actAuthors = act.authors || [];
                       const compactAuthors = formatAuthorsCompact(actAuthors, '—');
+                      const specificCat = getActivitySpecificCategory(act);
 
                       return (
                         <tr
@@ -665,11 +769,18 @@ const hasActiveFilters =
                             </div>
                           </td>
 
-                          <!-- Categoría -->
+                          <!-- Actividad y Categoría específica -->
                           <td class="py-3.5 px-2.5 xl:px-3.5 whitespace-nowrap">
-                            <span class={`inline-flex items-center px-2.5 py-0.5 rounded-full admin-badge border ${meta.badgeClass}`}>
-                              {meta.label}
-                            </span>
+                            <div class="flex flex-col items-start gap-1">
+                              <span class={`inline-flex items-center px-2.5 py-0.5 rounded-full admin-badge border ${meta.badgeClass}`}>
+                                {meta.label}
+                              </span>
+                              {specificCat && (
+                                <span class="inline-flex items-center px-2 py-0.5 rounded-md admin-micro bg-[#FAF6F0] dark:bg-[#222222] text-[#78716A] dark:text-neutral-300 border border-[#E5DFD5] dark:border-[#333333]">
+                                  {specificCat}
+                                </span>
+                              )}
+                            </div>
                           </td>
 
                           <!-- Autores -->
@@ -873,6 +984,7 @@ const hasActiveFilters =
                 const dt = formatDateTimeColombia(act.event_date);
                 const actAuthors = act.authors || [];
                 const compactAuthors = formatAuthorsCompact(actAuthors, '');
+                const specificCat = getActivitySpecificCategory(act);
 
                 return (
                   <article
@@ -890,10 +1002,15 @@ const hasActiveFilters =
                         class="activity-cover-img w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
                       />
 
-                      <div class="absolute top-2.5 left-2.5 flex items-center gap-1.5">
+                      <div class="absolute top-2.5 left-2.5 flex flex-wrap items-center gap-1.5 max-w-[70%]">
                         <span class={`px-2 py-0.5 rounded-lg admin-badge border backdrop-blur-md bg-white/90 dark:bg-[#141414]/90 ${meta.badgeClass}`}>
                           {meta.label}
                         </span>
+                        {specificCat && (
+                          <span class="px-2 py-0.5 rounded-lg admin-micro bg-black/70 text-neutral-100 border border-white/15 backdrop-blur-md truncate max-w-[140px]">
+                            {specificCat}
+                          </span>
+                        )}
                         {isPast && (
                           <span class="px-2 py-0.5 rounded-lg admin-badge bg-black/70 text-neutral-200">
                             Pasado
@@ -1102,6 +1219,7 @@ const hasActiveFilters =
   }
 
   const statusSelect = document.getElementById('activityStatusSelect') as HTMLSelectElement | null;
+  const subcatSelect = document.getElementById('activitySubcatSelect') as HTMLSelectElement | null;
   const searchForm = document.getElementById('activitySearchForm') as HTMLFormElement | null;
   const searchInput = document.getElementById('activitySearchInput') as HTMLInputElement | null;
   const tableView = document.getElementById('activitiesTableView') as HTMLElement | null;
@@ -1129,6 +1247,10 @@ const hasActiveFilters =
 
   statusSelect?.addEventListener('change', () => {
     navigateWithParams({ status: statusSelect.value });
+  });
+
+  subcatSelect?.addEventListener('change', () => {
+    navigateWithParams({ subcategoria: subcatSelect.value || null });
   });
 
   searchForm?.addEventListener('submit', (e) => {

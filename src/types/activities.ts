@@ -73,6 +73,7 @@ export interface ActivityFormData {
   title: string;
   slug: string;
   category: ActivityCategory;
+  specific_category?: string | null;
   description: string;
   content: string;
   event_date: string;
